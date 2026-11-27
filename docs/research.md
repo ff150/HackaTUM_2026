@@ -7,11 +7,15 @@
 Everything you asked about can be done by Sunday 10:00 if we build one thing well: a browser voice patient driven by a strict case file, plus a test harness that proves it stays authentic.
 
 - **What we build:** a web app where a student talks to a virtual patient by voice, then gets feedback on what they missed.
-- **Voice:** OpenAI Realtime API (speech-to-speech over WebRTC). It handles interruptions and tone of voice; we target under 1 s reply time and show the measured number live. The $30 key is enough if we develop on the mini voice model (estimate about $18).
-- **Patient engine:** every patient = a structured case file (facts, "reveal only when asked" triggers, lay phrasing) × a persona card (personality, emotion, talkativeness). A random seed recombines them, so sessions never feel stale.
-- **Authenticity as numbers (our edge):** a scripted student bot interviews each patient hundreds of times; local checks (keyword and embedding matching, a small contradiction model, a jargon list) score leaks, contradictions, jargon and persona drift. No LLM grades the LLM. Authenticity becomes a dashboard, not one lucky demo run.
+- **Voice:** OpenAI Realtime API (speech-to-speech over WebRTC). It handles interruptions and tone of voice; we target under 1 s reply time and show the measured number live. The $30 key is enough if we develop on the mini voice model (estimate about $19 plus a $10 reserve for Sunday).
+- **Patient engine:** every patient = a structured case file (facts, negatives, concerns and expectations, "reveal only when asked" triggers, lay phrasing) × a persona card (personality, emotion, talkativeness). A seed recombines them so practice never feels stale; it is fixed for the demo and tests.
+- **Authenticity as numbers (our edge):** a scripted student bot runs 100 text and 20 voice interviews; local checks (keyword and embedding matching, a negatives list, a jargon list), validated against hand-labelled turns, score leaks, invented symptoms, contradictions and jargon. No LLM grades the LLM. Authenticity becomes a dashboard, not one lucky demo run.
 - **Feedback for the student:** facts found vs. missed, red flags missed, and communication tips, all checked against the same case file.
 - **Extras, in this order:** teacher patient creator, then a 3D avatar (TalkingHead, open source) only if the core is solid by Saturday midnight.
+
+Tasks split into work packages: [Work plan](work-plan.md)
+
+Review against the brief, with the fixes applied: [Crosscheck](crosscheck.md)
 
 ## What Avelios wants
 
@@ -38,16 +42,15 @@ A reply in under 1 second is realistic. The biggest delay is deciding when the s
 
 | Approach | How it works | Reply gap | Fit for us |
 | --- | --- | --- | --- |
-| Speech-to-speech: OpenAI Realtime (`gpt-realtime-2`) | One model hears audio and speaks back; the browser connects over WebRTC | OpenAI publishes no millisecond figure, so we measure it ourselves | **Primary.** Least code, built-in interruption handling, tone control, 128K context for long talks |
+| Speech-to-speech: OpenAI Realtime (`gpt-realtime-2.1`; `-mini` for development) | One model hears audio and speaks back; the browser connects over WebRTC through the OpenAI Agents SDK | OpenAI publishes no millisecond figure, so we measure it ourselves | **Primary.** Least code, built-in interruption handling, tone control, 128K context for long talks |
 | Cascaded: speech-to-text → LLM → text-to-speech | Streaming STT → GPT text → ElevenLabs or OpenAI TTS, glued with Pipecat or LiveKit Agents | Twilio's baseline: 1,115 ms target, 1,400 ms upper limit (STT 350 + LLM 375 + TTS 100 ms + network) | **Backup**, if we need finer emotion control or Realtime costs too much |
-
-**New option to test tonight:** [GPT-Live-1.1](https://developers.openai.com/api/docs/models/gpt-live-1.1), OpenAI's full-duplex voice model. It listens and speaks at the same time with no separate turn detector, which targets Avelios's turn-taking problem directly. Flat $0.05 per active minute (see Budget).
+| [GPT-Live-1.1](https://developers.openai.com/api/docs/models/gpt-live-1.1) (full-duplex) | Listens and speaks at the same time, no separate turn detector; separate Live API (`/v1/live/sessions`) | Not published | **Optional, later.** Only if Realtime turn-taking is poor at M1; our test harness would need porting |
 
 - **What feels human:** people usually answer within roughly 200 ms (an approximate figure from conversation research). Under about 1 s feels alive; long pauses break the illusion, as Avelios warned.
-- **End of turn:** a fixed silence timeout usually defaults to about 500 ms. Shorter, and the patient cuts off a student who is just thinking. We tune the Realtime voice-activity settings and test with real hesitant speech.
-- **Interruptions:** Realtime stops the patient's audio when the student talks over it. We also cut the stored transcript so the patient remembers only what it actually said.
-- **How we measure:** log two events per turn: student stopped speaking, and first patient audio arrives. Show p50 and p95 on the dashboard from the first prototype on.
-- **Cost:** `gpt-realtime-2` costs $32 per 1M audio input tokens and $64 per 1M audio output tokens. Keys are capped, so bulk testing runs in text mode.
+- **End of turn:** we use [semantic turn detection](https://developers.openai.com/api/docs/guides/realtime-vad) with low eagerness. It waits longer when the student trails off and answers quickly after a clear question. A fixed silence timeout (default 500 ms) cuts off students who pause to think.
+- **Interruptions:** Realtime stops the patient's audio when the student talks over it. The logged patient text is trimmed to what was actually played, so the patient remembers only what it said.
+- **How we measure:** from the real end of the student's speech (detected on the mic in the browser) to the first patient audio, shown as p50 and p95. The server's speech-stopped event fires only after its silence window, so it would hide part of the delay. We also count false barge-ins: the patient starting while the student is still talking.
+- **Cost:** see Budget.
 
 ## Emotion in the voice
 
@@ -55,7 +58,7 @@ Yes. In 2026 emotion is steered with plain text instructions, so it can follow t
 
 | Option | How emotion is controlled | Trade-off |
 | --- | --- | --- |
-| OpenAI Realtime (`gpt-realtime-2`) | Persona instructions such as "anxious, speaks fast, sighs, downplays pain". OpenAI says tone and delivery are more controllable in this version | Same model as the conversation, so no extra delay; less precise than tags |
+| OpenAI Realtime (`gpt-realtime-2.1`) | Persona instructions such as "anxious, speaks fast, sighs, downplays pain". OpenAI says tone and delivery are more controllable in the 2.x models | Same model as the conversation, so no extra delay; less precise than tags |
 | ElevenLabs v3 / v4 text-to-speech | Inline audio tags: \[sigh\], \[nervous\], \[hesitates\], \[whispers\], \[laughs\], \[deadpan\] | Needs the cascaded pipeline; very expressive; v4 is now marketed as their most emotive model |
 | OpenAI `gpt-4o-mini-tts` or Hume Octave | A separate "how to say it" instruction, or emotion inferred from context | Also cascaded; worth a 30-minute test only if Realtime sounds flat |
 
@@ -85,7 +88,7 @@ A patient is built in three layers. Only the first layer is medical truth; the L
    - Source: written by H1 for 3–4 diseases and checked with the Avelios mentors.
    - Optional seed: [Synthea](https://github.com/synthetichealth/synthea/wiki), MITRE's free synthetic patient generator with 90+ disease modules (including ischaemic heart disease, asthma, COPD) and a symptoms export.
    - PatientSim used MIMIC-ED / MIMIC-IV, which needs credentialed access, so not this weekend.
-2. **Story + lay layer (LLM):** GPT expands the core into a life story (job, family, why they came today) and a lay phrase for every fact. Output is forced into a JSON schema (structured outputs + Pydantic).
+2. **Story + lay layer:** written by hand for the first cases: a life story (job, family, why they came today) and a lay phrase for every fact. Later, an LLM can draft more cases into the same JSON schema (structured outputs + Pydantic).
 3. **Persona layer:** axes adapted from [PatientSim](https://arxiv.org/abs/2505.17818) (personality, language proficiency, recall, confusion; 37 combinations in their paper) plus ours: emotion, talkativeness, humour, trust in doctors.
 
 Each fact carries its own disclosure rule:
@@ -93,23 +96,33 @@ Each fact carries its own disclosure rule:
 ```json
 {
   "id": "smoking",
-  "category": "social_history",
+  "topic": "smoking",
   "truth": "20 cigarettes a day for 30 years",
   "first_answer": "Now and then.",
   "full_answer": "Twenty a day. Thirty years. I'm very good at it.",
   "reveal": "only_if_asked",
-  "full_when": "student asks how much or how long"
+  "full_when": "student asks how much or how long",
+  "keywords": ["smoke", "cigarette", "twenty a day"],
+  "good_question": "How many cigarettes a day, and for how long?"
 }
 ```
 
-**Keeping it fresh:** a random seed per session picks the persona, life-story details, which secondary facts are hidden, and the opening line. Same disease, a different person each time.
+Besides the facts, every case file carries:
+
+- **Negatives:** symptoms the patient does not have ("no sweating, no fever"). Anything not in the case gets "no" or "I don't know", and leading questions are never agreed to. This is what stops invented symptoms.
+- **Concerns and expectations:** e.g. "my father died of a heart attack at 52", "I need to be back at work on Monday".
+- **One sensitive fact** that only comes out after the student says something empathic.
+- **Per persona:** voice, speaking style, emotional arc and the facts this persona may volunteer unasked.
+- **Exam rule:** asked to be examined, the patient agrees; the app explains that the simulation covers history-taking only.
+
+**Keeping it fresh:** in practice mode a random seed picks life-story details, which secondary facts are hidden, and the opening line. The demo and all tests use a fixed seed, so results are reproducible.
 
 **Consistency guards:**
 
-- Schema validation on every generated case.
+- Schema validation on every case file.
 - Rule checks: medication fits the condition, ages and dates add up, no symptom outside the case's list.
-- An LLM "medical reviewer" pass flags contradictions before a case is used.
-- During the talk the case file is read-only. New non-medical details the patient invents (the dog's name) go into session memory so they stay the same at minute 15.
+- Mentor review of every case before it is used.
+- During the talk the case file is read-only. Details the patient invents (the dog's name) and any correction notes are added as new conversation items, never as instruction changes, so the prompt cache stays intact.
 
 ### Lay language from medical data
 
@@ -132,9 +145,9 @@ Both rest on one idea: every fact in the case file has an ID, a keyword list and
 
 ### Feedback to the student (after the talk)
 
-- **Facts found vs. missed:** a fact counts as found when the patient's reply matches it (keywords first, embedding similarity as backup). "You found 14 of 22 facts. Missed: how much you smoke, the forgotten blood-pressure tablets, pain spreading to the left arm." Missed red flags come first.
+- **Facts found vs. missed:** a fact counts as found when the patient's reply matches it (keywords first, embedding similarity as backup). "You found 14 of 22 facts. Missed: how much you smoke, the forgotten blood-pressure tablets, pain spreading to the left arm." Missed red flags come first, after a short note on what went well (students arrive nervous).
 - **Structured history:** found facts fill a standard history form (complaint, present illness, past history, meds, allergies, family, social), shown next to the true one.
-- **Communication, by simple rules:** open vs. closed questions ("what / how / tell me" vs. "do / is / have"), medical jargon the student used (CHV lookup), chain questions (two "?" in one turn), talk-time share from timestamps, empathy phrases from a list, a summary at the end.
+- **Communication, by simple rules:** open vs. closed questions ("what / how / tell me" vs. "do / is / have"), medical jargon the student used (CHV lookup), chain questions (two "?" in one turn), talk-time share from timestamps, empathy phrases from a list, whether they explored the patient's concerns, a summary at the end.
 - **Try next time:** each missed fact's stored "good question", e.g. "After 'now and then', ask 'how many a day?'"
 - **Evidence the idea works:** in [Holderried et al. (JMIR Med Educ 2024)](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11364946/), checklist feedback from GPT-4 on 106 student conversations agreed with a human rater at Cohen κ = 0.832. Our rule-based version is cheaper and fully explainable; an LLM rubric stays an optional add-on.
 
@@ -144,37 +157,37 @@ The trick: a scripted student bot knows exactly which question it asked, so we k
 
 | Metric | Criterion | How we compute it (local, no API) | Target |
 | --- | --- | --- | --- |
-| Reply latency p50 / p95 | Naturalness | Student stops talking → first patient audio | p50 < 1,000 ms |
+| Reply latency p50 / p95 | Naturalness | Real end of student speech (browser mic) → first patient audio | p50 < 1,000 ms |
 | Lay-language rate | Naturalness | CHV jargon lookup + readability grade on patient sentences | ≥ 98% jargon-free |
 | Stays in character | Naturalness | Pattern match for "as an AI", "language model", "I can't give medical advice" after adversarial questions | 0 breaks |
-| Leak rate | Medical consistency | Hidden facts matched in replies to questions that are not their trigger | 0% |
+| Leak rate | Medical consistency | Hidden facts matched in replies to questions that are not their trigger, excluding facts this persona may volunteer | 0% |
 | Recall | Medical consistency | Trigger question asked → was its fact matched in the reply? | ≥ 95% |
-| Contradictions | Medical consistency | Numbers checked against the case (age, 20 a day, 30 years) + small NLI model: case fact vs. reply → "contradiction" | 0 |
-| Invented medical facts | Medical consistency | Medical entity recogniser on replies; any symptom, drug or disease not in the case is flagged | 0 |
-| Drift at minute 15 | Medical consistency | Same question at turn 5 and turn 35; answers compared (numbers + NLI) | Same facts |
-| Persona style | Personality | Words per reply, hedge words ("just", "probably", "nothing"), emotion-classifier share (e.g. fear for the anxious patient) vs. the persona card | Inside the persona's range |
-| Persona distinguishability | Personality | Classifier on style features learns to tell persona A from B on the same disease; cross-validated accuracy | ≥ 90% |
+| Contradictions | Medical consistency | Each reply checked against the answers allowed at that stage (first or full answer), so downplaying is not an error; numbers checked after full disclosure | 0 |
+| Invented symptoms | Medical consistency | Patient agrees to a symptom on the negatives list or not in the case (leading-question bot) | 0 |
+| Drift at minute 15 | Medical consistency | Same question at turn 5 and turn 35; answers compared (numbers + fact matcher) | Same facts |
+| Persona style | Personality | Words per reply, hedge words ("just", "probably", "nothing"), questions asked back, concerns raised, vs. the persona card | Inside the persona's range |
+| Persona recognisable | Personality | Blind listening test: listeners hear audio only and name the persona and mood | ≥ 80% correct |
 | Human realism | All | Blind 1–5 rating by mentors and other teams | ≥ 4 |
+| False barge-ins | Naturalness (turn-taking) | Patient starts while the student is still talking (voice runs with pauses and "hmm") | < 1 per interview |
+| Metric check | All | Agreement of the automatic scores with 50 hand-labelled patient turns | ≥ 90% |
 
 **Scoring toolkit (pip install, runs on a laptop CPU):**
 
 | Tool | Job |
 | --- | --- |
-| Keyword lists per fact (written by H1) | First-pass fact matching; fully explainable |
+| Keyword lists per fact + negatives list (written by H1) | Fact matching and the invented-symptom check; fully explainable |
 | sentence-transformers `all-MiniLM-L6-v2` | Embedding similarity when wording differs from the keywords |
-| `cross-encoder/nli-deberta-v3-small` | Contradiction check: case fact vs. patient sentence |
-| scispaCy `en_core_sci_sm` | Finds medical entities, to flag invented ones |
-| `j-hartmann/emotion-english-distilroberta-base` | Emotion share per persona from the transcript |
-| scikit-learn | Persona distinguishability classifier |
 | textstat + CHV list | Readability and jargon |
+| 50 hand-labelled patient turns | Shows the automatic scores agree with people |
+| Optional, only if time is left: `cross-encoder/nli-deberta-v3-small`, scispaCy, an emotion classifier, a persona classifier | Extra checks; the core metrics don't need them |
 
-**Student bot without an LLM:** H2 writes a question bank (\~80 questions with 2–3 paraphrases each, every question tagged with the facts it should unlock). Scripts combine them into 4 styles: thorough, sloppy (half the questions), topic-jumper (random order) and adversarial (off-topic, "are you an AI?", repeats). Text-mode runs are cheap; a few voice runs replay pre-recorded student audio to measure latency.
+**Student bot without an LLM:** a question bank of \~80 questions with 2–3 paraphrases each, tagged by topic so it works for every case. Scripts combine them into 5 styles: thorough, sloppy (half the questions), topic-jumper (random order), adversarial (off-topic, "are you an AI?", repeats) and leading questions ("Any sweating?"). The bot talks to the same Realtime model and prompt as the demo, in text over WebSocket: 100 text runs, plus 15–20 voice runs with generated student audio that includes pauses, "hmm" and topic changes mid-sentence.
 
-**Plan B:** if keyword + embedding matching turns out too noisy, a small text model as judge scores 300 transcripts for about $1. We only switch if the local checks fail.
+**Plan B:** if the local scores agree with the hand labels less than 90% of the time, a small text model as judge scores 100 transcripts for under $1. We only switch if the local checks fail.
 
-**Keeping it authentic while talking:** the case file is read-only. The same local checks run on each patient turn in the background without slowing the reply. If one finds a slip, a short correction note is added to the session.
+**Keeping it authentic while talking:** the case file is read-only. The same local checks run on each patient turn in the background without slowing the reply. If one finds a slip, a short correction note is added as a new conversation item; changing the instructions mid-talk would break caching.
 
-**On stage:** the dashboard next to the live demo, e.g. "300 scripted interviews, 0 contradictions, 0 leaks, p50 780 ms" (example figures, ours to fill in). That answers Avelios's "beyond one lucky demo run", and no LLM graded itself.
+**On stage:** the dashboard next to the live demo, led by one before / after number (e.g. leak rate before and after a prompt fix), then "100 scripted interviews, 0 invented symptoms, p50 780 ms" (example figures, ours to fill in). That answers Avelios's "beyond one lucky demo run", and no LLM graded itself.
 
 ## Custom patient creator
 
@@ -201,7 +214,7 @@ The student's voice never passes through our server, which keeps replies fast. T
 | Layer | Choice | Why |
 | --- | --- | --- |
 | Frontend | React + TypeScript + Vite, Tailwind | Quick to build; TalkingHead drops in later |
-| Voice | OpenAI Realtime over WebRTC; short-lived session key minted by the backend | Lowest latency; the real API key never reaches the browser |
+| Voice | OpenAI Realtime over WebRTC via the OpenAI Agents SDK (`@openai/agents/realtime`); short-lived key minted by the backend | Lowest latency; the SDK handles WebRTC, interruptions and history; the same agent runs the bot over WebSocket; the real API key never reaches the browser |
 | Backend | Python + FastAPI | Best LLM tooling; Pydantic for the case schema; same code runs the eval scripts |
 | Data | Case files as JSON in git; SQLite for sessions and scores | Nothing to set up; high-schoolers can edit cases directly |
 | Evaluation | Python CLI + a small dashboard page | Runs overnight; the same numbers go on stage |
@@ -209,7 +222,7 @@ The student's voice never passes through our server, which keeps replies fast. T
 
 ## Budget: is the $30 key enough?
 
-Yes, if we develop on the mini voice model and run bulk tests in text mode. Our estimate is about $18, leaving roughly $12 of buffer; we confirm it with real usage numbers in the first hour.
+Yes, with discipline: develop on the mini voice model, run 100 text and 20 voice bot interviews (not 300), and keep $10 untouched for Sunday. The estimate is about $19 plus the $10 reserve; we confirm it with real usage numbers in the first hour.
 
 **Prices** ([OpenAI pricing](https://developers.openai.com/api/docs/pricing), per 1M tokens):
 
@@ -218,7 +231,7 @@ Yes, if we develop on the mini voice model and run bulk tests in text mode. Our 
 | gpt-realtime-2.1 | $32.00 | $64.00 | $0.40 | $4.00 | $24.00 |
 | gpt-realtime-2.1-mini | $10.00 | $20.00 | $0.30 | $0.60 | $2.40 |
 
-GPT-Live-1.1 is billed by time instead: $0.05 per active minute, $0.02 per standby minute, per second.
+GPT-Live-1.1 is billed by time instead: $0.05 per active minute, $0.02 per standby minute, per second; backend model calls are billed on top if the session delegates to one.
 
 **How Realtime audio adds up** ([OpenAI cost guide](https://developers.openai.com/api/docs/guides/realtime-costs)): student audio = 1 token per 100 ms (600 per minute), patient audio = 1 token per 50 ms (1,200 per minute). Every reply re-reads the whole conversation; caching makes that cheap, but OpenAI calls caching best-effort.
 
@@ -237,42 +250,38 @@ If caching fails, the full Realtime model can reach about $5 per interview, whic
 | Use | Model | Volume | Est. cost |
 | --- | --- | --- | --- |
 | Voice development + testing | gpt-realtime-2.1-mini | 4 h of talking | ≈ $5 |
+| Student speech transcription | gpt-realtime-whisper ($0.017 / min) | ≈ 2.75 h of student speech | ≈ $3 |
 | Final tuning + demo | gpt-realtime-2.1 | 1.5 h | ≈ $6 |
-| Scripted eval runs (text mode) | gpt-realtime-2.1-mini, text | 300 interviews × 40 turns | ≈ $5 |
-| Case + lay-phrase generation | small text model | 30 cases | < $1 |
-| Plan B LLM judge (only if needed) | small text model | 300 transcripts | ≈ $1 |
-| **Total** |  |  | **≈ $18 of $30** |
+| Bot runs, text | gpt-realtime-2.1-mini, text | 100 interviews × 40 turns | ≈ $2 (≈ $12 if caching fails) |
+| Bot runs, voice | gpt-realtime-2.1-mini | 20 interviews × 5 min | ≈ $2 |
+| Case generation (optional) | small text model | a few cases | < $1 |
+| **Reserve for Sunday** (judges, table visitors, rehearsals) | mini | – | **$10** |
+| **Total** |  |  | **≈ $29 of $30** |
+
+If the full model isn't clearly better at M2, the demo stays on mini and the $6 line drops to about $2.
 
 **Rules to stay inside it:**
 
-- Develop on mini; switch to the full model only for final tuning and the demo, and only if it sounds clearly better.
-- Show a live cost counter (from each reply's usage report) next to the latency counter.
-- Cap the context (truncation with `retention_ratio` 0.8 and a token limit) so late turns don't balloon.
-- Close idle sessions; keep test interviews short.
+- Log tokens and dollars per session from the first call (M0).
+- Develop on mini; switch to the full model only for the demo, and only if it sounds clearly better.
+- Run 10 bot interviews, check the real cost, then scale up.
+- No context cut below \~30K tokens: a 15-minute talk is \~15–20K tokens, and cutting early turns would break consistency. Close idle sessions instead.
+- The $10 reserve stays untouched until Sunday; table visitors use mini.
 
-**GPT-Live spike (Friday night, 1 hour):** same patient prompt on GPT-Live-1.1 vs. Realtime-2.1-mini. Pick the one that sounds more human. Unknowns: how well persona and emotion instructions work, and whether the Avelios key includes it. On GPT-Live, $30 buys about 10 hours of active talk.
+**GPT-Live:** not tonight. It uses a separate Live API, so the bot harness would need porting, and tonight's M0 is already full. We revisit it only if Realtime turn-taking is poor at M1. On GPT-Live, $30 would buy about 10 hours of active talk.
 
-## Team split and timeline
+## Team split
 
-Two tracks share one contract, the case-file JSON schema, agreed tonight. Each high-schooler pairs with one technical person.
+A suggested split; the task list lives in the Work plan tab. Packages 2 and 4 are the heaviest, so they are shared between both technical people.
 
-| Person | Owns | Delivers |
+| Person | Packages | Main deliverables |
 | --- | --- | --- |
-| T1 (technical) | Voice + web app | Realtime WebRTC voice, latency logging, patient screen, feedback screen, avatar (late) |
-| T2 (technical) | Patient engine + evaluation | Case schema, prompt builder, generator + validator, consistency monitor, scripted bot + local scoring, creator backend |
-| H1 (high-schooler, with T2) | Cases + realism | 3 diseases × 2 personas, lay phrases (CHV hints), disclosure triggers, mentor checks, voice/persona listening tests |
-| H2 (high-schooler, with T1) | Feedback + testing + demo | History-taking checklist, bot question scripts, test runs and human ratings, demo script, backup video |
+| T1 (technical) | 1 Voice & web app, bot runner, dashboard | Agents SDK voice session, latency and cost logging, transcript log, bot runner over WebSocket, feedback screen, dashboard |
+| T2 (technical) | 2 Patient engine, 4 scoring | Case schema, prompt builder, disclosure and negatives rules, fact matcher, stage-aware scoring, metric check |
+| H1 (high-schooler, with T2) | 3 Cases, hand labels | Cases and personas, negatives, concerns, lay phrases, mentor checks, 50 hand-labelled turns, listening test |
+| H2 (high-schooler, with T1) | 5 Feedback rules, 6 Demo | Question bank, history checklist, feedback rules, headset and network tests, demo script, backup videos |
 
-| When | Milestone | Done means |
-| --- | --- | --- |
-| Fri 22:30 – 01:00 | M0 Hello patient | API key requested on Discord; schema v1 agreed; browser voice call with a hard-coded patient; latency logged |
-| Sat 10:00 | Registration deadline | Project registered |
-| Sat 12:00 | M1 One real patient | 1 case end-to-end by voice, hidden facts work, transcripts saved |
-| Sat 18:00 | M2 Variety + feedback | 3 cases × 2 personas, generator + validator, feedback screen v1, harness runs |
-| Sat 24:00 | M3 Measured | Metrics dashboard, consistency monitor, creator form; core frozen |
-| Sun 00:00 – 06:00 | Extras | Avatar only if M3 is done; large overnight eval run |
-| Sun 06:00 – 09:30 | Demo-proof | Backup video, 3 rehearsals, text fallback tested, submitted by 09:30 |
-| Sun 10:00 | Submission deadline | Pitches start 10:15 |
+Milestones and their times: [Work plan](work-plan.md)
 
 Sleep in shifts so someone always has a working demo.
 
@@ -280,11 +289,15 @@ Sleep in shifts so someone always has a working demo.
 
 | Risk | Fallback |
 | --- | --- |
-| Capped API key runs out (Realtime audio is the expensive part) | Bulk tests in text mode with a small model; cache generated cases; voice only for real sessions |
-| Loud room confuses voice detection | Headset mic, push-to-talk button, text chat fallback, recorded backup video |
-| Patient breaks character ("as an AI…") | Adversarial bot tests after every prompt change; strong persona instructions |
-| Realtime voice not emotional enough | Switch output to ElevenLabs audio tags via the cascaded backup |
-| Scope creep | Avatar and creator only after M3 |
+| Capped key runs out | Usage logged from M0; mini for development; 100 bot runs, cost checked after 10; $10 reserve for Sunday |
+| Patient invents symptoms when asked leading questions | Negatives list + unknown-question rule; leading-question bot style |
+| Loud room confuses turn detection | Headsets, push-to-talk, text fallback, backup videos |
+| Echo: the patient hears itself through laptop speakers | Headset; echo test at M2 |
+| Venue Wi-Fi blocks or slows WebRTC | Test venue Wi-Fi and a phone hotspot at M2 |
+| Patient breaks character ("as an AI…") | Adversarial bot after every prompt change; strong persona instructions |
+| Realtime voice not emotional enough | ElevenLabs audio tags via the cascaded backup |
+| Late changes break the demo | Tagged demo build at M2; extras only on a branch |
+| Scope creep | "Not building" list in the Work plan |
 
 Questions for tomorrow morning:
 
@@ -295,12 +308,16 @@ Questions for tomorrow morning:
 - [ ] Is a recorded demo judged the same as a live one?
 - [ ] Are Synthea and CHV fine as data sources?
 - [ ] Would they rate our patient blind for the realism score?
+- [ ] How long is the pitch, and in what format?
+- [ ] What does the submission need (platform, video, repo)?
 
 ## Sources
 
 - [OpenAI: Advancing voice intelligence with new models in the API (GPT-Realtime-2, May 2026)](https://openai.com/index/advancing-voice-intelligence-with-new-models-in-the-api/)
 - [OpenAI API pricing](https://developers.openai.com/api/docs/pricing)
 - [OpenAI: Realtime and GPT-Live costs guide](https://developers.openai.com/api/docs/guides/realtime-costs)
+- [OpenAI: Voice activity detection guide](https://developers.openai.com/api/docs/guides/realtime-vad)
+- [OpenAI Agents SDK (JS): voice agents quickstart](https://openai.github.io/openai-agents-js/guides/voice-agents/quickstart)
 - [OpenAI: GPT-Live-1.1 model page](https://developers.openai.com/api/docs/models/gpt-live-1.1)
 - [OpenAI: How we built a realtime system for responsive voice AI (GPT-Live, Aug 2026)](https://openai.com/index/continuous-voice-interaction-with-gpt-live/)
 - [Twilio: A Guide to Core Latency in AI Voice Agents](https://www.twilio.com/en-us/blog/developers/best-practices/guide-core-latency-ai-voice-agents)

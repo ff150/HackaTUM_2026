@@ -227,3 +227,42 @@ def test_random_patient_on_a_live_call(settings, fake_openai):
     assert r.headers["x-random"] == "1" and r.headers["x-case"] and r.headers["x-persona"]
     started = read_log(settings, r.headers["x-session-id"])[0]
     assert (started["case"], started["persona"], started["random"]) == (r.headers["x-case"], r.headers["x-persona"], True)
+
+
+def test_personality_changed_on_the_setup_screen(settings, fake_openai):
+    """traits: this session's personality, for testing how the model plays it."""
+    c = client_for(settings, fake_openai)
+    cfg = c.get("/api/config").json()
+    assert {"levels", "humour", "cefr", "style", "voices", "axes"} <= set(cfg["persona_options"])
+    chest = next(x for x in cfg["cases"] if x["id"] == "chest_pain_driver")
+    base = next(p for p in chest["personas"] if p["id"] == "downplayer")
+    assert {"hexaco", "humour", "cefr", "speaking_style", "opening_line"} <= set(base)
+    traits = {"hexaco": {"emotionality": "high"}, "humour": "playful", "voice": "verse", "speaking_style": "Talks in very short bursts."}
+    r = start(c, case="chest_pain_driver", persona="downplayer", mode="prompt", traits=json.dumps(traits))
+    assert r.status_code == 200, r.text
+    sent = fake_openai.requests[-1]["session"]
+    assert "Humour: playful." in sent["instructions"] and "Talks in very short bursts." in sent["instructions"]
+    assert sent["audio"]["output"]["voice"] == "verse"
+    logged = read_log(settings, r.headers["x-session-id"])[0]["persona_override"]
+    assert logged["humour"] == "playful" and logged["hexaco"]["emotionality"] == "high"
+    assert logged["hexaco"]["honesty"] == base["hexaco"]["honesty"]  # the other axes stay as the case has them
+    # unchanged values don't count as changes
+    same = start(c, case="chest_pain_driver", persona="downplayer", mode="prompt", traits=json.dumps({"cefr": base["cefr"]}))
+    assert read_log(settings, same.headers["x-session-id"])[0].get("persona_override") is None
+
+
+def test_personality_changes_are_limited_to_traits(settings, fake_openai):
+    c = client_for(settings, fake_openai)
+
+    def bad(traits):
+        return start(c, mode="prompt", traits=traits).status_code
+
+    assert bad(json.dumps({"facts": []})) == 400  # never the medicine
+    assert bad(json.dumps({"name": "Someone"})) == 400
+    assert bad(json.dumps({"hexaco": {"honesty": "extreme"}})) == 400
+    assert bad(json.dumps({"voice": "robot"})) == 400
+    assert bad(json.dumps({"opening_line": "x" * 300})) == 400
+    assert bad(json.dumps({"speaking_style": "  "})) == 400
+    assert bad("{not json") == 400
+    assert bad(json.dumps(["humour"])) == 400
+    assert fake_openai.requests == []

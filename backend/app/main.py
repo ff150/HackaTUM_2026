@@ -39,7 +39,7 @@ from websockets.exceptions import WebSocketException
 
 from . import pricing
 from .budget import Budget, MICROS
-from .cases import load_case, scan_cases
+from .cases import load_case, persona_options, persona_with_traits, scan_cases
 from .config import MODES, Settings
 from .controller import NOISE_PHRASES, NOISE_WORDS, ControllerSession, is_noise
 from .feedback import build_feedback, clean_guesses, read_records
@@ -154,7 +154,10 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
                 # attribution (CC BY / OGL require it): names, links and licences only, never case facts
                 "sources": [{"name": src.name, "url": src.url, "licence": src.licence} for src in c.sources],
                 "personas": [
-                    {"id": p.id, "name": p.name, "age": p.age, "style": p.style, "voice": s.voice or p.voice}
+                    {"id": p.id, "name": p.name, "age": p.age, "style": p.style, "voice": s.voice or p.voice,
+                     # the editable traits, for the personality editor (no case facts in these)
+                     "hexaco": p.hexaco, "humour": p.humour, "cefr": p.cefr,
+                     "speaking_style": p.speaking_style, "opening_line": p.opening_line}
                     for p in c.personas
                 ],
             })
@@ -166,6 +169,8 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             "default_pipeline": s.voice_pipeline,
             "transport": s.controller_transport,
             "watchdog_ms": s.watchdog_ms,
+            "persona_options": persona_options(),
+            "voice_override": s.voice,  # VOICE in .env: every persona speaks with it, the editor's voice is ignored
             "cases": cases,
             "case_errors": case_errors,
             "has_key": bool(s.budget_api_key),
@@ -236,7 +241,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
 
     @app.post("/api/session")
     async def create_session(request: Request, case: str | None = None, persona: str | None = None, mode: str | None = None,
-                             avoid: str | None = None) -> Any:
+                             avoid: str | None = None, traits: str | None = None) -> Any:
         if s.require_access_code and not s.access_code:
             # public server: never let anyone on the internet spend the key
             raise HTTPException(503, "this server needs ACCESS_CODE in /etc/avelios/secrets.env before sessions can start")
@@ -270,12 +275,20 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             raise HTTPException(404, str(e.args[0]))
         except ValueError as e:  # the case file exists but is broken
             raise HTTPException(422, f"case file {case or s.default_case!r} is invalid: {str(e)[:1500]}")
+        override: dict[str, Any] = {}
+        if traits:  # this session's personality changes from the setup screen (testing)
+            if len(traits) > 4000:
+                raise HTTPException(413, "traits too long")
+            try:
+                the_persona, override = persona_with_traits(the_persona, json.loads(traits))
+            except ValueError as e:  # also bad JSON (JSONDecodeError) and pydantic's ValidationError
+                raise HTTPException(400, f"invalid traits: {str(e)[:500]}")
         snapshot = budget.snapshot()
         if not snapshot["can_start"]:
             raise HTTPException(402, "The budget cannot cover another interview turn")
         sessions.sweep(max_age_s)
         if pipeline == "live":
-            return await start_live(request, the_case, the_persona, mode, picked)
+            return await start_live(request, the_case, the_persona, mode, picked, override)
 
         sid = new_session_id()
         slog = SessionLog(s.log_dir, sid)
@@ -288,6 +301,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             mode=mode,
             pipeline="turn",
             random=picked,
+            persona_override=override or None,
             transport="server",
             delivery="instructions" if mode == "controller" else "",
             model=s.realtime_model,
@@ -306,7 +320,8 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         return {"sessionId": sid, "mode": mode, "pipeline": "turn", "case": the_case.id, "persona": the_persona.id,
                 "random": picked, "transcribeModel": TRANSCRIBE_MODEL, "budget": snapshot}
 
-    async def start_live(request: Request, the_case: Any, the_persona: Any, mode: str, picked: bool) -> Response:
+    async def start_live(request: Request, the_case: Any, the_persona: Any, mode: str, picked: bool,
+                         override: dict[str, Any]) -> Response:
         body = await _read_limited(request, MAX_SDP_BYTES)
         sdp_offer = body.decode("utf-8", errors="replace")
         if not sdp_offer.startswith("v="):
@@ -334,6 +349,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             mode=mode,
             pipeline="live",
             random=picked,
+            persona_override=override or None,
             transport=transport,
             delivery=s.unlock_delivery if mode == "controller" else "",
             model=s.realtime_model,
@@ -460,7 +476,9 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             # A send may have reached OpenAI even if its result was lost. Keep that reservation.
             if isinstance(e, httpx.HTTPStatusError) and 400 <= e.response.status_code < 500:
                 budget.settle(turn + ":stt", 0)
-            log.warning("Paid turn %s failed: %s", turn, type(e).__name__)
+            log.warning("Paid turn %s failed: %s: %s", turn, type(e).__name__, str(e)[:500])
+            session.log.write("turn_error", item_id=turn_id, step="reply" if reply_started else "transcription",
+                              error=f"{type(e).__name__}: {str(e)[:500]}")
             error = "The patient reply could not be completed." if reply_started else "The question could not be transcribed."
             if not events:
                 events.append({"type": "conversation.item.input_audio_transcription.failed", "item_id": turn_id})

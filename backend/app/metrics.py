@@ -74,6 +74,8 @@ def session_stats(records: list[dict[str, Any]]) -> dict[str, Any]:
         "model": start.get("model", ""),
         "transcribe_model": start.get("transcribe_model", ""),
         "random": bool(start.get("random")),
+        "persona": start.get("persona", ""),
+        "persona_override": start.get("persona_override") or None,  # traits changed on the setup screen
         "duration_s": round(t1 - t0) if isinstance(t0, (int, float)) and isinstance(t1, (int, float)) else None,
         "replies": len(replies),
         "cost": session_cost(records),

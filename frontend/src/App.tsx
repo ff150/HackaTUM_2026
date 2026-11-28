@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { beaconEnd, endSession, getBudget, getConfig, makeLogger, type AppConfig, type BudgetSnapshot, type Logger, type Mode, type Pipeline, type SessionInfo } from "./api";
+import { beaconEnd, endSession, getBudget, getConfig, makeLogger, traitChanges, type AppConfig, type BudgetSnapshot, type Logger, type Mode, type Pipeline, type SessionInfo, type Traits } from "./api";
 import { ControllerClient } from "./controllerClient";
 import { responseCost, transcriptionCost } from "./cost";
 import { isExamRequest } from "./exam";
@@ -45,6 +45,17 @@ const STATUS_LABELS: Record<Status, string> = {
   error: "Stopped",
 };
 
+const AXIS_LABELS: Record<string, string> = {
+  honesty: "Honesty",
+  emotionality: "Emotionality (worry)",
+  extraversion: "Extraversion (talkative)",
+  agreeableness: "Agreeableness",
+  conscientiousness: "Conscientiousness (precise)",
+  openness: "Openness",
+};
+
+const CEFR_LABELS: Record<string, string> = { A2: "A2 basic", B1: "B1", B2: "B2", C1: "C1 fluent" };
+
 const STYLE_LABELS: Record<string, string> = {
   plain: "calm",
   reserved: "quiet",
@@ -55,14 +66,15 @@ const STYLE_LABELS: Record<string, string> = {
 };
 
 const PIPELINE_LABELS: Record<Pipeline, string> = {
-  live: "Live call: streams, can interrupt",
-  turn: "Turn by turn: record, then reply",
+  live: "Live call (streaming)",
+  turn: "Turn by turn",
 };
 
 const OPEN_TIMEOUT_MS = 15_000; // live: offer accepted but audio never connects, usually a blocked network
 const ACCESS_CODE_KEY = "vip.accessCode";
 const PIPELINE_KEY = "vip.pipeline";
 const LAST_CASE_KEY = "vip.lastCase"; // the random patient avoids the case just played
+const SHOW_TRANSCRIPT_KEY = "vip.showTranscript"; // "1": show the transcript during the call (default: hidden)
 const MIC_KEY = "vip.micDeviceId";
 const BUDGET_STOP = "Interview ended because the budget cannot cover another question.";
 const fmtUsd = (usd: number) => `$${usd.toFixed(2)}`;
@@ -143,6 +155,15 @@ export default function App() {
   const [voice, setVoice] = useState<Voice>("idle");
   const [conv, setConv] = useState<Conversation | null>(null); // kept after the call: per-reply stats
   const [blind, setBlind] = useState(false); // random patient: the complaint stays hidden until the end
+  // Hidden during the call by default: reading the patient's words back is an advantage a real consultation doesn't give.
+  const [showTranscript, setShowTranscript] = useState(() => loadPref(SHOW_TRANSCRIPT_KEY) === "1");
+  // Personality changed on the setup screen for quick testing (null: the case's persona as it is).
+  const [traits, setTraits] = useState<Traits | null>(null);
+  const [sessionChanges, setSessionChanges] = useState<string[]>([]); // what the running/last session changed
+  const toggleTranscript = (on: boolean) => {
+    setShowTranscript(on);
+    savePref(SHOW_TRANSCRIPT_KEY, on ? "1" : "");
+  };
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
@@ -220,6 +241,23 @@ export default function App() {
 
   const currentCase = config?.cases.find((c) => c.id === caseId);
   const currentPersona = currentCase?.personas.find((p) => p.id === personaId) ?? currentCase?.personas[0];
+  const baseTraits: Traits | null = currentPersona
+    ? {
+        hexaco: currentPersona.hexaco ?? {},
+        humour: currentPersona.humour ?? "none",
+        cefr: currentPersona.cefr ?? "B2",
+        style: currentPersona.style,
+        voice: currentPersona.voice,
+        speaking_style: currentPersona.speaking_style ?? "",
+        opening_line: currentPersona.opening_line ?? "",
+      }
+    : null;
+  const edited = traits ?? baseTraits;
+  const changes = baseTraits && edited ? traitChanges(baseTraits, edited) : {};
+  const customPersona = Object.keys(changes).length > 0;
+  const setTrait = <K extends keyof Traits>(key: K, value: Traits[K]) => {
+    if (edited) setTraits({ ...edited, [key]: value });
+  };
   const vad = { threshold: config?.vad_threshold, prefixMs: config?.vad_prefix_ms, silenceMs: config?.vad_silence_ms };
 
   function addCost(usd: number | null, hadUsage: boolean) {
@@ -319,6 +357,7 @@ export default function App() {
     setNetWarning("");
     setFallbacks(0);
     setBlind(random);
+    setSessionChanges(random ? [] : Object.keys(changes));
 
     const t0 = performance.now();
     let ready = false; // turn: capture is calibrated; live: the data channel is open
@@ -346,7 +385,7 @@ export default function App() {
         // random: the server picks the case and the personality, avoiding the case just played
         params: random
           ? { case: "random", persona: "random", mode, avoid: loadPref(LAST_CASE_KEY) }
-          : { case: caseId, persona: personaId, mode },
+          : { case: caseId, persona: personaId, mode, traits: customPersona ? JSON.stringify(changes) : undefined },
         // a code remembered from another server must not be sent where none is needed
         accessCode: config.access_code_required ? accessCode : "",
         audioEl: audioRef.current,
@@ -555,6 +594,7 @@ export default function App() {
                 onChange={(e) => {
                   setCaseId(e.target.value);
                   setPersonaId(config?.cases.find((c) => c.id === e.target.value)?.personas[0]?.id ?? "");
+                  setTraits(null);
                 }}
               >
                 {config?.cases.map((c) => (
@@ -575,7 +615,10 @@ export default function App() {
                     role="radio"
                     aria-checked={p.id === currentPersona?.id}
                     className={`persona${p.id === currentPersona?.id ? " selected" : ""}`}
-                    onClick={() => setPersonaId(p.id)}
+                    onClick={() => {
+                      setPersonaId(p.id);
+                      setTraits(null);
+                    }}
                   >
                     <span className="avatar">{initials(p.name)}</span>
                     <span className="persona-text">
@@ -584,12 +627,93 @@ export default function App() {
                       </b>
                       <span className="muted">
                         {titleCase(p.id)} · {STYLE_LABELS[p.style] ?? p.style}
+                        {p.id === currentPersona?.id && customPersona && <span className="tag">adjusted</span>}
                       </span>
                     </span>
                   </button>
                 ))}
               </div>
             </div>
+
+            {edited && config?.persona_options && (
+              <details className="persona-edit">
+                <summary>
+                  Adjust {firstName}'s personality <span className="muted small">for testing</span>
+                  {customPersona && <span className="tag">adjusted</span>}
+                </summary>
+                <div className="traits-grid">
+                  {config.persona_options.axes.map((axis) => (
+                    <label key={axis} className="field">
+                      <span>{AXIS_LABELS[axis] ?? axis}</span>
+                      <select value={edited.hexaco[axis] ?? "medium"} onChange={(e) => setTrait("hexaco", { ...edited.hexaco, [axis]: e.target.value })}>
+                        {config.persona_options!.levels.map((l) => (
+                          <option key={l} value={l}>
+                            {l}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                  <label className="field">
+                    <span>Humour</span>
+                    <select value={edited.humour} onChange={(e) => setTrait("humour", e.target.value)}>
+                      {config.persona_options.humour.map((h) => (
+                        <option key={h} value={h}>
+                          {h}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>Language level</span>
+                    <select value={edited.cefr} onChange={(e) => setTrait("cefr", e.target.value)}>
+                      {config.persona_options.cefr.map((c) => (
+                        <option key={c} value={c}>
+                          {CEFR_LABELS[c] ?? c}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>Style</span>
+                    <select value={edited.style} onChange={(e) => setTrait("style", e.target.value)}>
+                      {config.persona_options.style.map((st) => (
+                        <option key={st} value={st}>
+                          {STYLE_LABELS[st] ? `${st} (${STYLE_LABELS[st]})` : st}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>Voice</span>
+                    <select value={edited.voice} disabled={!!config.voice_override} onChange={(e) => setTrait("voice", e.target.value)}>
+                      {config.persona_options.voices.map((v) => (
+                        <option key={v} value={v}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <label className="field">
+                  <span>Speaking style</span>
+                  <textarea rows={3} maxLength={600} value={edited.speaking_style} onChange={(e) => setTrait("speaking_style", e.target.value)} />
+                </label>
+                <label className="field">
+                  <span>Opening line (answer to "What brings you in?")</span>
+                  <input maxLength={240} value={edited.opening_line} onChange={(e) => setTrait("opening_line", e.target.value)} />
+                </label>
+                <div className="persona-edit-foot">
+                  <button type="button" className="btn btn-ghost btn-small" disabled={!customPersona} onClick={() => setTraits(null)}>
+                    Reset to the case's personality
+                  </button>
+                  <span className="muted small">
+                    Applies to the next consultation and is saved in its log. Symptoms, facts, name and age stay as in the case file.
+                    {config.voice_override && ` The server sets every voice to ${config.voice_override}.`}
+                  </span>
+                </div>
+              </details>
+            )}
 
             <div className="setup-row">
               {config && (config.pipelines?.length ?? 0) > 1 && (
@@ -622,6 +746,13 @@ export default function App() {
                   </select>
                 </label>
               )}
+              <label className="field">
+                <span>Transcript</span>
+                <select value={showTranscript ? "show" : "hide"} onChange={(e) => toggleTranscript(e.target.value === "show")}>
+                  <option value="hide">Hidden during the call</option>
+                  <option value="show">Shown during the call</option>
+                </select>
+              </label>
               {config?.access_code_required && (
                 <label className="field">
                   <span>Access code</span>
@@ -655,7 +786,7 @@ export default function App() {
               <p className="muted small">
                 {startBlocked && startBlocked !== "Loading…"
                   ? startBlocked
-                  : "Use headphones, otherwise the patient hears himself. Greet the patient to begin."}
+                  : "Headphones recommended. Greet the patient to begin."}
               </p>
             </div>
             {config && !config.has_key && (
@@ -735,11 +866,33 @@ export default function App() {
           />
         )}
 
-        {(busy || lines.length > 0) && (
+        {busy && !showTranscript && (
           <section className="card chat">
             <div className="card-head">
               <h2>Conversation</h2>
-              {lines.length > 0 && <span className="muted small">{lines.length} messages</span>}
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => toggleTranscript(true)}>
+                Show transcript
+              </button>
+            </div>
+            <p className="empty">
+              The transcript is hidden during the consultation, as in a real one; listen to the patient. It appears when you end
+              the call.
+            </p>
+          </section>
+        )}
+
+        {((busy && showTranscript) || (!busy && lines.length > 0)) && (
+          <section className="card chat">
+            <div className="card-head">
+              <h2>Conversation</h2>
+              <span className="card-head-side">
+                {lines.length > 0 && <span className="muted small">{lines.length} messages</span>}
+                {busy && (
+                  <button type="button" className="btn btn-ghost btn-small" onClick={() => toggleTranscript(false)}>
+                    Hide
+                  </button>
+                )}
+              </span>
             </div>
             <div className="chat-scroll" ref={chatRef}>
               {lines.length === 0 && <p className="empty">The conversation appears here as you talk.</p>}
@@ -833,6 +986,10 @@ export default function App() {
             <li>
               Voice: {session ? PIPELINE_LABELS[session.pipeline] ?? session.pipeline : "–"}
               {session?.callId ? ` (call ${session.callId})` : ""}
+            </li>
+            <li>
+              Personality: {session?.persona ?? currentPersona?.id ?? "–"}
+              {sessionChanges.length > 0 && ` (adjusted: ${sessionChanges.join(", ")})`}
             </li>
             <li>
               Mode: {session?.mode ?? "–"}

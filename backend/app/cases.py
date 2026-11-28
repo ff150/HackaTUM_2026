@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -216,6 +216,50 @@ class Case(_Strict):
             if f.id == fact_id:
                 return f
         raise KeyError(fact_id)
+
+
+# OpenAI Realtime voices a persona may use.
+VOICES = ("alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse", "marin", "cedar")
+
+# What the setup screen may change for one session ("traits"), for quick testing of how the
+# model plays a personality. Never the medicine: facts, variants, volunteers, name, age, sex,
+# job and the real example lines stay as the case file has them.
+EDITABLE_PERSONA_FIELDS = ("hexaco", "humour", "cefr", "style", "voice", "speaking_style", "opening_line")
+TRAIT_TEXT_LIMITS = {"speaking_style": 600, "opening_line": 240}
+
+
+def persona_options() -> dict[str, list[str]]:
+    """The allowed values, for the editor's dropdowns."""
+    f = Persona.model_fields
+    return {
+        "axes": list(get_args(HexacoAxis)),
+        "levels": list(get_args(Level)),
+        "humour": list(get_args(f["humour"].annotation)),
+        "cefr": list(get_args(f["cefr"].annotation)),
+        "style": list(get_args(f["style"].annotation)),
+        "voices": list(VOICES),
+    }
+
+
+def persona_with_traits(base: Persona, traits: Any) -> tuple[Persona, dict[str, Any]]:
+    """The case's persona with this session's changes; returns it and what actually changed.
+    Raises ValueError on anything not editable or not allowed."""
+    if not isinstance(traits, dict):
+        raise ValueError("traits must be a JSON object")
+    unknown = sorted(set(traits) - set(EDITABLE_PERSONA_FIELDS))
+    if unknown:
+        raise ValueError(f"these persona fields can't be changed here: {unknown}")
+    for key, limit in TRAIT_TEXT_LIMITS.items():
+        if key in traits and (not isinstance(traits[key], str) or not traits[key].strip() or len(traits[key]) > limit):
+            raise ValueError(f"{key} must be text of 1 to {limit} characters")
+    if "voice" in traits and traits["voice"] not in VOICES:
+        raise ValueError(f"voice must be one of {', '.join(VOICES)}")
+    data = base.model_dump()
+    for key, value in traits.items():
+        data[key] = {**base.hexaco, **value} if key == "hexaco" and isinstance(value, dict) else value
+    persona = Persona.model_validate(data)  # Literal fields reject unknown levels, styles, ...
+    changed = {k: getattr(persona, k) for k in EDITABLE_PERSONA_FIELDS if getattr(persona, k) != getattr(base, k)}
+    return persona, changed
 
 
 def load_case(cases_dir: Path, case_id: str) -> Case:

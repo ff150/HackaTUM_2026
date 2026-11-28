@@ -13,13 +13,7 @@ export type AppConfig = {
     id: string;
     title: string;
     sources: { name: string; url: string; licence: string }[];
-    personas: {
-      id: string;
-      name: string;
-      age: number;
-      style: string;
-      voice: string;
-    }[];
+    personas: PersonaInfo[];
   }[];
   case_errors: Record<string, string>;
   has_key: boolean;
@@ -27,6 +21,8 @@ export type AppConfig = {
   vad_threshold: number;
   vad_prefix_ms: number;
   pipelines?: Pipeline[]; // voice pipelines this server allows (older backends: missing)
+  persona_options?: PersonaOptions; // allowed values for the personality editor
+  voice_override?: string; // VOICE on the server: every persona speaks with it
   default_pipeline?: Pipeline;
   transport?: string; // live pipeline, controller mode: "sideband" or "relay"
   watchdog_ms?: number; // live pipeline: the browser asks for a reply itself after this long
@@ -55,7 +51,33 @@ export type SessionInfo = {
   random?: boolean;
 };
 
-export type SessionParams = { case: string; persona: string; mode: Mode; avoid?: string };
+export type SessionParams = { case: string; persona: string; mode: Mode; avoid?: string; traits?: string };
+
+/** The traits the setup screen may change for one session (backend/app/cases.py EDITABLE_PERSONA_FIELDS). */
+export type Traits = {
+  hexaco: Record<string, string>;
+  humour: string;
+  cefr: string;
+  style: string;
+  voice: string;
+  speaking_style: string;
+  opening_line: string;
+};
+
+export type PersonaInfo = Traits & { id: string; name: string; age: number };
+
+export type PersonaOptions = { axes: string[]; levels: string[]; humour: string[]; cefr: string[]; style: string[]; voices: string[] };
+
+/** Only what differs from the case's persona (hexaco: only the changed axes). */
+export function traitChanges(base: Traits, edited: Traits): Partial<Traits> {
+  const out: Partial<Traits> = {};
+  const axes = Object.fromEntries(Object.entries(edited.hexaco).filter(([k, v]) => base.hexaco[k] !== v));
+  if (Object.keys(axes).length) out.hexaco = axes;
+  for (const k of ["humour", "cefr", "style", "voice", "speaking_style", "opening_line"] as const) {
+    if (edited[k] !== base[k]) out[k] = edited[k];
+  }
+  return out;
+}
 
 /** Query string without empty values ("avoid" is optional). */
 function query(params: SessionParams): URLSearchParams {

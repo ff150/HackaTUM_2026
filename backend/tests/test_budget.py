@@ -195,3 +195,25 @@ def test_every_turn_logs_its_timing(settings, monkeypatch):
     assert timing["pipeline"] == "turn" and timing["question_ms"] == 2500
     assert {"stt_ms", "connect_ms", "first_audio_ms", "reply_ms", "server_ms"} <= set(timing)
     assert timing["server_ms"] >= timing["stt_ms"]
+
+
+# The usage block OpenAI really sent for one text-only reply (gpt-realtime-2.1-mini, 28 Nov 2026):
+# input audio tokens although the request had none, reasoning inside the text output.
+REAL_USAGE = {"total_tokens": 1328, "input_tokens": 1079, "output_tokens": 249,
+              "input_token_details": {"text_tokens": 919, "audio_tokens": 160, "image_tokens": 0, "cached_tokens": 1024,
+                                      "cached_tokens_details": {"text_tokens": 896, "audio_tokens": 128, "image_tokens": 0}},
+              "output_token_details": {"text_tokens": 121, "audio_tokens": 128, "reasoning_tokens": 82}}
+
+
+def test_real_usage_with_input_audio_tokens_is_priced_not_rejected(settings, monkeypatch):
+    """Every real reply failed with "The patient reply could not be completed": the price
+    function rejected input audio tokens that OpenAI reports even for text input."""
+    # 23*0.6 + 896*0.06 + 32*10 + 128*0.3 + 121*2.4 + 128*20 = 3276.36 micros, rounded up
+    assert pricing.reply_micros("gpt-realtime-2.1-mini", REAL_USAGE) == 3277
+    provider = Provider(monkeypatch)
+    provider.usage = REAL_USAGE
+    client = TestClient(create_app(settings, provider.transport()))
+    result = turn(client, start(client, mode="controller"), wav(2.5)).json()
+    assert result["error"] is None
+    assert result["events"][-1]["usd"] == 0.003277
+    assert base64.b64decode(result["audio"]).startswith(b"RIFF")

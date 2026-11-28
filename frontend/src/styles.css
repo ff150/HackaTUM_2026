@@ -1159,3 +1159,62 @@ details.panel > :not(summary) {
   margin: 4px 0 12px;
   cursor: help;
 }
+
+/* transcript hidden during the call: a small toggle in the card head */
+.btn-small {
+  min-height: 32px;
+  padding: 4px 14px;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+.card-head-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* personality editor (setup screen, for testing) */
+.persona-edit {
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+}
+.persona-edit > summary {
+  cursor: pointer;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.persona-edit[open] {
+  display: grid;
+  gap: 12px;
+}
+.traits-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+.persona-edit textarea {
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  width: 100%;
+  resize: vertical;
+}
+.persona-edit textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.persona-edit-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.persona-edit-foot .muted {
+  flex: 1 1 260px;
+}

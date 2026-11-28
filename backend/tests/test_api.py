@@ -154,3 +154,13 @@ def test_random_patient(settings, fake_openai):
     r = start(c, case="chest_pain_driver", persona="random").json()
     assert r["case"] == "chest_pain_driver" and r["persona"] in cases["chest_pain_driver"]
     assert start(c).json()["random"] is False
+
+
+def test_turn_session_uses_the_changed_personality(settings, fake_openai):
+    c = client_for(settings, fake_openai)
+    r = start(c, mode="controller", persona="downplayer", traits=json.dumps({"style": "verbose", "cefr": "A2"}))
+    assert r.status_code == 200, r.text
+    sid = r.json()["sessionId"]
+    assert read_log(settings, sid)[0]["persona_override"] == {"cefr": "A2", "style": "verbose"}
+    session = c.app.state.sessions.get(sid)
+    assert (session.persona.style, session.persona.cefr) == ("verbose", "A2")  # each turn's prompt is built from it

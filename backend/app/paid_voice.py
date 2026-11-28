@@ -126,5 +126,6 @@ async def patient_reply(s: Settings, instructions: str, voice: str, question: st
                 elif kind == "response.output_audio_transcript.done":
                     events.append({k: event[k] for k in ("type", "response_id", "item_id", "transcript")})
                 elif kind == "error":
-                    raise ValueError("The patient model rejected the response")
+                    err = event.get("error") or {}
+                    raise ValueError(f"The patient model rejected the response: {err.get('code') or err.get('type')}: {err.get('message')}"[:500])
     raise ValueError("The patient model disconnected before reporting usage")

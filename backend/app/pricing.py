@@ -49,22 +49,38 @@ def reply_reservation(model: str) -> int:
 
 
 def reply_micros(model: str, usage: dict) -> int:
+    """One turn-pipeline reply, from its usage block. The request carries text only, yet OpenAI
+    reports some input audio tokens too (28 Nov 2026: 160 of 1079, 128 of them cached) and counts
+    reasoning inside the text output. Missing details are charged conservatively: input without a
+    breakdown as text, output without one as audio, anything left over at the audio rates.
+    Never under-estimates. (The reservation assumes text input; real inputs are ~1k tokens, far
+    below its 128k bound even at the audio rate.)"""
     p = {k: Decimal(str(v)) for k, v in REALTIME[model].items() if v is not None}
-    input_count, output_count = usage["input_tokens"], usage["output_tokens"]
+    input_count, output_count = _count(usage, "input_tokens"), _count(usage, "output_tokens")
     inputs = usage.get("input_token_details") or {}
     outputs = usage.get("output_token_details") or {}
-    cached = inputs.get("cached_tokens", 0)
-    audio_in = inputs.get("audio_tokens", 0)
-    audio_out = outputs.get("audio_tokens", 0)
-    text_out = outputs.get("text_tokens", 0)
-    counts = (input_count, output_count, cached, audio_in, audio_out, text_out)
-    if any(type(value) is not int or value < 0 for value in counts):
-        raise ValueError("Invalid token usage")
-    if audio_in or inputs.get("image_tokens") or cached > input_count or audio_out + text_out > output_count:
-        raise ValueError("Unexpected token usage for a text-input reply")
+    audio_in = _count(inputs, "audio_tokens")
+    text_in = _count(inputs, "text_tokens") if "text_tokens" in inputs else max(0, input_count - audio_in)
+    other_in = max(0, input_count - audio_in - text_in)  # e.g. image tokens: the dearest input rate
+    split = inputs.get("cached_tokens_details")
+    if isinstance(split, dict):
+        cached_audio, cached_text = _count(split, "audio_tokens"), _count(split, "text_tokens")
+    else:
+        cached = _count(inputs, "cached_tokens")
+        if cached > input_count:
+            raise ValueError("Invalid token usage: more cached than input tokens")
+        cached_text = min(cached, text_in)
+        cached_audio = min(cached - cached_text, audio_in)
+    if cached_text > text_in or cached_audio > audio_in:
+        raise ValueError("Invalid token usage: more cached than input tokens")
+    audio_out = _count(outputs, "audio_tokens")
+    text_out = _count(outputs, "text_tokens")
+    other_out = max(0, output_count - audio_out - text_out)
     return ceil_micros(
-        (input_count - cached) * p["text_in"] + cached * p.get("text_in_cached", p["text_in"])
-        + text_out * p["text_out"] + (output_count - text_out) * p["audio_out"]
+        (text_in - cached_text) * p["text_in"] + cached_text * p.get("text_in_cached", p["text_in"])
+        + (audio_in - cached_audio) * p["audio_in"] + cached_audio * p.get("audio_in_cached", p["audio_in"])
+        + other_in * p["audio_in"]
+        + text_out * p["text_out"] + (audio_out + other_out) * p["audio_out"]
     )
 
 

@@ -7,6 +7,8 @@
 // - watchdog (both): while a transcribed question has no reply, and the student isn't
 //   talking, wait watchdogMs and then ask for a reply ourselves, so the patient never goes
 //   silent. That reply lacks the current turn's unlock, so it is logged and counted.
+//   Noise turns ("Thank you.", "Okay.") are skipped by the controller on purpose, so the
+//   watchdog skips them too (same rule, lists from /api/config).
 
 const RELAY_EVENTS = new Set([
   "input_audio_buffer.speech_started",
@@ -17,6 +19,7 @@ const RELAY_EVENTS = new Set([
   "response.created",
   "response.done",
   "response.output_audio_transcript.done",
+  "conversation.item.truncated", // noise cut the patient off: the controller lets him finish
   "error",
 ]);
 
@@ -35,7 +38,7 @@ export function trimForRelay(e: Event): Event {
     out.response = { id: e.response.id, status: e.response.status };
     if (e.response.metadata) out.response.metadata = e.response.metadata;
   }
-  if (e.type === "error" && e.error) out.error = { type: e.error.type, code: e.error.code, message: e.error.message };
+  if (e.type === "error" && e.error) out.error = { type: e.error.type, code: e.error.code, message: e.error.message, event_id: e.error.event_id };
   return out;
 }
 
@@ -49,6 +52,8 @@ export type ControllerClientOptions = {
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   post?: (url: string, body: unknown) => Promise<{ client_events?: object[] }>;
+  /** The controller's noise rule (noise.ts); default: only an empty transcript is noise. */
+  isNoise?: (text: string) => boolean;
 };
 
 async function defaultPost(url: string, body: unknown) {
@@ -80,11 +85,13 @@ export class ControllerClient {
   private readonly setTimer: NonNullable<ControllerClientOptions["setTimer"]>;
   private readonly clearTimer: NonNullable<ControllerClientOptions["clearTimer"]>;
   private readonly post: NonNullable<ControllerClientOptions["post"]>;
+  private readonly isNoise: NonNullable<ControllerClientOptions["isNoise"]>;
 
   constructor(private o: ControllerClientOptions) {
     this.setTimer = o.setTimer ?? ((fn, ms) => window.setTimeout(fn, ms));
     this.clearTimer = o.clearTimer ?? ((h) => window.clearTimeout(h as number));
     this.post = o.post ?? defaultPost;
+    this.isNoise = o.isNoise ?? ((text) => !text.trim());
   }
 
   onEvent(e: Event) {
@@ -99,7 +106,7 @@ export class ControllerClient {
         if (this.unanswered) this.arm(); // the student paused or coughed: the question still waits
         break;
       case "conversation.item.input_audio_transcription.completed":
-        if ((e.transcript ?? "").trim()) this.unanswered = e.item_id ?? "?";
+        if (!this.isNoise(e.transcript ?? "")) this.unanswered = e.item_id ?? "?";
         if (this.unanswered && !this.speaking) this.arm();
         break;
       case "conversation.item.input_audio_transcription.failed":
@@ -109,6 +116,12 @@ export class ControllerClient {
       case "response.created":
         this.unanswered = null;
         this.disarm();
+        break;
+      case "conversation.item.deleted": // the controller dropped it as noise
+        if (e.item_id && e.item_id === this.unanswered) {
+          this.unanswered = null;
+          this.disarm();
+        }
         break;
     }
     if (this.o.transport === "relay" && RELAY_EVENTS.has(e.type)) this.relay(e);

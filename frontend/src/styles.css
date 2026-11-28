@@ -86,6 +86,15 @@ h1 {
   gap: 8px;
 }
 
+.sources {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin: 8px 0 0;
+}
+.sources a {
+  color: inherit;
+}
+
 .hint,
 .muted {
   color: var(--muted);
@@ -213,6 +222,14 @@ h1 {
 }
 .line.interrupted {
   font-style: italic;
+}
+.line.ignored {
+  opacity: 0.55;
+}
+.line .tag {
+  margin-left: 8px;
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
 details {

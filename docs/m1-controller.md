@@ -17,8 +17,11 @@ Pick **Controller (M1)** in the mode menu, or set `DISCLOSURE_MODE=controller` (
 Turn-taking rules in the controller:
 
 - It waits while the student is still talking: "Do you smoke ... *(pause)* ... and how many?" is read as one question.
-- An empty transcript (a cough, noise) gets no answer. A failed transcription, or one that hasn't arrived 2.5 s after the turn ended, still gets one, so the patient never ignores the student; he answers from the audio with what he already knows.
+- **Noise gets no answer.** In a noisy room, voice activity fires on other people's voices and on sounds, and transcription turns them into "Thank you.", "Okay.", "The" or nothing. A turn made only of such words (`NOISE_WORDS` / `NOISE_PHRASES` in `backend/app/controller.py`; "yes", "no", "hello", "sorry" are real answers and not on the lists) is deleted from the conversation (`conversation.item.delete`), so the model doesn't answer it later either. The transcript shows it dimmed, marked "ignored as noise".
+- **A patient cut off by noise finishes his sentence.** Voice activity stops the reply (`conversation.item.truncated`, or `response.done` with status `cancelled`), and the model keeps only what was heard, often just "Hello there.". Without help he would start over and greet again, which caused the greeting loop seen on 2026-11-28. So after a noise-only turn that cut him off, the controller adds a private note ("A noise cut you off ... finish what you were saying") and asks for a reply, at most once in a row.
+- A failed transcription, or one that hasn't arrived 2.5 s after the turn ended, still gets an answer, so the patient never ignores the student; he answers from the audio with what he already knows.
 - If the previous reply hasn't reported `response.done` yet (the server cancels it on barge-in), the new reply is held until it has, instead of racing with `response.cancel`.
+- The browser watchdog skips noise turns too: `/api/config` serves the two lists, and `frontend/src/noise.ts` applies the same rule.
 - If someone else started a reply first (the browser watchdog), the controller doesn't answer the same turn again, but still unlocks what was asked (notes only), including from a transcript that arrives late, so later turns know it.
 - Its own replies are recognised by `metadata.source`; a rejected `response.create` (an `error` event) is not counted as pending.
 

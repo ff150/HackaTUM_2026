@@ -29,7 +29,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import pricing
 from .cases import load_case, scan_cases
 from .config import MODES, Settings
-from .controller import ControllerSession
+from .controller import NOISE_PHRASES, NOISE_WORDS, ControllerSession
 from .logs import SessionLog, existing_log, new_session_id
 from .prompt import build_instructions
 from .realtime import RealtimeError, create_call
@@ -122,6 +122,8 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             cases.append({
                 "id": c.id,
                 "title": c.title,
+                # attribution (CC BY / OGL require it): names, links and licences only, never case facts
+                "sources": [{"name": src.name, "url": src.url, "licence": src.licence} for src in c.sources],
                 "personas": [
                     {"id": p.id, "name": p.name, "age": p.age, "style": p.style, "voice": s.voice or p.voice}
                     for p in c.personas
@@ -137,6 +139,8 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             "access_code_required": bool(s.access_code),
             "transport": s.controller_transport,
             "watchdog_ms": s.watchdog_ms,
+            # the controller's noise rule, so the browser's watchdog skips the same turns
+            "noise": {"words": sorted(NOISE_WORDS), "phrases": sorted(NOISE_PHRASES)},
             "vad_silence_ms": s.vad_silence_ms,
             "max_session_minutes": s.max_session_minutes,
             "idle_stop_minutes": s.idle_stop_minutes,

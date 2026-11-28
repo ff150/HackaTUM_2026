@@ -29,9 +29,13 @@ def test_health_and_config(settings, fake_openai):
     assert [p["id"] for p in case["personas"]] == ["downplayer", "anxious"]
     assert cfg["pricing"]["realtime"]["text_in_cached"] == 0.06
     assert cfg["has_key"] is True and "sk-test" not in json.dumps(cfg)
+    assert {s["licence"] for s in case["sources"]}  # attribution reaches the UI
+    assert all(set(s) == {"name", "url", "licence"} for s in case["sources"])  # not used_for: it can describe facts
     assert client_for(with_(settings, openai_api_key=""), fake_openai).get("/api/config").json()["has_key"] is False
     # The browser must never receive case facts.
     assert "Twenty a day" not in json.dumps(cfg)
+    # the controller's noise rule, for the browser's watchdog
+    assert "okay" in cfg["noise"]["words"] and "thank you" in cfg["noise"]["phrases"]
 
 
 def test_session_prompt_mode(settings, fake_openai):

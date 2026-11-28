@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .cases import Case, Fact, Persona
-from .prompt import build_instructions, initially_unlocked, unlock_note
+from .prompt import build_instructions, initially_unlocked, resume_note, unlock_note
 
 _POSSESSIVE = re.compile(r"'s\b")
 _NON_WORD = re.compile(r"[^a-z0-9']+")
@@ -231,6 +231,20 @@ class Disclosure:
 
 PENDING_TIMEOUT_S = 2.5  # a committed turn whose transcript never arrives counts as failed
 
+# What transcription models write for room noise, a cough or a voice in the background, and
+# back-channel sounds. A turn made only of these gets no reply: the controller deletes it from
+# the conversation (or the model answers it later), and if it cut the patient off, he finishes
+# his sentence. "Yes", "no", "hello" and "sorry" are real answers and stay out of these lists.
+# /api/config serves both lists, so the browser's watchdog skips the same turns.
+NOISE_WORDS = frozenset("okay ok yeah yep yup mm mmm mhm hmm hm uh um er erm ah oh huh right alright so well the a and".split())
+NOISE_PHRASES = frozenset({"thank you", "thanks", "thank you very much", "thanks for watching", "thank you for watching", "you", "bye", "bye bye"})
+MAX_RESUMES_IN_A_ROW = 1  # noise that keeps cutting him off shouldn't make him talk forever
+
+
+def is_noise(text: str) -> bool:
+    words = normalize(text).split()
+    return not words or " ".join(words) in NOISE_PHRASES or all(w in NOISE_WORDS for w in words)
+
 
 @dataclass
 class _Pending:
@@ -268,6 +282,8 @@ class ControllerSession:
     deferred: list[dict[str, Any]] = field(default_factory=list)
     previous_question: str = ""
     last_patient_reply: str = ""
+    cut_off: bool = False  # the last reply was stopped by voice activity before it finished
+    resumes_in_a_row: int = 0
     _t_stopped: float | None = None
 
     def __post_init__(self) -> None:
@@ -303,6 +319,7 @@ class ControllerSession:
                 p.text, p.failed, p.t_transcript = text, t.endswith("failed"), now
         elif t == "response.created":
             self.response_active = True
+            self.cut_off = False  # a new reply replaces the one that was cut off
             meta = (event.get("response") or {}).get("metadata") or {}
             ours = meta.get("source") == "controller" if meta else self.awaiting_created > 0
             if ours:
@@ -311,15 +328,22 @@ class ControllerSession:
                 return self._bypass(meta.get("source") or "unknown")
         elif t == "response.done":
             self.response_active = False
+            if (event.get("response") or {}).get("status") == "cancelled":
+                self.cut_off = True  # voice activity stopped it while it was being generated
             if self.deferred:
                 out, self.deferred = self.deferred, []
                 return out
+        elif t == "conversation.item.truncated":
+            self.cut_off = True  # stopped while playing; the model keeps only what was heard
         elif t == "response.output_audio_transcript.done":
             self.last_patient_reply = event.get("transcript") or ""
         elif t == "error":
-            # A rejected client event (e.g. our response.create): stop counting on it.
-            self.awaiting_created = max(0, self.awaiting_created - 1)
-            self.log("controller_error_event", error=event.get("error"))
+            err = event.get("error") or {}
+            self.log("controller_error_event", error=err)
+            # A rejected client event (e.g. our response.create): stop counting on it. A failed
+            # delete of a noise item (already gone) changes nothing.
+            if not str(err.get("event_id") or "").startswith("noise_"):
+                self.awaiting_created = max(0, self.awaiting_created - 1)
         return self._maybe_respond(now)
 
     def tick(self) -> list[dict[str, Any]]:
@@ -384,7 +408,7 @@ class ControllerSession:
         return out
 
     def _notes_only(self, question: str, kind: str, item_ids: list[str], **extra: Any) -> list[dict[str, Any]]:
-        if not question:
+        if is_noise(question):
             return []
         self.turn += 1
         decision = self.disclosure.process(question, self.turn, self.previous_question, self.last_patient_reply)
@@ -400,35 +424,68 @@ class ControllerSession:
         )
         return self._notes(decision.unlocked_now)
 
+    def _response(self, reason: str = "") -> dict[str, Any]:
+        response: dict[str, Any] = {"metadata": {"source": "controller", "turn": str(self.turn)}}
+        if reason:
+            response["metadata"]["reason"] = reason
+        if self.delivery == "instructions":
+            response["instructions"] = build_instructions(self.case, self.persona, "controller", self.unlocked)
+        self.awaiting_created += 1
+        return {"type": "response.create", "response": response}
+
+    def _send_or_hold(self, now_out: list[dict[str, Any]], reply: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if self.response_active:
+            # The previous reply's response.done hasn't arrived (the server cancels it on
+            # barge-in); creating a new one now would be rejected. Send when it's done.
+            self.deferred = [*[e for e in self.deferred if e["type"] != "response.create"], *reply]
+            return now_out
+        return [*now_out, *reply]
+
+    def _skip_noise(self, noise: list[_Pending]) -> list[dict[str, Any]]:
+        """Forget noise turns, so the model doesn't answer them later either."""
+        if not noise:
+            return []
+        self.log("controller_skip", item_ids=[p.item_id for p in noise], texts=[p.text for p in noise], reason="noise")
+        return [{"type": "conversation.item.delete", "event_id": f"noise_{p.item_id}", "item_id": p.item_id} for p in noise]
+
     def _maybe_respond(self, now: float) -> list[dict[str, Any]]:
         if self.speaking or not self.pending or any(p.text is None for p in self.pending):
             return []
-        question = self._question_text(self.pending)
-        if not question and not any(p.failed for p in self.pending):
-            # Committed audio with an empty transcript: noise or a cough. Don't answer it.
-            self.log("controller_skip", item_ids=[p.item_id for p in self.pending], reason="empty transcript")
+        # A failed transcription may still be a real question: answer it from the audio.
+        noise = [p for p in self.pending if not p.failed and is_noise(p.text or "")]
+        asked = [p for p in self.pending if p not in noise]
+        deletes = self._skip_noise(noise)
+        if not asked:
             self.pending.clear()
-            return []
+            if not self.cut_off or self.resumes_in_a_row >= MAX_RESUMES_IN_A_ROW:
+                return deletes
+            # Noise stopped him mid-sentence: let him finish instead of going silent.
+            self.cut_off = False
+            self.resumes_in_a_row += 1
+            note = {
+                "type": "conversation.item.create",
+                "item": {"type": "message", "role": "system", "content": [{"type": "input_text", "text": resume_note()}]},
+            }
+            self.log("controller_resume", turn=self.turn, item_ids=[p.item_id for p in noise], deferred=self.response_active)
+            return self._send_or_hold(deletes, [note, self._response("resume")])
 
+        self.resumes_in_a_row = 0
+        question = self._question_text(asked)
         self.turn += 1
         t0 = time.perf_counter()
         decision = self.disclosure.process(question, self.turn, self.previous_question, self.last_patient_reply)
-        response: dict[str, Any] = {"metadata": {"source": "controller", "turn": str(self.turn)}}
-        if self.delivery == "instructions":
-            response["instructions"] = build_instructions(self.case, self.persona, "controller", self.unlocked)
-        out = [*self._notes(decision.unlocked_now), {"type": "response.create", "response": response}]
-        self.awaiting_created += 1
+        out = [*self._notes(decision.unlocked_now), self._response()]
 
-        last = self.pending[-1]
+        last = asked[-1]
         stt_ms = None
         if last.t_stopped is not None and last.t_transcript is not None:
             stt_ms = round((last.t_transcript - last.t_stopped) * 1000)
         self.log(
             "controller",
             turn=self.turn,
-            item_ids=[p.item_id for p in self.pending],
+            item_ids=[p.item_id for p in asked],
             question=question,
-            transcription_failed=any(p.failed for p in self.pending),
+            transcription_failed=any(p.failed for p in asked),
             unlocked_now=[{"fact": u.fact, "via": u.via} for u in decision.unlocked_now],
             held=decision.held,
             context=decision.context,
@@ -442,9 +499,4 @@ class ControllerSession:
         )
         self.previous_question = question or self.previous_question
         self.pending.clear()
-        if self.response_active:
-            # The previous reply's response.done hasn't arrived (the server cancels it on
-            # barge-in); creating a new one now would be rejected. Send when it's done.
-            self.deferred = [*[e for e in self.deferred if e["type"] != "response.create"], *out]
-            return []
-        return out
+        return self._send_or_hold(deletes, out)

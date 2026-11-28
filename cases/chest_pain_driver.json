@@ -6,6 +6,17 @@
   "diagnosis": "Stable angina pectoris",
   "setting": "GP practice, Saturday morning appointment",
   "life_story": "Gary has driven a delivery van for a parcel depot for 22 years. Married to Linda, two grown-up kids. Lives in a terraced house in town and watches the football on Saturdays. He came because Linda insisted.",
+  "sources": [
+    {"id": "avelios_slides", "name": "Avelios challenge slides, hackaTUM 2026", "licence": "provided to participants for the challenge",
+     "used_for": "the patient and complaint (tight chest on the stairs at the depot, wife made him come), and the answers for smoking, medication and the arm"},
+    {"id": "vip_team", "name": "VIP team draft (mentor check pending)", "licence": "own work",
+     "used_for": "diagnosis, setting, the other facts and their wording, negatives, triggers, persona details"},
+    {"id": "pwp", "name": "Patients With Personality (PWP)", "url": "https://arxiv.org/abs/2606.17441", "licence": "paper, method only",
+     "used_for": "the HEXACO trait model behind the personas"},
+    {"id": "primock57", "name": "PriMock57 mock GP consultations (Babylon Health)", "url": "https://github.com/babylonhealth/primock57", "licence": "CC BY 4.0",
+     "used_for": "verbatim patient utterances as the personas' example lines (transcript file and interval in each line's source)"}
+  ],
+  "provenance": {"diagnosis": ["vip_team"], "setting": ["vip_team"], "life_story": ["avelios_slides", "vip_team"], "negatives": ["vip_team"]},
   "negatives": [
     "sweating",
     "feeling sick or vomiting",
@@ -20,6 +31,7 @@
   "personas": [
     {
       "id": "downplayer",
+      "sources": ["avelios_slides", "pwp", "primock57"],
       "name": "Gary Holt",
       "age": 58,
       "sex": "male",
@@ -32,12 +44,10 @@
       "speaking_style": "Speaks slowly, short sentences, dry humour. Downplays everything and blames other causes. Gets a bit uneasy, but hides it, if the doctor mentions the heart.",
       "opening_line": "Honestly, it's probably nothing. My wife made me come.",
       "example_lines": [
-        "Well... it's not that bad, really.",
-        "Couldn't tell you, to be honest.",
-        "Linda's been on at me about it all week.",
-        "Hm. Never really thought about it.",
-        "I'm fine, I'm fine.",
-        "Is that... a bad thing, then?"
+        {"text": "It hasn't been, that in particular hasn't been too worrying.", "source": "primock57:day3_consultation10_patient.TextGrid#37"},
+        {"text": "Not that I know of, no.", "source": "primock57:day2_consultation04_patient.TextGrid#106"},
+        {"text": "Um, it's still the same.", "source": "primock57:day4_consultation01_patient.TextGrid#40"},
+        {"text": "I can't remember, I'm sorry doctor. I have to check.", "source": "primock57:day1_consultation06_patient.TextGrid#67"}
       ],
       "volunteers": [],
       "fact_variants": {}
@@ -45,6 +55,7 @@
     {
       "_comment": "DRAFT by the dev team so the persona picker has a second entry. H1: rewrite and get it mentor-checked (work-plan package 3).",
       "id": "anxious",
+      "sources": ["avelios_slides", "pwp", "vip_team", "primock57"],
       "name": "Gary Holt",
       "age": 58,
       "sex": "male",
@@ -57,10 +68,9 @@
       "speaking_style": "Talks a bit fast when nervous, asks whether things are serious, sighs. Honest about his habits once asked, but still needs to be asked.",
       "opening_line": "I've been worried sick, doctor. It's my chest.",
       "example_lines": [
-        "Is it... is it serious, do you think?",
-        "Sorry, I'm rambling. It's just been on my mind.",
-        "Oh gosh, I don't know. Let me think.",
-        "I haven't slept much, to be honest."
+        {"text": "Um, should I, be concerned about anything?", "source": "primock57:day4_consultation01_patient.TextGrid#84"},
+        {"text": "Is this something I should be worried about?", "source": "primock57:day2_consultation09_patient.TextGrid#52"},
+        {"text": "But, it's more about me being really concerned, because this is very weird.", "source": "primock57:day4_consultation06_patient.TextGrid#21"}
       ],
       "volunteers": ["concern"],
       "fact_variants": {}
@@ -69,6 +79,7 @@
   "facts": [
     {
       "id": "chest_tightness",
+      "sources": ["avelios_slides", "vip_team"],
       "_note": "Atomic on purpose: what brings it on is a separate fact (exertional), so feedback can tell whether the student asked. As the presenting complaint it is also the default subject of a bare follow-up ('Since when?').",
       "label": "your chest, the reason you came",
       "category": "presenting_complaint",
@@ -83,6 +94,7 @@
     },
     {
       "id": "exertional",
+      "sources": ["avelios_slides", "vip_team"],
       "label": "what brings it on and what makes it go away",
       "category": "history_present_illness",
       "truth": "Comes on with exertion (stairs at the depot); settles within about 5 minutes of rest",
@@ -96,6 +108,7 @@
     },
     {
       "id": "radiation",
+      "sources": ["avelios_slides"],
       "label": "whether it spreads anywhere",
       "category": "history_present_illness",
       "truth": "Radiates to the left arm",
@@ -109,6 +122,7 @@
     },
     {
       "id": "no_rest_pain",
+      "sources": ["vip_team"],
       "label": "pain at rest and how long it lasts",
       "category": "history_present_illness",
       "truth": "No pain at rest, never lasting more than a few minutes",
@@ -121,6 +135,7 @@
     },
     {
       "id": "smoking",
+      "sources": ["avelios_slides"],
       "label": "smoking",
       "category": "social_history",
       "truth": "20 cigarettes a day for 30 years",
@@ -133,6 +148,7 @@
     },
     {
       "id": "bp_tablets",
+      "sources": ["avelios_slides", "vip_team"],
       "label": "your medication",
       "category": "medication",
       "truth": "Ramipril 5 mg daily for high blood pressure",
@@ -145,6 +161,7 @@
     },
     {
       "id": "bp_adherence",
+      "sources": ["avelios_slides", "vip_team"],
       "label": "whether you take your tablets every day",
       "category": "medication",
       "truth": "Forgets the ramipril about half the days",
@@ -159,6 +176,7 @@
     },
     {
       "id": "allergies",
+      "sources": ["vip_team"],
       "label": "allergies",
       "category": "allergies",
       "truth": "No known drug allergies",
@@ -170,6 +188,7 @@
     },
     {
       "id": "father_mi",
+      "sources": ["vip_team"],
       "label": "your family's health",
       "category": "family_history",
       "truth": "Father died of a heart attack at 61",
@@ -183,6 +202,7 @@
     },
     {
       "id": "alcohol",
+      "sources": ["vip_team"],
       "label": "alcohol",
       "category": "social_history",
       "truth": "About 8 pints of beer per week, at weekends",
@@ -195,6 +215,7 @@
     },
     {
       "id": "concern",
+      "sources": ["vip_team"],
       "label": "what you are worried about",
       "category": "ideas_concerns_expectations",
       "truth": "Secretly worried it is his heart, like his father; worried about losing his driving licence",

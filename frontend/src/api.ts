@@ -1,5 +1,6 @@
 // Backend calls. Everything goes to /api on the page's own origin (Vite proxy in dev).
 import type { RealtimePrices, TranscribePrices } from "./cost";
+import type { NoiseLists } from "./noise";
 
 export type Mode = "prompt" | "controller";
 
@@ -7,11 +8,17 @@ export type AppConfig = {
   default_case: string;
   default_mode: Mode;
   modes: Mode[];
-  cases: { id: string; title: string; personas: { id: string; name: string; age: number; style: string; voice: string }[] }[];
+  cases: {
+    id: string;
+    title: string;
+    sources: { name: string; url: string; licence: string }[];
+    personas: { id: string; name: string; age: number; style: string; voice: string }[];
+  }[];
   case_errors: Record<string, string>;
   has_key: boolean;
   access_code_required: boolean;
   watchdog_ms: number;
+  noise?: NoiseLists; // the controller's noise rule (older backends: missing)
   vad_silence_ms: number;
   max_session_minutes: number;
   idle_stop_minutes: number;

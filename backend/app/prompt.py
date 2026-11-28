@@ -138,7 +138,7 @@ def build_instructions(case: Case, persona: Persona, mode: str, unlocked: Iterab
     else:
         raise ValueError(f"unknown mode {mode!r}")
 
-    examples = "\n".join(f'- "{line}"' for line in p.example_lines)
+    examples = "\n".join(f'- "{line.text}"' for line in p.example_lines)
     negatives = ", ".join(case.negatives) if case.negatives else "(nothing listed)"
 
     sections = [
@@ -158,6 +158,7 @@ Humour: {p.humour}.
 - Answer only what was asked. Small hesitations are fine ("uh", "well").
 - If the doctor interrupts you, stop and answer the new question.
 - Wait for the doctor to greet you. When asked why you came, say: "{p.opening_line}"
+- Say hello and who you are only once. If you didn't catch what the doctor said, or it made no sense, just say "Sorry?" or ask them to repeat it.
 - Everyday small talk (family, work, hobbies): answer briefly from your life story, and keep any small detail you make up the same for the whole conversation.
 - If the doctor wants to examine you, agree ("Sure, go ahead.") and wait for the next question.""",
     ]
@@ -181,6 +182,15 @@ def unlock_note(fact: Fact, persona: Persona) -> str:
         f'{fact.topic_label}: "{full_answer(fact, persona)}" Use it only if the doctor\'s latest question '
         f"is about {fact.topic_label}, in your own words and only as much as was asked; otherwise keep it "
         f"for when they ask."
+    )
+
+
+def resume_note() -> str:
+    """Added when room noise cut the patient off and the controller ignored the noise."""
+    return (
+        "(Private note, not said by the doctor; never read it out.) A noise in the room cut you off; "
+        "the doctor didn't say anything. Finish what you were saying in a few words. Don't start "
+        "again from the beginning and don't greet the doctor again."
     )
 
 

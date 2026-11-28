@@ -4,7 +4,7 @@ import pytest
 
 from app.cases import load_case
 from app.config import REPO_DIR
-from app.controller import ControllerSession, Disclosure, PhraseSet, normalize
+from app.controller import ControllerSession, Disclosure, PhraseSet, is_noise, normalize
 from app.prompt import full_answer
 
 QUESTIONS = json.loads((REPO_DIR / "eval" / "questions.json").read_text(encoding="utf-8"))
@@ -13,10 +13,20 @@ QUESTIONS = json.loads((REPO_DIR / "eval" / "questions.json").read_text(encoding
 SCRIPTS = [pytest.param(script, id=script["id"]) for script in QUESTIONS["scripts"]]
 
 
+def test_every_case_has_questions():
+    """A case without a question bank has untested triggers."""
+    from app.cases import list_cases
+
+    covered = {s.get("case", QUESTIONS["case"]) for s in QUESTIONS["scripts"]}
+    missing = [c.id for c in list_cases(REPO_DIR / "cases") if c.id not in covered]
+    assert not missing, f"no questions in eval/questions.json for: {missing}"
+
+
 @pytest.mark.parametrize("script", SCRIPTS)
 def test_question_bank_unlocks_exactly_the_expected_facts(script):
-    """eval/questions.json is the contract: each turn unlocks exactly the listed facts."""
-    case = load_case(REPO_DIR / "cases", QUESTIONS["case"])
+    """eval/questions.json is the contract: each turn unlocks exactly the listed facts.
+    A script names its case with "case"; the file's "case" is the default."""
+    case = load_case(REPO_DIR / "cases", script.get("case", QUESTIONS["case"]))
     persona = case.persona(script["persona"])
     d = Disclosure(case, persona)
     previous = ""
@@ -179,9 +189,119 @@ def test_waits_while_the_student_keeps_talking(case):
 
 def test_empty_transcript_is_noise(case):
     cs, logs, _ = session(case)
-    assert ask(cs, "u1", "  ") == []
+    assert ask(cs, "u1", "  ") == [{"type": "conversation.item.delete", "event_id": "noise_u1", "item_id": "u1"}]
     assert logs[-1][0] == "controller_skip"
     assert cs.pending == []
+
+
+@pytest.mark.parametrize(
+    "text,noise",
+    [
+        ("", True),
+        ("...", True),
+        ("Thank you.", True),
+        ("you", True),
+        ("Okay.", True),
+        ("Yeah, okay.", True),
+        ("Uh-huh", True),
+        ("Mm-hmm.", True),
+        ("The", True),
+        ("Yes", False),
+        ("No.", False),
+        ("Hello", False),
+        ("Sorry?", False),
+        ("Okay, and do you smoke?", False),
+        ("Thank you, Mr Holt.", False),
+        ("Kids", False),
+    ],
+)
+def test_noise_rule(text, noise):
+    """What transcription writes for room noise and back-channel sounds; the same cases are in
+    frontend/src/noise.test.ts."""
+    assert is_noise(text) is noise
+
+
+def test_noise_words_get_no_reply_and_are_forgotten(case):
+    """In a noisy room the transcript of nobody speaking reads "Thank you." or "Okay."."""
+    cs, logs, _ = session(case)
+    out = ask(cs, "u1", "Thank you.")
+    assert out == [{"type": "conversation.item.delete", "event_id": "noise_u1", "item_id": "u1"}]
+    assert logs[-1] == ("controller_skip", {"item_ids": ["u1"], "texts": ["Thank you."], "reason": "noise"})
+    assert cs.turn == 0 and cs.previous_question == ""
+
+
+def test_noise_next_to_a_real_question(case):
+    cs, logs, _ = session(case)
+    cs.handle({"type": "input_audio_buffer.committed", "item_id": "u1"})
+    cs.handle({"type": "input_audio_buffer.committed", "item_id": "u2"})
+    cs.handle({"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "transcript": "Okay."})
+    out = cs.handle({"type": "conversation.item.input_audio_transcription.completed", "item_id": "u2", "transcript": "Do you smoke?"})
+    assert [e["type"] for e in out] == ["conversation.item.delete", "response.create"]
+    assert logs[-1][0] == "controller" and logs[-1][1]["question"] == "Do you smoke?"
+
+
+def answered(cs, item="u1", cut="truncated"):
+    """The patient answered a question, then voice activity stopped his reply."""
+    ask(cs, item, "Hello")
+    cs.handle({"type": "response.created", "response": {"id": f"r_{item}", "metadata": {"source": "controller"}}})
+    if cut == "truncated":  # stopped while playing (generation had finished)
+        cs.handle({"type": "response.done", "response": {"id": f"r_{item}", "status": "completed"}})
+        cs.handle({"type": "conversation.item.truncated", "item_id": f"a_{item}", "audio_end_ms": 900})
+    else:  # stopped while still being generated
+        cs.handle({"type": "response.done", "response": {"id": f"r_{item}", "status": "cancelled"}})
+
+
+@pytest.mark.parametrize("cut", ["truncated", "cancelled"])
+def test_noise_that_cut_the_patient_off_lets_him_finish(case, cut):
+    """The greeting loop: noise stopped him, he only remembered "Hello there." and greeted
+    again. Now the noise is forgotten and he finishes his sentence."""
+    cs, logs, _ = session(case)
+    answered(cs, cut=cut)
+    out = ask(cs, "u2", "Thank you.")
+    assert [e["type"] for e in out] == ["conversation.item.delete", "conversation.item.create", "response.create"]
+    assert "cut you off" in out[1]["item"]["content"][0]["text"]
+    assert out[1]["item"]["role"] == "system"
+    assert out[2]["response"]["metadata"] == {"source": "controller", "turn": "1", "reason": "resume"}
+    assert logs[-1][0] == "controller_resume"
+
+
+def test_finishing_is_not_repeated_when_noise_keeps_cutting_him_off(case):
+    cs, _, _ = session(case)
+    answered(cs)
+    ask(cs, "u2", "Okay.")  # he finishes his sentence ...
+    cs.handle({"type": "response.created", "response": {"id": "r2", "metadata": {"source": "controller", "reason": "resume"}}})
+    cs.handle({"type": "response.done", "response": {"id": "r2", "status": "completed"}})
+    cs.handle({"type": "conversation.item.truncated", "item_id": "a2", "audio_end_ms": 300})  # ... and is cut off again
+    assert [e["type"] for e in ask(cs, "u3", "Okay.")] == ["conversation.item.delete"]
+    out = ask(cs, "u4", "Does it spread anywhere?")  # a real question resets the limit
+    assert out[-1]["type"] == "response.create"
+    assert cs.resumes_in_a_row == 0
+
+
+def test_noise_after_a_finished_reply_gets_no_reply(case):
+    cs, _, _ = session(case)
+    ask(cs, "u1", "Hello")
+    cs.handle({"type": "response.created", "response": {"id": "r1", "metadata": {"source": "controller"}}})
+    cs.handle({"type": "response.done", "response": {"id": "r1", "status": "completed"}})
+    assert [e["type"] for e in ask(cs, "u2", "Yeah.")] == ["conversation.item.delete"]
+
+
+def test_resume_waits_for_the_cancelled_reply_to_finish(case):
+    cs, _, _ = session(case)
+    ask(cs, "u1", "Hello")
+    cs.handle({"type": "response.created", "response": {"id": "r1", "metadata": {"source": "controller"}}})
+    cs.handle({"type": "conversation.item.truncated", "item_id": "a1", "audio_end_ms": 500})
+    assert [e["type"] for e in ask(cs, "u2", "Thank you.")] == ["conversation.item.delete"]  # reply still active
+    out = cs.handle({"type": "response.done", "response": {"id": "r1", "status": "cancelled"}})
+    assert [e["type"] for e in out] == ["conversation.item.create", "response.create"]
+
+
+def test_a_failed_noise_delete_does_not_count_as_a_rejected_reply(case):
+    cs, _, _ = session(case)
+    ask(cs, "u1", "Hello")
+    assert cs.awaiting_created == 1
+    cs.handle({"type": "error", "error": {"code": "item_not_found", "event_id": "noise_u0"}})
+    assert cs.awaiting_created == 1
 
 
 def test_failed_transcription_still_gets_an_answer(case):

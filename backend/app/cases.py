@@ -66,9 +66,29 @@ class _Strict(BaseModel):
         return data
 
 
+class Source(_Strict):
+    """Where data in this case came from. Every fact, persona and example line cites one."""
+
+    id: str  # short id the rest of the case refers to, e.g. "ddxplus"
+    name: str
+    url: str = ""
+    licence: str  # e.g. "CC BY 4.0", "OGL v3.0", "CC0", "own work"
+    used_for: str  # one line: what we took from it
+
+
+class ExampleLine(_Strict):
+    text: str
+    source: str  # source id, plus where in it: "primock57:day1_consultation03_patient"
+
+    @property
+    def source_id(self) -> str:
+        return self.source.split(":", 1)[0]
+
+
 class Fact(_Strict):
     id: str
     label: str = ""  # how the patient thinks of the topic ("smoking"); defaults to the id
+    sources: list[str] = Field(min_length=1)  # ids from the case's sources, optionally with a reference: "ddxplus:E_220"
     category: Category
     truth: str  # medical ground truth, never spoken as-is
     vague: str  # first answer to a general question
@@ -110,9 +130,10 @@ class Persona(_Strict):
     voice: str = "cedar"
     speaking_style: str  # one paragraph: pace, tone, habits
     opening_line: str  # answer to "what brings you in?"
-    example_lines: list[str] = []  # 6–8 real patient lines (PriMock57) in this persona's voice
+    example_lines: list[ExampleLine] = []  # 6–8 real patient lines in this persona's voice, each with its source
     volunteers: list[str] = []  # fact ids this persona brings up unprompted (unlocked from the start)
     fact_variants: dict[str, str] = {}  # fact id -> variant name used instead of `full`
+    sources: list[str] = Field(min_length=1)  # where the persona card comes from (trait model, style)
 
 
 class Case(_Strict):
@@ -123,6 +144,8 @@ class Case(_Strict):
     setting: str
     life_story: str
     negatives: list[str] = []  # symptoms the patient does NOT have; asked about them -> "no"
+    sources: list[Source] = Field(min_length=1)  # everything this case was built from
+    provenance: dict[Literal["diagnosis", "setting", "life_story", "negatives"], list[str]]  # case-level fields -> source ids
     personas: list[Persona] = Field(min_length=1)
     facts: list[Fact] = Field(min_length=1)
     follow_ups: list[str] = Field(default_factory=lambda: list(DEFAULT_FOLLOW_UPS))
@@ -131,6 +154,30 @@ class Case(_Strict):
 
     @model_validator(mode="after")
     def _check_refs(self) -> "Case":
+        # provenance: every reference points at a declared source, and nothing is unsourced
+        source_ids = [s.id for s in self.sources]
+        if len(set(source_ids)) != len(source_ids):
+            raise ValueError(f"duplicate source ids: {source_ids}")
+        known = set(source_ids)
+
+        def cited(where: str, ids: list[str]) -> None:
+            # "ddxplus:E_220" = source id + where in it; only the id must be declared
+            unknown = [i for i in ids if i.split(":", 1)[0] not in known]
+            if unknown:
+                raise ValueError(f"{where} cites unknown source(s) {unknown}; declare them in 'sources'")
+
+        for key in ("life_story", "negatives"):
+            if not self.provenance.get(key):
+                raise ValueError(f"provenance.{key} is missing: say where it comes from")
+        for key, ids in self.provenance.items():
+            cited(f"provenance.{key}", ids)
+        for f in self.facts:
+            cited(f"fact {f.id!r}", f.sources)
+        for p in self.personas:
+            cited(f"persona {p.id!r}", p.sources)
+            for line in p.example_lines:
+                cited(f"persona {p.id!r} example line {line.text!r}", [line.source_id])
+
         fact_ids = [f.id for f in self.facts]
         dupes = {i for i in fact_ids if fact_ids.count(i) > 1}
         if dupes:

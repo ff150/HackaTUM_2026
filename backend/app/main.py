@@ -444,6 +444,9 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             session.log.write("transcription_usage", item_id=turn_id, usage=usage, usd=stt_micros / MICROS, source="server")
             question = transcription["text"].strip()
             ignored = bool(controller and is_noise(question))
+            # the conversation, kept by the server too (the browser's turn records can be lost with a closed tab)
+            session.log.write("utterance", who="student", item_id=turn_id, text=question, noise=ignored or not question,
+                              pipeline="turn")
             transcript_event = {"type": "conversation.item.input_audio_transcription.completed",
                                 "item_id": turn_id, "transcript": question, "ignored": ignored,
                                 "usage": usage, "usd": stt_micros / MICROS, "timing": {"stt_ms": timing["stt_ms"]}}
@@ -467,6 +470,8 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
                 session.log.write("reply_usage", response_id=response["id"], usage=usage, usd=micros / MICROS, source="server")
                 answer = next((e["transcript"] for e in reversed(reply_events)
                                if e["type"] == "response.output_audio_transcript.done"), "")
+                session.log.write("utterance", who="patient", item_id=next((e["item_id"] for e in reply_events if e.get("item_id")), ""),
+                                  response_id=response["id"], text=answer, pipeline="turn")
                 session.history.append((question, answer))
                 session.history = session.history[-8:]
                 if controller:

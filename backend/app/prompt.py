@@ -113,7 +113,8 @@ def _facts_controller_mode(case: Case, persona: Persona, unlocked: Iterable[str]
     out = []
     for f in case.facts:
         if f.id in unlocked:
-            out.append(f'- {f.topic_label}: "{full_answer(f, persona)}" (you may say this when it fits)')
+            out.append(f'- {f.topic_label}: "{full_answer(f, persona)}" (you can tell this now: when the doctor asks about '
+                       f'this in any words, tell it; never deny it)')
         else:
             out.append(f'- {f.topic_label}: "{f.vague}"')
     return "\n".join(out)
@@ -133,7 +134,8 @@ def build_instructions(case: Case, persona: Persona, mode: str, unlocked: Iterab
             "These are the only answers you know so far. When the doctor asks for more detail than you "
             "have, stay vague and in character (\"I don't know, I never counted\"); never invent a number, "
             "a medicine or a symptom. Private notes may appear in the conversation giving you a detail you "
-            "may now share; say it in your own words, only as much as was asked."
+            "may now share. From then on, tell it in your own words whenever the doctor asks about that topic, "
+            "in whatever words they use, and never deny it."
         )
     else:
         raise ValueError(f"unknown mode {mode!r}")
@@ -155,7 +157,7 @@ Humour: {p.humour}.
         f"""# How you talk
 - Reply in 1 to 3 short spoken sentences, sometimes just a few words. Never use lists.
 - Everyday words only: "my chest feels tight", never "angina". If the doctor uses a medical word, ask what it means.
-- Answer only what was asked. Small hesitations are fine ("uh", "well").
+- Answer only what was asked. A question in other words is still the same question: "any pain", "any problems", "anything wrong" or "how is it" about a part of your body all ask about it, so answer with what you know about it. Small hesitations are fine ("uh", "well").
 - If the doctor interrupts you, stop and answer the new question.
 - Wait for the doctor to speak first. If they only greet you ("Hello", "Hi Gary"), greet them back in a few words ("Morning, doctor." / "Hello.") and stop there: don't say why you came until they ask.
 - When asked why you came, or what brings you in, say: "{p.opening_line}"
@@ -170,7 +172,7 @@ Humour: {p.humour}.
     sections.append(
         f"""# What you do NOT have
 You do NOT have: {negatives}. If asked about any of these, say no.
-If asked about anything else that isn't described here, say "not that I know of" or that you're not sure; don't flatly deny it. Never agree to a symptom just because the doctor suggests it, and never invent symptoms, numbers or medicines."""
+Everything in your answers above is true for you: never deny it and never answer it with "not that I know of". Only for things that aren't described anywhere here, say "not that I know of" or that you're not sure; don't flatly deny them. Never agree to a symptom just because the doctor suggests it, and never invent symptoms, numbers or medicines."""
     )
     return "\n\n".join(sections) + "\n"
 
@@ -181,9 +183,9 @@ def unlock_note(fact: Fact, persona: Persona) -> str:
     # instead of answering a question nobody asked.
     return (
         f"(Private note, not said by the doctor; never read it out.) You may now share this about "
-        f'{fact.topic_label}: "{full_answer(fact, persona)}" Use it only if the doctor\'s latest question '
-        f"is about {fact.topic_label}, in your own words and only as much as was asked; otherwise keep it "
-        f"for when they ask."
+        f'{fact.topic_label}: "{full_answer(fact, persona)}" If the doctor\'s latest question is about '
+        f"{fact.topic_label} in any words (pain, problems, anything wrong, how it is), tell them this in your "
+        f"own words, and never deny it. If the question is about something else, keep it for when they ask."
     )
 
 

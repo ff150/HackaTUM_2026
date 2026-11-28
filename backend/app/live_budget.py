@@ -20,6 +20,7 @@ from typing import Any
 
 from . import pricing
 from .budget import MICROS, Budget
+from .controller import is_noise
 from .sessions import Session
 
 _ids = itertools.count(1)
@@ -41,6 +42,14 @@ def make_accountant(
     async def account(event: dict[str, Any]) -> None:
         kind = event.get("type")
         now = clock()
+        # the conversation, kept by the server too (the browser's turn records can be lost with a closed tab)
+        if kind == "conversation.item.input_audio_transcription.completed":
+            text = (event.get("transcript") or "").strip()
+            session.log.write("utterance", who="student", item_id=event.get("item_id"), text=text,
+                              noise=is_noise(text), pipeline="live")
+        elif kind == "response.output_audio_transcript.done":
+            session.log.write("utterance", who="patient", item_id=event.get("item_id"), response_id=event.get("response_id"),
+                              text=(event.get("transcript") or "").strip(), pipeline="live")
         if kind == "input_audio_buffer.speech_stopped":
             state["stopped"], state["transcript"] = now, None
         elif kind == "conversation.item.input_audio_transcription.completed" and state["stopped"] is not None:

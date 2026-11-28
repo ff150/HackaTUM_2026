@@ -110,8 +110,31 @@ def clean_guesses(raw: Any) -> list[str]:
 # --- the conversation ----------------------------------------------------------------------
 
 
+def _server_exchanges(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The server's copy of the conversation (utterance records), paired: question(s) -> reply.
+    Noise ("okay", "thank you", empty) is left out, as the patient didn't answer it."""
+    out: list[dict[str, Any]] = []
+    items: list[str] = []
+    texts: list[str] = []
+    for r in sorted((r for r in records if r.get("kind") == "utterance"), key=lambda r: r.get("ts", 0)):
+        if r.get("who") == "student":
+            if r.get("noise") or not (r.get("text") or "").strip():
+                continue
+            items.append(str(r.get("item_id") or ""))
+            texts.append(r["text"].strip())
+        elif r.get("who") == "patient":
+            out.append({"turn": None, "student": " ".join(texts), "patient": (r.get("text") or "").strip(),
+                        "status": "completed", "student_items": [i for i in items if i], "ts": r.get("ts", 0)})
+            items, texts = [], []
+    if texts:
+        out.append({"turn": None, "student": " ".join(texts), "patient": "", "status": "unanswered",
+                    "student_items": [i for i in items if i], "ts": float("inf")})
+    return out
+
+
 def transcript_turns(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The browser's turn records in order, one per reply (duplicates dropped)."""
+    """The browser's turn records in order, one per reply (duplicates dropped), plus any exchange
+    only the server saw (a tab closed before the browser could log its last turns)."""
     seen: set[tuple[Any, Any]] = set()
     turns = []
     for r in sorted((r for r in records if r.get("kind") == "turn"), key=lambda r: r.get("ts", 0)):
@@ -125,7 +148,18 @@ def transcript_turns(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "patient": (r.get("patient_text") or "").strip(),
             "status": r.get("status") or "",
             "student_items": [i for i in (r.get("student_items") or []) if isinstance(i, str)],
+            "ts": r.get("ts", 0),
         })
+    covered = {i for t in turns for i in t["student_items"]}
+    replies = {t["patient"] for t in turns if t["patient"]}
+    for ex in _server_exchanges(records):
+        if covered & set(ex["student_items"]) or (not ex["student_items"] and ex["patient"] in replies):
+            continue
+        ex["source"] = "server"
+        turns.append(ex)
+    turns.sort(key=lambda t: t["ts"])
+    for t in turns:
+        del t["ts"]
     return turns
 
 

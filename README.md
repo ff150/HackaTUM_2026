@@ -57,7 +57,7 @@ Both share the case files, the controller, the feedback screen and one budget. C
 - **Each patient reply** in the chat: time until you heard it and what it cost; hover for the breakdown (reply, transcription, and on the turn pipeline the server steps).
 - **Call screen**: last and typical reply time, cost so far. **Session stats**: p50/p95 at the ear, cost per reply, shared budget.
 - **Feedback screen**: one line under the score: voice, duration, replies, reply time, cost (`backend/app/metrics.py`).
-- **Server log** (`logs/<id>.jsonl`): every paid call with its cost (`reply_usage`, `transcription_usage`, `coach_usage`) and a `server_timing` record per reply; live calls via the sideband, turn by turn per step.
+- **Server log** (`logs/<id>.jsonl`): the whole conversation as the server saw it (`utterance` records, both pipelines; the feedback fills in turns a closed tab lost), every paid call with its cost (`reply_usage`, `transcription_usage`, `coach_usage`) and a `server_timing` record per reply; live calls via the sideband, turn by turn per step.
 - **`python -m app.report`** (in `backend/`): per voice pipeline and mode: latency at the ear and on the server, cost per session and per reply.
 
 ## Prototype and pitch budget

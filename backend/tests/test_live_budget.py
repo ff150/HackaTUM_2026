@@ -171,3 +171,19 @@ def test_accountant_logs_server_timing(tmp_path):
     rec = [json.loads(x) for x in session.log.path.read_text(encoding="utf-8").splitlines() if '"server_timing"' in x][-1]
     assert (rec["stt_ms"], rec["wait_ms"], rec["reply_ms"], rec["source"]) == (400, 600, 1500, "controller")
     assert rec["pipeline"] == "live"
+
+
+def test_live_call_conversation_is_kept_by_the_server(tmp_path):
+    budget, session = make(tmp_path)
+    account = make_accountant(session, MODEL, budget, lambda: None)
+
+    async def go():
+        await account({"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "transcript": " Any pain in your legs? "})
+        await account({"type": "conversation.item.input_audio_transcription.completed", "item_id": "u2", "transcript": "Thank you."})
+        await account({"type": "response.output_audio_transcript.done", "item_id": "a1", "response_id": "r1", "transcript": "My left calf's been sore."})
+
+    asyncio.run(go())
+    said = [json.loads(x) for x in session.log.path.read_text(encoding="utf-8").splitlines() if '"utterance"' in x]
+    assert [(r["who"], r["text"], r["noise"] if r["who"] == "student" else None) for r in said] == [
+        ("student", "Any pain in your legs?", False), ("student", "Thank you.", True), ("patient", "My left calf's been sore.", None)]
+    assert said[-1]["response_id"] == "r1" and said[0]["pipeline"] == "live"

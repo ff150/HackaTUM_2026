@@ -251,3 +251,26 @@ def test_coach_upstream_error_is_a_502(settings):
     c = TestClient(create_app(settings, http_transport=transport))
     r = c.post(f"/api/session/{SID}/feedback/llm", json={})
     assert r.status_code == 502 and "AI coach failed" in r.json()["detail"]
+
+
+def said(who, text, item, noise=False):
+    return ("utterance", {"who": who, "item_id": item, "text": text, "noise": noise})
+
+
+def test_server_copy_fills_in_what_the_browser_lost(case, tmp_path):
+    """The tab closed before the browser logged its last turn: the server's copy fills it in."""
+    from app.feedback import transcript_turns
+
+    log = write_session(tmp_path, [
+        said("student", "Do you smoke?", "u1"), said("patient", "Now and then.", "a1"),
+        turn(1, "Do you smoke?", "Now and then."),  # the browser's copy of the first exchange
+        said("student", "Okay.", "u2", noise=True),  # ignored as noise: not an exchange
+        said("student", "How many a day?", "u3"), said("patient", "Twenty a day. Thirty years.", "a3"),
+    ])
+    records = [json.loads(line) for line in log.path.read_text(encoding="utf-8").splitlines()]
+    turns = transcript_turns(records)
+    assert [(t["student"], t["patient"]) for t in turns] == [
+        ("Do you smoke?", "Now and then."),  # not twice
+        ("How many a day?", "Twenty a day. Thirty years."),
+    ]
+    assert turns[1]["source"] == "server" and turns[1]["student_items"] == ["u3"]

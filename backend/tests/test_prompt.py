@@ -57,3 +57,19 @@ def test_prompt_stays_short(case, mode, persona):
 def test_unknown_mode(case):
     with pytest.raises(ValueError):
         build_instructions(case, case.persona(None), "magic")
+
+
+def test_an_allowed_fact_is_never_denied():
+    """Call of 28 Nov: the leg fact was unlocked, the patient still said "no pain in my legs that I
+    know of" (her fact says "sore"). Unlocked facts must be told in any wording, never denied."""
+    from app.cases import load_case
+    from app.config import REPO_DIR
+    from app.prompt import build_instructions, unlock_note
+
+    case = load_case(REPO_DIR / "cases", "breathless_after_flight")
+    p = case.persona("planner")
+    text = build_instructions(case, p, "controller", ["calf"])
+    assert "My left calf's been sore" in text and "never deny it" in text
+    assert "Only for things that aren't described anywhere here" in text  # "not that I know of" only for those
+    note = unlock_note(case.fact("calf"), p)
+    assert "in any words" in note and "never deny it" in note and "only as much as was asked" not in note

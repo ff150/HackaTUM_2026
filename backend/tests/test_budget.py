@@ -238,3 +238,15 @@ def test_real_usage_with_input_audio_tokens_is_priced_not_rejected(settings, mon
     assert result["error"] is None
     assert result["events"][-1]["usd"] == 0.003277
     assert base64.b64decode(result["audio"]).startswith(b"RIFF")
+
+
+def test_the_server_keeps_the_conversation(settings, monkeypatch):
+    provider = Provider(monkeypatch)
+    client = TestClient(create_app(settings, provider.transport()))
+    sid = start(client, mode="controller")
+    turn_id = str(uuid4())
+    assert turn(client, sid, wav(2.5), turn_id).status_code == 200
+    log = [json.loads(line) for line in (settings.log_dir / f"{sid}.jsonl").read_text(encoding="utf-8").splitlines()]
+    said = [(r["who"], r["text"]) for r in log if r["kind"] == "utterance"]
+    assert said == [("student", "Does it spread anywhere?"), ("patient", "Sometimes it does.")]
+    assert next(r for r in log if r["kind"] == "utterance" and r["who"] == "student")["item_id"] == turn_id

@@ -70,7 +70,7 @@ For each question, a locked fact unlocks if none of its `not_with` words is in t
 
 Matching ignores case and punctuation, and possessives (`dad's` matches `dad`). A word also matches its plural and -ed / -ing forms; `word*` matches any ending; `...` in a phrase allows up to three words in between (`"make* ... worse"` matches "makes the pain worse").
 
-The patient gets an unlocked fact as a private note that says to use it only if the latest question is about that topic. So a wrong unlock usually isn't spoken, but it still counts as "asked" in the feedback: keep triggers tight.
+The patient gets an unlocked fact as a private note: if the latest question touches that topic in any words ("any pain", "anything wrong", "how is it"), she tells it and never denies it; if the question is about something else, she keeps it. So a wrong unlock usually isn't spoken, but it still counts as "asked" in the feedback: keep triggers tight. `vague` answers must stay evasive, never a denial, because before the unlock that is what she says.
 
 Every question in `eval/questions.json` lists the facts it must unlock, and `pytest` checks them. When you change triggers, run the tests; when a real student's question unlocks the wrong thing, add it there first.
 

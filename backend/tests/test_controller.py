@@ -398,7 +398,7 @@ def test_patient_reply_feeds_the_context(case):
     cs.handle({"type": "response.output_audio_transcript.done", "item_id": "a1", "transcript": "Honestly, my chest's a bit tight."})
     cs.handle({"type": "response.done", "response": {"id": "r1"}})
     out = ask(cs, "u2", "Since when?")
-    assert any(e["type"] == "conversation.item.create" and "Since Tuesday" in e["item"]["content"][0]["text"] for e in out)
+    assert any(e["type"] == "conversation.item.create" and "Four days or so" in e["item"]["content"][0]["text"] for e in out)
 
 
 def test_anxious_persona_starts_with_concern_unlocked(case):

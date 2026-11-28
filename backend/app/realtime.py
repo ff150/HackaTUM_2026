@@ -14,6 +14,7 @@ import httpx
 
 from .cases import Case, Persona
 from .config import Settings
+from .prompt import transcription_hint
 
 log = logging.getLogger("vip.realtime")
 
@@ -35,11 +36,13 @@ class Call:
 
 
 def session_config(
-    s: Settings, persona: Persona, mode: str, instructions: str, transcribe_model: str, language: str
+    s: Settings, persona: Persona, mode: str, instructions: str, transcribe_model: str, language: str, hint: str = ""
 ) -> dict[str, Any]:
     transcription: dict[str, Any] = {"model": transcribe_model}
     if language:
         transcription["language"] = language
+    if hint:  # the case's words, so medical words aren't misheard (prompt.transcription_hint)
+        transcription["prompt"] = hint
     audio_input: dict[str, Any] = {}
     if s.noise_reduction:
         audio_input["noise_reduction"] = {"type": s.noise_reduction}
@@ -90,9 +93,10 @@ async def create_call(
     fall back to the next model in TRANSCRIBE_MODELS instead of failing the session."""
     models = list(s.transcribe_models)
     language = s.transcribe_language
+    hint = transcription_hint(case, persona)
     model = models.pop(0)
     while True:
-        config = session_config(s, persona, mode, instructions, model, language)
+        config = session_config(s, persona, mode, instructions, model, language, hint)
         r = await client.post(
             f"{s.openai_base_url}/v1/realtime/calls",
             headers={"Authorization": f"Bearer {s.budget_api_key}"},
@@ -104,6 +108,10 @@ async def create_call(
         if r.status_code == 400 and language and "language" in text:
             log.warning("transcription language %r rejected, retrying without it: %s", language, r.text[:300])
             language = ""
+            continue
+        if r.status_code == 400 and hint and "prompt" in text:  # before the model fallback: same error family
+            log.warning("transcription prompt rejected, retrying without it: %s", r.text[:300])
+            hint = ""
             continue
         # 400 = invalid value; 403/404 = "model does not exist or you do not have access".
         if r.status_code in (400, 403, 404) and ("transcri" in text or model.lower() in text) and models:

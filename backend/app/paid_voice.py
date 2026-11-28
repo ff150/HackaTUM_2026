@@ -38,13 +38,24 @@ def transcription_reservation(seconds: Decimal) -> int:
 MAX_STT_RESERVATION = transcription_reservation(Decimal(MAX_SECONDS))
 
 
-async def transcribe(client: httpx.AsyncClient, s: Settings, audio: bytes) -> dict:
-    r = await client.post(
-        f"{s.openai_base_url}/v1/audio/transcriptions",
-        headers={"Authorization": f"Bearer {s.budget_api_key}"},
-        data={"model": TRANSCRIBE_MODEL, **({"languages[]": s.transcribe_language} if s.transcribe_language else {})},
-        files={"file": ("question.wav", audio, "audio/wav")},
-    )
+async def transcribe(client: httpx.AsyncClient, s: Settings, audio: bytes, hint: str = "") -> dict:
+    """`hint`: the case's words (prompt.transcription_hint), so medical words aren't misheard."""
+    data = {"model": TRANSCRIBE_MODEL, **({"languages[]": s.transcribe_language} if s.transcribe_language else {})}
+    if hint:
+        data["prompt"] = hint
+
+    async def send() -> httpx.Response:
+        return await client.post(
+            f"{s.openai_base_url}/v1/audio/transcriptions",
+            headers={"Authorization": f"Bearer {s.budget_api_key}"},
+            data=data,
+            files={"file": ("question.wav", audio, "audio/wav")},
+        )
+
+    r = await send()
+    if hint and r.status_code == 400 and "prompt" in r.text.lower():  # a model without prompts: once more without
+        data.pop("prompt")
+        r = await send()
     r.raise_for_status()
     return r.json()
 

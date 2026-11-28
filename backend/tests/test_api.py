@@ -28,7 +28,7 @@ def test_health_and_config(settings, fake_openai):
     case = next(x for x in cfg["cases"] if x["id"] == "chest_pain_driver")
     assert [p["id"] for p in case["personas"]] == ["downplayer", "anxious"]
     assert cfg["pricing"]["realtime"]["text_in_cached"] == 0.06
-    assert (cfg["vad_threshold"], cfg["vad_prefix_ms"], cfg["vad_silence_ms"]) == (0.8, 300, 500)
+    assert (cfg["vad_threshold"], cfg["vad_prefix_ms"], cfg["vad_silence_ms"]) == (0.8, 300, 900)
     assert cfg["has_key"] is True and "sk-test" not in json.dumps(cfg)
     assert {s["licence"] for s in case["sources"]}  # attribution reaches the UI
     assert all(set(s) == {"name", "url", "licence"} for s in case["sources"])  # not used_for: it can describe facts

@@ -72,13 +72,15 @@ function ScoreTile({ label, points, max, sub }: { label: string; points: number;
   );
 }
 
-/** One line per fact; click it for the answer and the question that finds it. */
+/** One line per fact; click it for the answer and the question that finds it. A missed red flag is red;
+ *  any other missed fact orange: worth asking, but missing it is not dangerous. */
 function FactRow({ f, name }: { f: FeedbackFact; name: string }) {
+  const state = f.found ? "found" : f.red_flag ? "missed" : "missed-minor";
   return (
-    <li className={`fb-fact ${f.found ? "found" : "missed"}`}>
+    <li className={`fb-fact ${state}`}>
       <details>
         <summary>
-          <span className="fb-mark" aria-label={f.found ? "found" : "missed"}>
+          <span className="fb-mark" aria-label={f.found ? "found" : f.red_flag ? "missed red flag" : "missed"}>
             {f.found ? "✓" : "✗"}
           </span>
           <span className="fb-fact-label">{f.label}</span>
@@ -117,7 +119,12 @@ function HistoryTab({ r, name }: { r: FeedbackReport; name: string }) {
       {r.facts_source === "replayed" && (
         <p className="muted small">This session ran without the controller, so the facts found are estimated from your questions.</p>
       )}
-      <p className="muted small">Click a fact to see what {name} knew and the question that finds it.</p>
+      <p className="muted small fb-legend">
+        <span className="fb-key found">✓ found</span>
+        <span className="fb-key missed">✗ missed red flag</span>
+        <span className="fb-key missed-minor">✗ missed, less critical</span>
+        <span>Click a fact to see what {name} knew and the question that finds it.</span>
+      </p>
       <div className="fb-groups">
         {[...groups.entries()].map(([cat, facts]) => {
           const found = facts.filter((f) => f.found).length;

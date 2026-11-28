@@ -53,7 +53,7 @@ class Settings:
     fallback_model: str = "gpt-4.1-mini"  # turn pipeline: answers what the bank cannot (needs a price in text_llm.RATES)
     vad_threshold: float = 0.8
     vad_prefix_ms: int = 300
-    vad_silence_ms: int = 500
+    vad_silence_ms: int = 900  # pause that ends the student's question; 500 cut students off mid-sentence
     voice_pipeline: str = "live"  # the default in the picker
     allowed_pipelines: tuple[str, ...] = PIPELINES
     disclosure_mode: str = "controller"

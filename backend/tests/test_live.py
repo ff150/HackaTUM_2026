@@ -48,8 +48,10 @@ def test_session_prompt_mode(settings, fake_openai):
     cfg = sent["session"]
     assert cfg["model"] == "gpt-realtime-2.1-mini"
     td = cfg["audio"]["input"]["turn_detection"]
-    assert td == {"type": "server_vad", "threshold": 0.8, "prefix_padding_ms": 300, "silence_duration_ms": 500, "create_response": True, "interrupt_response": True}
-    assert cfg["audio"]["input"]["transcription"] == {"model": "gpt-realtime-whisper", "language": "en"}
+    assert td == {"type": "server_vad", "threshold": 0.8, "prefix_padding_ms": 300, "silence_duration_ms": 900, "create_response": True, "interrupt_response": True}
+    tr = cfg["audio"]["input"]["transcription"]
+    assert (tr["model"], tr["language"]) == ("gpt-realtime-whisper", "en")
+    assert "Gary Holt" in tr["prompt"] and "Mr Holt" in tr["prompt"] and "flu jab" in tr["prompt"]  # the hint
     assert cfg["audio"]["output"]["voice"] == "cedar"
     assert "Twenty a day" in cfg["instructions"]  # option A baseline: everything in the prompt
     started = read_log(settings, sid)[0]
@@ -96,6 +98,23 @@ def test_transcription_model_fallback(settings):
     assert [q["session"]["audio"]["input"]["transcription"]["model"] for q in fake.requests] == [
         "gpt-realtime-whisper", "gpt-transcribe", "gpt-4o-mini-transcribe"]
     assert r.headers["x-transcribe-model"] == "gpt-4o-mini-transcribe"
+
+
+def test_transcription_prompt_fallback(settings):
+    class NoPrompt(FakeOpenAI):
+        def handler(self, request):
+            import httpx
+            r = super().handler(request)
+            if "prompt" in self.requests[-1]["session"]["audio"]["input"]["transcription"]:
+                return httpx.Response(400, json={"error": {"message": "Unknown parameter: 'session.audio.input.transcription.prompt'.",
+                                                           "param": "session.audio.input.transcription.prompt"}})
+            return r
+
+    fake = NoPrompt()
+    r = start(client_for(settings, fake), mode="prompt")
+    assert r.status_code == 200, r.text
+    last = fake.requests[-1]["session"]["audio"]["input"]["transcription"]
+    assert "prompt" not in last and last["model"] == "gpt-realtime-whisper"  # same model, just without the hint
 
 
 def test_language_field_fallback(settings):

@@ -73,3 +73,26 @@ def test_an_allowed_fact_is_never_denied():
     assert "Only for things that aren't described anywhere here" in text  # "not that I know of" only for those
     note = unlock_note(case.fact("calf"), p)
     assert "in any words" in note and "never deny it" in note and "only as much as was asked" not in note
+
+
+def test_a_vague_topic_is_never_answered_with_a_made_up_no():
+    """Call of 29 Nov: vaccines still locked (the transcription heard "flu jab" as "future"), the patient only
+    had "I usually have my jabs"; asked "did you miss any?" she invented "I don't think I've missed any"."""
+    from app.cases import load_case
+    from app.config import REPO_DIR
+
+    case = load_case(REPO_DIR / "cases", "cough_and_fever")
+    text = build_instructions(case, case.persona("stoic"), "controller", [])
+    assert '"I usually have my jabs."' in text  # still only the vague line
+    assert "give the vague answer again in other words" in text and "Never deny anything about these topics" in text
+
+
+def test_the_transcription_hint_names_the_patient_and_the_cases_words():
+    from app.cases import load_case
+    from app.config import REPO_DIR
+    from app.prompt import transcription_hint
+
+    case = load_case(REPO_DIR / "cases", "cough_and_fever")
+    hint = transcription_hint(case, case.persona("stoic"))
+    assert "Margaret Ellis" in hint and "Mrs Ellis" in hint and "flu jab" in hint and "phlegm" in hint
+    assert "*" not in hint and len(hint) <= 900  # stems like "vaccin*" are not words to listen for

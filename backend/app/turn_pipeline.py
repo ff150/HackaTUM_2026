@@ -31,7 +31,7 @@ from .budget import MICROS, Budget
 from .config import Settings
 from .controller import answer_question, is_noise, normalize
 from .paid_voice import speak, transcribe, transcription_charge, transcription_reservation
-from .prompt import build_instructions, full_answer
+from .prompt import build_instructions, full_answer, transcription_hint
 from .sessions import Session
 
 from patient_sim.contracts import Turn
@@ -88,7 +88,7 @@ class TurnPipeline:
                           timing: dict[str, Any], t0: float) -> dict[str, Any]:
         async with self._client(20) as client:
             async with asyncio.timeout(22):
-                transcription = await transcribe(client, self.s, audio)
+                transcription = await transcribe(client, self.s, audio, transcription_hint(session.case, session.persona))
         timing["stt_ms"] = round((time.perf_counter() - t0) * 1000)
         micros, usage = transcription_charge(transcription, seconds)
         self.budget.settle(turn + ":stt", micros, usage)

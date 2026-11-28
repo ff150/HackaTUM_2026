@@ -119,6 +119,9 @@ const initials = (name: string) =>
     .join("");
 const titleCase = (s: string) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
+// Team tools (the personality editor) only with ?dev in the address; students never see them.
+const DEV_TOOLS = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("dev");
+
 function loadPref(key: string): string {
   try {
     return localStorage.getItem(key) ?? "";
@@ -139,6 +142,7 @@ export default function App() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const chatRef = useRef<HTMLDivElement>(null);
   const live = useRef<Live | null>(null);
+  const cancelConnect = useRef(false); // "End consultation" pressed while the call is still being set up
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [configError, setConfigError] = useState("");
   const [caseId, setCaseId] = useState("");
@@ -357,6 +361,7 @@ export default function App() {
 
   async function start(random = false) {
     if (!config || live.current || !audioRef.current) return;
+    cancelConnect.current = false;
     setStatus("connecting");
     setError("");
     setLines([]);
@@ -381,6 +386,7 @@ export default function App() {
       const audio: MediaTrackConstraints = { ...MIC_CONSTRAINTS };
       if (micDeviceId) audio.deviceId = { exact: micDeviceId };
       mic = await navigator.mediaDevices.getUserMedia({ audio });
+      if (cancelConnect.current) throw new DOMException("cancelled", "AbortError");
       const onSample = (s: LatencySample) => {
         setLat((xs) => [...xs, s]);
         const L = live.current;
@@ -438,6 +444,12 @@ export default function App() {
               onCutoff: budgetCutoff,
               onError: fail,
             });
+      if (cancelConnect.current) {
+        // ended while the server was still setting up the call: hang up what was just created
+        conn.close();
+        void endSession(conn.session.sessionId);
+        throw new DOMException("cancelled", "AbortError");
+      }
       const log = makeLogger(conn.session.sessionId);
       const controller =
         liveConn && conn.session.mode === "controller"
@@ -477,9 +489,13 @@ export default function App() {
         L.openTimer = window.setTimeout(() => fail("Audio never connected. The network may block WebRTC: try a phone hotspot or the turn-by-turn voice."), OPEN_TIMEOUT_MS);
       if (conn.session.budget) applyBudget(conn.session.budget);
     } catch (err) {
-      console.error(err);
       meter?.stop();
       mic?.getTracks().forEach((t) => t.stop());
+      if (cancelConnect.current) {
+        setStatus("idle"); // the student ended it while connecting: no error to show
+        return;
+      }
+      console.error(err);
       const name = (err as Error)?.name;
       setError(
         name === "NotAllowedError" || name === "NotFoundError"
@@ -506,7 +522,15 @@ export default function App() {
 
   async function stop(final: Status = "ended") {
     const L = live.current;
-    if (!L) return;
+    if (!L) {
+      // still connecting (waiting for the microphone or for OpenAI): start() sees this and cleans up
+      if (status === "connecting") {
+        cancelConnect.current = true;
+        setStatus("idle");
+        setVoice("idle");
+      }
+      return;
+    }
     live.current = null;
     clearInterval(L.timer);
     if (L.openTimer !== null) clearTimeout(L.openTimer);
@@ -666,7 +690,7 @@ export default function App() {
               </div>
             </div>
 
-            {edited && config?.persona_options && (
+            {DEV_TOOLS && edited && config?.persona_options && (
               <details className="persona-edit">
                 <summary>
                   Adjust {firstName}'s personality <span className="muted small">for testing</span>

@@ -343,9 +343,13 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
                 call = await create_call(client, s, the_case, the_persona, mode, instructions, sdp_offer)
         except RealtimeError as e:
             log.error("realtime call failed: %s", e)
+            if e.status >= 500 or "<html" in e.body[:500].lower():  # OpenAI's own outage page: no use showing it
+                raise HTTPException(502, f"OpenAI's voice service didn't answer ({e.status}), even on a second try. That's on "
+                                         "OpenAI's side: try again in a moment, or switch to the turn-by-turn voice.")
             raise HTTPException(502, f"OpenAI rejected the session ({e.status}): {_redact(e.body[:1000])}")
         except httpx.HTTPError as e:
-            raise HTTPException(502, f"Could not reach OpenAI: {type(e).__name__}")
+            raise HTTPException(502, f"Could not reach OpenAI ({type(e).__name__}), even on a second try: try again in a "
+                                     "moment, or switch to the turn-by-turn voice.")
 
         sid = new_session_id()
         slog = SessionLog(s.log_dir, sid)

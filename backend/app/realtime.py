@@ -94,16 +94,30 @@ async def create_call(
     models = list(s.transcribe_models)
     language = s.transcribe_language
     hint = transcription_hint(case, persona)
+    retries = 1  # OpenAI's gateway sometimes times out (504): one more try, without the optional hint
     model = models.pop(0)
     while True:
         config = session_config(s, persona, mode, instructions, model, language, hint)
-        r = await client.post(
-            f"{s.openai_base_url}/v1/realtime/calls",
-            headers={"Authorization": f"Bearer {s.budget_api_key}"},
-            files={"sdp": (None, sdp_offer), "session": (None, json.dumps(config))},
-        )
+        try:
+            r = await client.post(
+                f"{s.openai_base_url}/v1/realtime/calls",
+                headers={"Authorization": f"Bearer {s.budget_api_key}"},
+                files={"sdp": (None, sdp_offer), "session": (None, json.dumps(config))},
+            )
+        except httpx.TimeoutException:
+            if not retries:
+                raise
+            retries -= 1
+            log.warning("OpenAI timed out creating the call; trying once more without the transcription hint")
+            hint = ""
+            continue
         if r.status_code < 400:
             return Call(r.text, call_id_from_location(r.headers.get("location")), model, language, config)
+        if r.status_code >= 500 and retries:
+            retries -= 1
+            log.warning("OpenAI returned %s creating the call; trying once more without the transcription hint", r.status_code)
+            hint = ""
+            continue
         text = _error_text(r.text)
         if r.status_code == 400 and language and "language" in text:
             log.warning("transcription language %r rejected, retrying without it: %s", language, r.text[:300])

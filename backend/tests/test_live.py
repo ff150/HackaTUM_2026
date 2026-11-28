@@ -131,6 +131,37 @@ def test_all_transcription_models_rejected_is_an_error(settings):
     assert "rejected" in r.json()["detail"]
 
 
+class GatewayTimeouts(FakeOpenAI):
+    """OpenAI's gateway answers 504 with an HTML page for the first `fails` call creations (28 Nov)."""
+
+    def __init__(self, fails: int):
+        super().__init__()
+        self.fails = fails
+
+    def handler(self, request):
+        import httpx
+        r = super().handler(request)
+        if len(self.requests) <= self.fails:
+            return httpx.Response(504, text="<!DOCTYPE html><html><head><title>api.openai.com | 504: Gateway time-out</title>")
+        return r
+
+
+def test_a_gateway_timeout_is_retried_once_without_the_hint(settings):
+    fake = GatewayTimeouts(fails=1)
+    r = start(client_for(settings, fake), mode="prompt")
+    assert r.status_code == 200, r.text
+    first, second = (q["session"]["audio"]["input"]["transcription"] for q in fake.requests)
+    assert "prompt" in first and "prompt" not in second
+
+
+def test_a_lasting_gateway_timeout_is_a_short_readable_error(settings):
+    fake = GatewayTimeouts(fails=5)
+    r = start(client_for(settings, fake), mode="prompt")
+    assert r.status_code == 502 and len(fake.requests) == 2  # one retry, no more
+    detail = r.json()["detail"]
+    assert "504" in detail and "turn-by-turn" in detail and "<html" not in detail.lower()
+
+
 def test_upstream_auth_error_is_reported_without_the_key(settings):
     class Leaky(FakeOpenAI):
         def handler(self, request):

@@ -81,6 +81,27 @@
       ],
       "volunteers": ["concern"],
       "fact_variants": {}
+    },
+    {
+      "id": "dismissive",
+      "sources": ["pwp", "vip_team", "primock57"],
+      "name": "Hannah Brooks",
+      "age": 34,
+      "sex": "female",
+      "occupation": "management consultant",
+      "hexaco": {"honesty": "medium", "emotionality": "low", "extraversion": "low", "agreeableness": "low", "conscientiousness": "medium", "openness": "low"},
+      "humour": "dry",
+      "cefr": "C1",
+      "style": "reserved",
+      "voice": "shimmer",
+      "speaking_style": "Clipped and impatient, a runner who hates being ill. Keeps saying she's fine and is annoyed to be here, though she has to stop for breath mid-sentence.",
+      "opening_line": "It's probably nothing. I just can't seem to shake this breathlessness.",
+      "example_lines": [
+        {"text": "No, no. I'm fine.", "source": "primock57:day4_consultation03_patient.TextGrid#122 (excerpt)"},
+        {"text": "Um, it's still the same.", "source": "primock57:day4_consultation01_patient.TextGrid#40"}
+      ],
+      "volunteers": [],
+      "fact_variants": {}
     }
   ],
   "facts": [

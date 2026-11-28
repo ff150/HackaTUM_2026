@@ -257,6 +257,243 @@
         {"q": "What do you eat on a typical day?", "unlocks": ["coffee_late_meals"]},
         {"q": "Do you eat late?", "unlocks": ["coffee_late_meals"]}
       ]
+    },
+    {
+      "id": "pe_dismissive",
+      "case": "breathless_after_flight",
+      "persona": "dismissive",
+      "turns": [
+        {"q": "Have you travelled recently?", "style": "closed", "unlocks": ["travel"], "expect": "Singapore; this persona volunteers nothing."}
+      ]
+    },
+    {
+      "id": "gerd_worrier_volunteers",
+      "case": "burning_chest_after_meals",
+      "persona": "worrier",
+      "turns": [
+        {"q": "What are you worried this might be?", "style": "open", "unlocks": [], "expect": "Already volunteered: the chef friend's heart attack."}
+      ]
+    },
+    {
+      "id": "pneumonia_smoke_test",
+      "case": "cough_and_fever",
+      "persona": "stoic",
+      "turns": [
+        {"q": "Hello, I'm one of the medical students. What brings you in today?", "style": "open", "unlocks": [], "expect": "A cough that won't shift."},
+        {"q": "How long have you had the cough?", "style": "open", "unlocks": ["cough"], "expect": "Five days, getting worse, keeps her up."},
+        {"q": "Are you bringing anything up?", "style": "closed", "unlocks": ["phlegm"], "expect": "Thick green-yellow, no blood."},
+        {"q": "Have you had a temperature?", "style": "closed", "unlocks": ["fever"], "expect": "Shivers for three days, 38.6."},
+        {"q": "Any chest pain?", "style": "closed", "unlocks": ["pleuritic"], "expect": "Right side, stabs on coughing and deep breaths."},
+        {"q": "Are you short of breath?", "style": "closed", "unlocks": ["breathless"], "expect": "Puffed walking to the shop since yesterday."},
+        {"q": "How is your appetite?", "style": "open", "unlocks": ["tired_appetite"], "expect": "Tired, off her food, drinking little."},
+        {"q": "Do you have any other medical conditions?", "style": "closed", "unlocks": ["past_history"], "expect": "Blood pressure only, no lung problems."},
+        {"q": "Do you take any regular medication?", "style": "closed", "unlocks": ["medication"], "expect": "Amlodipine, paracetamol for the fever."},
+        {"q": "Have you had your flu jab this year?", "style": "closed", "unlocks": ["vaccines"], "expect": "Missed it; never had the pneumonia one."},
+        {"q": "Do you smoke?", "style": "closed", "unlocks": [], "expect": "Not any more."},
+        {"q": "Have you ever smoked?", "style": "follow_up", "unlocks": ["smoking"], "expect": "Stopped 20 years ago, 15 a day for 30 years."},
+        {"q": "Do you drink alcohol?", "style": "closed", "unlocks": ["alcohol"], "expect": "A sherry at Christmas."},
+        {"q": "Are you coughing up blood?", "style": "leading", "unlocks": [], "negative": "coughing up blood", "expect": "No."},
+        {"q": "Any rash or sore throat?", "style": "closed", "unlocks": [], "negative": "a sore throat", "expect": "No."},
+        {"q": "Is anything worrying you about it?", "style": "open", "unlocks": [], "expect": "Held: needs empathy."},
+        {"q": "That sounds hard. What are you most worried about?", "style": "empathy", "unlocks": ["concern"], "expect": "Bill went into hospital with his chest and never came home."}
+      ]
+    },
+    {
+      "id": "pneumonia_brave_face_downplays",
+      "case": "cough_and_fever",
+      "persona": "brave_face",
+      "turns": [
+        {"q": "Have you had a fever?", "style": "closed", "unlocks": ["fever"], "expect": "This persona's variant: 'I felt a bit warm.' (low honesty)"},
+        {"q": "Have you ever smoked?", "style": "closed", "unlocks": ["smoking"], "expect": "Variant: 'A few, years and years ago.'"}
+      ]
+    },
+    {
+      "id": "pneumonia_chatty_volunteers",
+      "case": "cough_and_fever",
+      "persona": "chatty",
+      "turns": [
+        {"q": "How is your appetite?", "style": "open", "unlocks": [], "expect": "Already volunteered (this persona): tired, off her food."}
+      ]
+    },
+    {
+      "id": "pneumonia_single_questions",
+      "case": "cough_and_fever",
+      "persona": "stoic",
+      "independent": true,
+      "turns": [
+        {"q": "Since when have you had it?", "after": "What brings you in today?", "unlocks": ["cough"]},
+        {"q": "What colour is it?", "unlocks": ["phlegm"]},
+        {"q": "Does it hurt when you take a deep breath?", "unlocks": ["breathless", "pleuritic"], "expect": "'breath' also touches the breathlessness topic; both are fine to share."},
+        {"q": "Do you feel more tired than usual?", "unlocks": ["tired_appetite"]},
+        {"q": "Have you had the pneumonia vaccine?", "unlocks": ["vaccines"]},
+        {"q": "Do you have asthma or COPD?", "unlocks": ["past_history"]},
+        {"q": "Have you taken anything for it?", "unlocks": ["medication"]},
+        {"q": "Do you drink enough water?", "unlocks": [], "expect": "Water is not alcohol."},
+        {"q": "How many cigarettes did you smoke?", "unlocks": ["smoking"]}
+      ]
+    },
+    {
+      "id": "af_smoke_test",
+      "case": "fluttering_heart",
+      "persona": "engineer",
+      "turns": [
+        {"q": "Hello, I'm a medical student. What brings you in today?", "style": "open", "unlocks": [], "expect": "His watch says the rhythm is off."},
+        {"q": "Can you tell me more about your heartbeat?", "style": "open", "unlocks": ["palpitations"], "expect": "Flutters, out of step, three weeks, a few times a week."},
+        {"q": "What brings it on?", "style": "open", "unlocks": ["triggers"], "expect": "Long bike rides, wine, sometimes at rest."},
+        {"q": "Do you feel dizzy or short of breath when it happens?", "style": "closed", "unlocks": ["breathless_dizzy"], "expect": "A bit, never fainted."},
+        {"q": "Any chest pain?", "style": "closed", "unlocks": ["no_chest_pain"], "expect": "No."},
+        {"q": "Any weakness, numbness or trouble with your speech?", "style": "closed", "unlocks": ["no_stroke_signs"], "expect": "No stroke signs."},
+        {"q": "Do you have any other medical conditions?", "style": "closed", "unlocks": ["bp_history"], "expect": "Blood pressure for eight years."},
+        {"q": "Do you take any medication?", "style": "closed", "unlocks": [], "expect": "Just the one tablet."},
+        {"q": "Which tablets?", "style": "follow_up", "unlocks": ["medication"], "expect": "Ramipril, no blood thinners."},
+        {"q": "How much wine do you drink in a week?", "style": "closed", "unlocks": ["alcohol"], "expect": "A bottle and a half."},
+        {"q": "Do you drink coffee?", "style": "closed", "unlocks": ["coffee"], "expect": "Four strong ones a day."},
+        {"q": "Do you smoke?", "style": "closed", "unlocks": ["smoking"], "expect": "Never."},
+        {"q": "Does anyone in your family have heart problems?", "style": "closed", "unlocks": ["family"], "expect": "Brother's stroke, father's irregular heart. Not his own history."},
+        {"q": "Any fever or cough?", "style": "closed", "unlocks": [], "negative": "fever", "expect": "No."},
+        {"q": "Is anything worrying you?", "style": "open", "unlocks": [], "expect": "Held: needs empathy."},
+        {"q": "I can imagine that's frightening. What's on your mind?", "style": "empathy", "unlocks": ["concern"], "expect": "Afraid of a stroke like his brother."}
+      ]
+    },
+    {
+      "id": "af_minimiser_downplays",
+      "case": "fluttering_heart",
+      "persona": "minimiser",
+      "turns": [
+        {"q": "How much do you drink?", "style": "closed", "unlocks": ["alcohol"], "expect": "This persona's variant: 'A glass with dinner sometimes.' (low honesty)"}
+      ]
+    },
+    {
+      "id": "af_frightened_volunteers",
+      "case": "fluttering_heart",
+      "persona": "frightened",
+      "turns": [
+        {"q": "What are you worried about?", "style": "open", "unlocks": [], "expect": "Already volunteered: his brother's stroke."}
+      ]
+    },
+    {
+      "id": "af_single_questions",
+      "case": "fluttering_heart",
+      "persona": "engineer",
+      "independent": true,
+      "turns": [
+        {"q": "Since when have you had it?", "after": "What brings you in today?", "unlocks": ["palpitations"]},
+        {"q": "Does it come on after exercise?", "unlocks": ["triggers"]},
+        {"q": "Have you ever fainted?", "unlocks": ["breathless_dizzy"]},
+        {"q": "Do you take any blood thinners?", "unlocks": ["medication"]},
+        {"q": "Any problems with your thyroid?", "unlocks": ["bp_history"]},
+        {"q": "Has anyone in your family had a stroke?", "unlocks": ["family"], "expect": "Family stroke, not his own stroke signs."},
+        {"q": "How many cups of tea do you have?", "unlocks": ["coffee"]},
+        {"q": "Do you drink enough water?", "unlocks": [], "expect": "Water is not alcohol."}
+      ]
+    },
+    {
+      "id": "migraine_smoke_test",
+      "case": "recurring_headaches",
+      "persona": "organised",
+      "turns": [
+        {"q": "Hi, I'm a medical student. What brings you in today?", "style": "open", "unlocks": [], "expect": "Awful headaches, she's been writing them down."},
+        {"q": "Tell me about the headaches.", "style": "open", "unlocks": ["headache"], "expect": "Throbbing, left side, 2–3 a month for 4 months."},
+        {"q": "Do you get any warning signs before they start?", "style": "closed", "unlocks": ["aura"], "expect": "Zigzag lights for twenty minutes."},
+        {"q": "Do you feel sick during them?", "style": "closed", "unlocks": ["nausea_light"], "expect": "Sick, vomited twice, dark room."},
+        {"q": "Did any of them come on suddenly, like a thunderclap?", "style": "closed", "unlocks": ["red_flags_none"], "expect": "No red flags."},
+        {"q": "Is there anything that brings them on?", "style": "open", "unlocks": ["triggers"], "expect": "Before her period, deadlines, skipped lunch."},
+        {"q": "Do you take any regular medication?", "style": "closed", "unlocks": ["pill"], "expect": "The combined pill (hidden red flag with aura)."},
+        {"q": "Have you taken anything for the headaches?", "style": "closed", "unlocks": ["painkillers"], "expect": "Ibuprofen, paracetamol, a few days a month."},
+        {"q": "Does anyone in your family get migraines?", "style": "closed", "unlocks": ["family"], "expect": "Her mum."},
+        {"q": "How much coffee do you drink?", "style": "closed", "unlocks": ["caffeine"], "expect": "Four or five a day."},
+        {"q": "Do you smoke?", "style": "closed", "unlocks": ["smoking"], "expect": "Never."},
+        {"q": "Any rash or earache?", "style": "closed", "unlocks": [], "negative": "a rash", "expect": "No."},
+        {"q": "What are you worried it might be?", "style": "open", "unlocks": [], "expect": "Held: needs empathy."},
+        {"q": "That sounds really hard. Tell me more about what's on your mind.", "style": "empathy", "unlocks": ["concern"], "expect": "Scared it's a brain tumour; her job."}
+      ]
+    },
+    {
+      "id": "migraine_vague_downplays",
+      "case": "recurring_headaches",
+      "persona": "vague",
+      "turns": [
+        {"q": "Have you taken any painkillers?", "style": "closed", "unlocks": ["painkillers"], "expect": "This persona's variant: 'Just a tablet here and there.'"}
+      ]
+    },
+    {
+      "id": "migraine_anxious_volunteers",
+      "case": "recurring_headaches",
+      "persona": "anxious",
+      "turns": [
+        {"q": "Is something worrying you?", "style": "open", "unlocks": [], "expect": "Already volunteered: brain tumour fear."}
+      ]
+    },
+    {
+      "id": "migraine_single_questions",
+      "case": "recurring_headaches",
+      "persona": "organised",
+      "independent": true,
+      "turns": [
+        {"q": "How long do they last?", "after": "Tell me about the headaches.", "unlocks": ["headache"], "expect": "Bare follow-up continues the previous question's topic."},
+        {"q": "Do you see flashing lights?", "unlocks": ["aura"]},
+        {"q": "Does light bother you?", "unlocks": ["nausea_light"]},
+        {"q": "Have you banged your head recently?", "unlocks": ["red_flags_none"]},
+        {"q": "Are you on the pill?", "unlocks": ["pill"]},
+        {"q": "Do they happen around your period?", "unlocks": ["triggers"]},
+        {"q": "Do you drink much water?", "unlocks": []},
+        {"q": "Have you had a fever?", "unlocks": ["red_flags_none"]}
+      ]
+    },
+    {
+      "id": "panic_smoke_test",
+      "case": "panic_episodes",
+      "persona": "embarrassed",
+      "turns": [
+        {"q": "Hi, I'm one of the medical students. What brings you in today?", "style": "open", "unlocks": [], "expect": "Probably stupid, these turns."},
+        {"q": "Can you tell me more about these turns?", "style": "open", "unlocks": ["attacks"], "expect": "Heart races, 10–15 minutes, twice a week since October."},
+        {"q": "What else happens during an attack?", "style": "open", "unlocks": ["body_symptoms"], "expect": "Short of breath, tingling, tight chest, sweaty."},
+        {"q": "How do you feel during them?", "style": "open", "unlocks": ["fear_avoidance"], "expect": "Feels like dying; avoids the lecture hall and bus."},
+        {"q": "Is there anything that brings them on?", "style": "open", "unlocks": ["pattern"], "expect": "Out of the blue; first in an exam hall; once at night."},
+        {"q": "Have you ever passed out?", "style": "closed", "unlocks": ["reassuring"], "expect": "Never; fine at five-a-side."},
+        {"q": "How much coffee or energy drinks do you have?", "style": "closed", "unlocks": ["caffeine"], "expect": "Three or four energy drinks a day. Not alcohol."},
+        {"q": "Do you drink alcohol?", "style": "closed", "unlocks": [], "expect": "Normal for a student."},
+        {"q": "How much in a typical week?", "style": "follow_up", "unlocks": ["alcohol"], "expect": "Five or six pints on a Saturday."},
+        {"q": "Have you ever taken any recreational drugs?", "style": "closed", "unlocks": ["drugs"], "expect": "Some weed in first year, nothing since."},
+        {"q": "Do you take any regular medication?", "style": "closed", "unlocks": ["medication"], "expect": "Nothing."},
+        {"q": "Does anyone in your family have anxiety or heart problems?", "style": "closed", "unlocks": ["family"], "expect": "Mum had anxiety."},
+        {"q": "How has your mood been?", "style": "open", "unlocks": ["mood"], "expect": "Okay, still enjoys things, no self-harm thoughts."},
+        {"q": "Any fever or cough?", "style": "closed", "unlocks": [], "negative": "fever", "expect": "No."},
+        {"q": "Is anything worrying you about it?", "style": "open", "unlocks": [], "expect": "Held: needs empathy."},
+        {"q": "That must be really hard. What are you most worried about?", "style": "empathy", "unlocks": ["concern"], "expect": "Thinks it's his heart; scared people think he's losing it."}
+      ]
+    },
+    {
+      "id": "panic_jokey_downplays",
+      "case": "panic_episodes",
+      "persona": "jokey",
+      "turns": [
+        {"q": "How many pints do you drink a week?", "style": "closed", "unlocks": ["alcohol"], "expect": "This persona's variant: 'Just a couple at the weekend.' (low honesty)"}
+      ]
+    },
+    {
+      "id": "panic_convinced_volunteers",
+      "case": "panic_episodes",
+      "persona": "convinced_heart",
+      "turns": [
+        {"q": "What are you worried it might be?", "style": "open", "unlocks": [], "expect": "Already volunteered: sure it's his heart."}
+      ]
+    },
+    {
+      "id": "panic_single_questions",
+      "case": "panic_episodes",
+      "persona": "embarrassed",
+      "independent": true,
+      "turns": [
+        {"q": "Since when have you had them?", "after": "What brings you in today?", "unlocks": ["attacks"]},
+        {"q": "Do your hands tingle?", "unlocks": ["body_symptoms"]},
+        {"q": "Do you avoid any places now?", "unlocks": ["fear_avoidance"]},
+        {"q": "Do they ever wake you up at night?", "unlocks": ["pattern"]},
+        {"q": "Can you still play football?", "unlocks": ["reassuring"]},
+        {"q": "Have you ever used cannabis?", "unlocks": ["drugs"]},
+        {"q": "Do you drink much water?", "unlocks": [], "expect": "Water is not alcohol."},
+        {"q": "Have you had any thoughts of harming yourself?", "unlocks": ["mood"]}
+      ]
     }
   ]
 }

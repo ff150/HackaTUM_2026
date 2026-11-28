@@ -135,6 +135,7 @@ First live test (Sat): controller / sideband, 3 turns, latency p50 2,106 ms, tra
 - [ ] **M1** · Two contrasting HEXACO personas for case 1 (downplayer: low Honesty + low Emotionality; anxious: high Emotionality + high Honesty) with variants and volunteered facts · _the anxious persona is a dev draft so the picker has two; H1 rewrites it_
 - [ ] **M1** · Pick 6–8 real patient lines per persona from the PriMock57 transcripts (fillers, vague timing, hedges)
 - [ ] **M2** · Case 2 with two personas
+- [ ] **M2** · Cases 4–7 drafted from NHS.uk (extract in `data/sources/nhs_extract.md`), 3 personas each: pneumonia (`cough_and_fever`: stoic / chatty / brave face), atrial fibrillation (`fluttering_heart`: engineer / minimiser / frightened), migraine with aura (`recurring_headaches`: organised / anxious / vague; hidden red flag = combined pill), panic disorder (`panic_episodes`: embarrassed / jokey / convinced it's his heart). Plus a 3rd persona for PE (`dismissive`) and GERD (`worrier`). Question scripts in `eval/questions.json` · *needs `pytest`, a live listen and a mentor check*
 - [ ] **M2** · Lay phrases checked against the CHV list ("heart attack", not "myocardial infarction")
 - [ ] **M2** · Rule checks: medication fits the condition, ages and dates add up
 - [ ] **M3** · Case 3: the case-1 patient returning for results (breaking bad news), or a third history case (team decides)

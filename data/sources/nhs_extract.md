@@ -24,3 +24,37 @@ Information from the NHS website is licensed under the Open Government Licence v
 - **Triggers / causes (`nhs_reflux:causes`):** coffee, tomatoes, alcohol, chocolate, fatty or spicy food; being overweight; smoking; pregnancy; stress and anxiety; medicines such as ibuprofen; hiatus hernia, stomach ulcer, stomach infection.
 - **See a GP if (`nhs_reflux:gp`):** heartburn most days; pharmacy medicines not helping; food getting stuck, frequent vomiting or unexplained weight loss.
 - **Treatment:** pharmacy antacids or alginates (short-term relief); GP: a PPI (omeprazole or lansoprazole) for 4 or 8 weeks.
+
+# NHS.uk extract (cases 4–7)
+
+Read 28 Nov 2026; summarised, short quotes marked. Same licence line as above.
+
+## Pneumonia – https://www.nhs.uk/conditions/pneumonia/ (reviewed 17 Jul 2026) · ref `nhs_pneumonia`
+
+- **Symptoms:** can start suddenly or over a few days: a cough, shortness of breath, a high temperature, chest pain, an aching body, feeling very tired, loss of appetite, wheezing, "feeling confused – this is common in older people".
+- **Urgent GP / 111 (`nhs_pneumonia:urgent`):** cough for up to 3 weeks; "coughing up yellow or green mucus (phlegm)"; "chest pain that comes and goes, or happens when breathing or coughing"; feeling short of breath.
+- **Call 999 (`nhs_pneumonia:999`):** struggling to breathe; pale, blue or blotchy skin, lips or tongue; coughing up blood; suddenly confused.
+- **Higher risk / hospital (`nhs_pneumonia:risk`):** over 65; cardiovascular disease or a long-term lung condition; not getting better on antibiotics.
+- **Prevention (`nhs_pneumonia:vaccines`):** pneumococcal vaccine and flu vaccine recommended for adults over 65; stopping smoking reduces the risk.
+
+## Atrial fibrillation – https://www.nhs.uk/conditions/atrial-fibrillation/ (reviewed 13 Jan 2025) · ref `nhs_af`
+
+- **Symptoms:** "an irregular heartbeat, where your pulse is not steady"; palpitations (pounding, racing, fluttering, skipping) lasting seconds to minutes; heartbeat over 100; very tired; harder to exercise; chest pain or tightness; short of breath, lightheaded, dizzy or faint. Episodes may start and stop on their own (paroxysmal).
+- **Call 999 (`nhs_af:999`):** fast or irregular heartbeat plus chest pain, shortness of breath, sweating, being sick, fainting, severe headache, weakness or numbness on one side, blurred vision, confusion or difficulty speaking.
+- **Triggers / risk (`nhs_af:risk`):** caffeine, stress, dehydration, lack of sleep, too much alcohol, exercising too hard; aged 55+, men, overweight, smoking, endurance sports (long-distance cycling); high blood pressure, heart failure, overactive thyroid, diabetes, sleep apnoea.
+- **Complications / treatment (`nhs_af:treatment`):** stroke and blood clots; beta blockers, anticoagulants; may need to tell the DVLA.
+
+## Migraine – https://www.nhs.uk/conditions/migraine/ (reviewed 10 Mar 2026) · ref `nhs_migraine`
+
+- **Symptoms:** "a throbbing headache – this can be severe, often on 1 side of the head"; feeling or being sick; very sensitive to light and sounds. Attacks last 4 hours to 3 days.
+- **Aura (`nhs_migraine:aura`):** "seeing zigzag lines or flashing lights", pins and needles, dizziness, difficulty speaking; aura should not last longer than 1 hour.
+- **Call 999 (`nhs_migraine:999`):** headache that came on suddenly and is extremely painful; problems speaking or remembering; loss of vision; drowsy or confused; seizure; very high temperature with meningitis symptoms; weakness on one side; recent head injury.
+- **Triggers (`nhs_migraine:triggers`):** having your period; anxiety; stress and tiredness; skipping meals; too much caffeine. A close family member with migraine makes it more likely.
+- **Treatment (`nhs_migraine:treatment`):** ibuprofen and paracetamol, triptans; "Try not to take painkillers for more than 2 days a week". (Combined pill and aura: clinical choice by the VIP team, mentor check pending.)
+
+## Panic disorder – https://www.nhs.uk/mental-health/conditions/panic-disorder/ (reviewed 22 Aug 2023) · ref `nhs_panic`
+
+- **Symptoms:** a racing heartbeat, feeling faint, sweating, nausea, chest pain, shortness of breath, trembling, chills, a choking sensation, dizziness, numbness or pins and needles, a tingling in the fingers, "a feeling of dread or a fear of dying". Most attacks last 5 to 20 minutes.
+- **Pattern (`nhs_panic:pattern`):** attacks come on quickly "for no apparent reason"; people start to avoid situations they fear will trigger an attack; diagnosis needs regular unexpected attacks plus at least a month of worry about further attacks.
+- **Other causes to rule out (`nhs_panic:physical`):** "most of these symptoms can also be symptoms of other conditions"; GPs examine to rule out physical causes.
+- **Causes and self-help (`nhs_panic:causes`):** stressful life events, a close family member with panic disorder; avoid caffeine, alcohol and smoking, which can make attacks worse.

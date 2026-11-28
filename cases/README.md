@@ -10,11 +10,25 @@ cd backend
 .venv\Scripts\python.exe -m app.prompt chest_pain_driver --persona downplayer --mode controller
 ```
 
+## Where every piece comes from (required)
+
+Every case says where its data came from; validation and `pytest` reject anything unsourced.
+
+- `sources`: one entry per source: `id`, `name`, `url`, `licence`, `used_for` (one line). Declare only what you actually used. The app shows names and licences under the case picker (CC BY and OGL require attribution).
+- `provenance`: which sources the case-level fields come from (`life_story` and `negatives` required; `diagnosis`, `setting` optional).
+- `sources` on every **fact** and every **persona**: source ids, optionally with where in it: `"ddxplus:E_220"`, `"nhs_pe:999"`.
+- Every **example line** is `{"text": …, "source": …}` with the exact place: `"primock57:day4_consultation01_patient.TextGrid#40"` (transcript file and interval), `"aci_bench:data/challenge_data/valid.csv#D2N070:27"`. Copy patient lines verbatim; mark a shortened line `(excerpt)`.
+- What we write ourselves (names, life stories, wording, clinical choices) cites `vip_team` and is fictional; say so.
+- Source extracts live in `data/sources/` (DDXPlus codes and questions, NHS summaries). Approved sources and their licences: [docs/patient-data.md](../docs/patient-data.md#where-to-get-data).
+
+Example lines must still contain no case facts and nothing that contradicts the persona (a divorced patient can't say "my wife…"). If the transcripts have no fitting line, use fewer lines rather than inventing them.
+
 ## Case
 
 | Field | Meaning |
 | --- | --- |
 | `id`, `title`, `diagnosis`, `setting` | `id` must match the file name. `diagnosis` is never told to the patient. |
+| `diagnosis_accepts`, `diagnosis_close`, `diagnosis_not` | Scoring the student's ranked diagnosis on the feedback screen: names that count as correct, names worth half, and words that turn a correct-looking answer into a close one ("unstable" angina). Same phrase syntax as triggers. See [docs/feedback.md](../docs/feedback.md). |
 | `life_story` | Who the patient is: job, family, home. Used for small talk. Keep symptoms out of it. |
 | `negatives` | Symptoms the patient does **not** have. Asked about them, he says no, even to a leading question. |
 | `personas` | One or more personalities for the same case (the first is the default). |

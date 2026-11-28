@@ -155,6 +155,17 @@ def test_invalid_wav_and_timeout_cannot_undercount(settings, monkeypatch):
     assert recovered["pending_usd"] == 0.09728
 
 
+def test_controller_does_not_pay_for_a_reply_to_noise(settings, monkeypatch):
+    provider = Provider(monkeypatch)
+    provider.question = "Thank you."
+    client = TestClient(create_app(settings, provider.transport()))
+    result = turn(client, start(client, mode="controller"), wav(2.5)).json()
+    assert result["events"][0]["ignored"] is True
+    assert result["budget"]["spent_usd"] == 0.000188
+    assert result["budget"]["pending_usd"] == 0
+    assert provider.replies == []
+
+
 def test_atomic_reservations_allow_only_one_of_two_concurrent_turns(tmp_path):
     path = tmp_path / "budget.sqlite3"
     amount = 100_000

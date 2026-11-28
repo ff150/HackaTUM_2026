@@ -1,0 +1,98 @@
+{
+  "_about": "Extract of DDXPlus (English release) used to build cases 2 and 3. Source: Fansi Tchango et al., DDXPlus, https://github.com/mila-iqia/ddxplus, data https://figshare.com/articles/dataset/22687585 (release_conditions.json, release_evidences.json). Licence: CC BY 4.0. Read 28 Nov 2026. Question texts verbatim (incl. the source's typos). 'antecedent' = risk factor / history, otherwise a symptom. Severity: lower = more severe.",
+  "licence": "CC BY 4.0",
+  "shared_by_all": {
+    "E_53": "Do you have pain somewhere, related to your reason for consulting?",
+    "E_54": "Characterize your pain: (values incl. sharp, a knife stroke, burning, heavy, tugging, a cramp)",
+    "E_55": "Do you feel pain somewhere? (body site, e.g. lower chest, upper chest, side of the chest, epigastric, calf)",
+    "E_56": "How intense is the pain? (0-10)",
+    "E_57": "Does the pain radiate to another location?",
+    "E_58": "How precisely is the pain located? (0-10)",
+    "E_59": "How fast did the pain appear? (0-10)",
+    "E_204": "Have you traveled out of the country in the last 4 weeks? (antecedent; regions incl. Asia, South East Asia)"
+  },
+  "pathologies": {
+    "Pulmonary embolism": {
+      "icd10": "i26", "severity": 2,
+      "symptoms": {
+        "E_45": "Have you been coughing up blood?",
+        "E_66": "Are you experiencing shortness of breath or difficulty breathing in a significant way?",
+        "E_151": "Do you have swelling in one or more areas of your body?",
+        "E_152": "Where is the swelling located?",
+        "E_159": "Did you lose consciousness?",
+        "E_220": "Do you have pain that is increased when you breathe in deeply?"
+      },
+      "antecedents": {
+        "E_34": "Do you have an active cancer?",
+        "E_100": "Do you currently take hormones?",
+        "E_109": "Have you ever had deep vein thrombosis (DVT)?",
+        "E_110": "Have you been unable to move or get up for more than 3 consecutive days within the last 4 weeks?",
+        "E_196": "Have you had surgery within the last month?",
+        "E_204": "Have you traveled out of the country in the last 4 weeks?"
+      }
+    },
+    "GERD": {
+      "icd10": "K21", "severity": 3,
+      "symptoms": {
+        "E_140": "Have you recently had stools that were black (like coal)?",
+        "E_173": "Do you have a burning sensation that starts in your stomach then goes up into your throat, and can be associated with a bitter taste in your mouth?",
+        "E_201": "Do you have a cough?",
+        "E_210": "Have you recently thrown up blood or something resembling coffee beans?",
+        "E_215": "Do you have symptoms that get worse after eating?",
+        "E_217": "Are your symptoms worse when lying down and alleviated while sitting up?"
+      },
+      "antecedents": {
+        "E_70": "Are you significantly overweight compared to people of the same height as you?",
+        "E_78": "Do you drink alcohol excessively or do you have an addiction to alcohol?",
+        "E_79": "Do you smoke cigarettes?",
+        "E_98": "Do you have a hiatal hernia?",
+        "E_124": "Do you have asthma or have you ever had to use a bronchodilator in the past?",
+        "E_167": "Do you think you are pregnant or are you currently pregnant?",
+        "E_204": "Have you traveled out of the country in the last 4 weeks?"
+      }
+    },
+    "Stable angina": {
+      "icd10": "I20.9", "severity": 2,
+      "symptoms": {
+        "E_66": "Are you experiencing shortness of breath or difficulty breathing in a significant way?",
+        "E_89": "Do you constantly feel fatigued or do you have non-restful sleep?",
+        "E_218": "Do you have symptoms that are increased with physical exertion but alleviated with rest?"
+      },
+      "antecedents": {
+        "E_69": "Do you have diabetes?", "E_70": "overweight", "E_71": "Do you have high cholesterol or do you take medications to treat high cholesterol?",
+        "E_78": "alcohol", "E_79": "smoking", "E_104": "Do you have high blood pressure or do you take medications to treat high blood pressure?",
+        "E_105": "Have you ever had a heart attack or do you have angina (chest pain)?", "E_143": "Do you exercise regularly, 4 times per week or more?",
+        "E_225": "Do you have close family members who had a cardiovascular disease problem before the age of 50?"
+      }
+    },
+    "Panic attack": {
+      "icd10": "f41", "severity": 5,
+      "symptoms": {
+        "E_16": "Do you feel anxious?", "E_50": "Have you had significantly increased sweating?", "E_66": "shortness of breath",
+        "E_75": "Do you feel like you are (or were) choking or suffocating?", "E_82": "Do you feel lightheaded and dizzy or do you feel like you are about to faint?",
+        "E_111": "Do you feel like you are dying or were you afraid that you were about do die?", "E_148": "Are you feeling nauseous or do you feel like vomiting?",
+        "E_155": "Do you feel your heart is beating fast (racing), irregularly (missing a beat) or do you feel palpitations?",
+        "E_157": "Have you recently had numbness, loss of sensation or tingling, in both arms and legs and around your mouth?",
+        "E_171": "Do you feel like you are detached from your own body or your surroundings?"
+      }
+    },
+    "Pericarditis": {
+      "icd10": "I30", "severity": 4,
+      "symptoms": {"E_66": "shortness of breath", "E_155": "palpitations", "E_217": "worse lying down, better sitting up", "E_220": "pain worse on deep breath"},
+      "antecedents": {"E_0": "Have you recently had a viral infection?", "E_3": "Have you ever had a pericarditis?"}
+    },
+    "Spontaneous pneumothorax": {
+      "icd10": "J93", "severity": 2,
+      "symptoms": {"E_14": "Do you have chest pain even at rest?", "E_66": "shortness of breath", "E_218": "worse with exertion, better with rest", "E_220": "pain worse on deep breath"},
+      "antecedents": {"E_21": "Have you ever had a spontaneous pneumothorax?", "E_79": "smoking", "E_123": "Do you have a chronic obstructive pulmonary disease (COPD)?", "E_165": "Have any of your family members ever had a pneumothorax?"}
+    },
+    "Pneumonia": {
+      "icd10": "j17, j18", "severity": 3,
+      "symptoms": {
+        "E_77": "Do you have a cough that produces colored or more abundant sputum than usual?", "E_91": "Do you have a fever (either felt or measured with a thermometer)?",
+        "E_94": "Have you had chills or shivers?", "E_181": "Do you have nasal congestion or a clear runny nose?", "E_201": "Do you have a cough?"
+      }
+    }
+  },
+  "_negatives_note": "A case's negatives start from the symptoms of the neighbouring pathologies that are NOT in its own profile (set difference), then a clinician-style decision per item: some of them can be present in a real patient (e.g. a racing heart in pulmonary embolism is an NHS 999 red flag). Each case records its decisions in the fact sources."
+}

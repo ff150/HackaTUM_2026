@@ -14,7 +14,7 @@ function feed(vad: QuestionVad, frame: Float32Array, count: number) {
   return clips;
 }
 
-function start(silenceMs?: number) {
+function start(silenceMs = 500) {
   const vad = new QuestionVad({ silenceMs });
   expect(feed(vad, noise, 14)).toEqual([]);
   expect(vad.ready).toBe(false);
@@ -66,7 +66,7 @@ describe("question VAD", () => {
   });
 
   it("uses the configured level threshold and pre-roll", () => {
-    const vad = new QuestionVad({ threshold: 1, prefixMs: 0 });
+    const vad = new QuestionVad({ threshold: 1, prefixMs: 0, silenceMs: 500 });
     feed(vad, noise, 15);
     expect(feed(vad, Float32Array.of(0.04), 10)).toEqual([]);
     expect(vad.speaking).toBe(false);

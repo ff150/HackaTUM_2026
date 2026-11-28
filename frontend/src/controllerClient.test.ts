@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ControllerClient, trimForRelay } from "./controllerClient";
+import { makeIsNoise } from "./noise";
 
-function make(transport = "sideband", post?: (url: string, body: unknown) => Promise<{ client_events?: object[] }>) {
+function make(
+  transport = "sideband",
+  post?: (url: string, body: unknown) => Promise<{ client_events?: object[] }>,
+  isNoise?: (text: string) => boolean,
+) {
   const sent: object[] = [];
   const logs: [string, unknown][] = [];
   const timers: { fn: () => void; ms: number; cleared: boolean }[] = [];
@@ -20,6 +25,7 @@ function make(transport = "sideband", post?: (url: string, body: unknown) => Pro
     },
     clearTimer: (h) => ((h as { cleared: boolean }).cleared = true),
     post,
+    isNoise,
   });
   const fireLive = () => timers.filter((t) => !t.cleared).forEach((t) => t.fn());
   return { c, sent, logs, timers, fireLive, fallbacks: () => fallbacks };
@@ -58,6 +64,23 @@ describe("watchdog", () => {
     const w = make();
     w.c.onEvent(transcript("u1", "  "));
     expect(w.timers).toHaveLength(0);
+  });
+
+  it("does not answer what the controller ignores as noise", () => {
+    const w = make("sideband", undefined, makeIsNoise({ words: ["okay"], phrases: ["thank you"] }));
+    w.c.onEvent(transcript("u1", "Thank you."));
+    w.c.onEvent(transcript("u2", "Okay."));
+    expect(w.timers).toHaveLength(0);
+    w.c.onEvent(transcript("u3", "Okay, do you smoke?"));
+    expect(w.timers).toHaveLength(1);
+  });
+
+  it("stands down when the controller deletes the turn as noise", () => {
+    const w = make();
+    w.c.onEvent(transcript("u1", "Hm, the"));
+    w.c.onEvent({ type: "conversation.item.deleted", item_id: "u1" });
+    w.fireLive();
+    expect(w.sent).toEqual([]);
   });
 
   it("re-arms when the student pauses or coughs while a question still waits", () => {
@@ -142,6 +165,14 @@ describe("relay", () => {
       type: "response.created",
       response: { id: "r", status: "in_progress", metadata: { source: "watchdog" } },
     });
+  });
+
+  it("forwards truncation, so the controller can let a cut-off patient finish", async () => {
+    const bodies: unknown[] = [];
+    const w = make("relay", async (_url, body) => (bodies.push(body), {}));
+    w.c.onEvent({ type: "conversation.item.truncated", item_id: "a1", content_index: 0, audio_end_ms: 900 });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(bodies).toEqual([{ events: [{ type: "conversation.item.truncated", item_id: "a1" }] }]);
   });
 
   it("sideband transport forwards nothing", () => {

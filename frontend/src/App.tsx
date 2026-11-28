@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { beaconEnd, endSession, getBudget, getConfig, makeLogger, type AppConfig, type BudgetSnapshot, type Logger, type Mode, type SessionInfo } from "./api";
 import { responseCost, transcriptionCost } from "./cost";
 import { isExamRequest } from "./exam";
+import Feedback from "./Feedback";
 import { EarLatency, percentile, type LatencySample } from "./latency";
 import MicCheck, { MIC_CONSTRAINTS } from "./MicCheck";
+import { makeIsNoise } from "./noise";
 import { connect, type RealtimeConnection } from "./realtime";
 import { Conversation, type Line, type TurnRecord } from "./turns";
 
@@ -68,6 +70,8 @@ export default function App() {
   const [cost, setCost] = useState({ usd: 0, unpriced: 0 });
   const [exam, setExam] = useState(false);
   const [session, setSession] = useState<SessionInfo | null>(null);
+  const [feedbackSession, setFeedbackSession] = useState<string | null>(null);
+  const isNoise = useMemo(() => makeIsNoise(config?.noise), [config]);
   const [seen, setSeen] = useState<Record<string, number>>({});
   const [budget, setBudget] = useState<BudgetSnapshot | null>(null);
 
@@ -189,6 +193,7 @@ export default function App() {
     setCost({ usd: 0, unpriced: 0 });
     setExam(false);
     setSession(null);
+    setFeedbackSession(null);
     setSeen({});
 
     const t0 = performance.now();
@@ -286,6 +291,7 @@ export default function App() {
     setStatus(final);
     await L.log.drain(); // the last turn records before session_ended
     await endSession(L.conn.session.sessionId);
+    setFeedbackSession(L.conn.session.sessionId);
   }
 
   const ms = lat.map((s) => s.ms);
@@ -379,6 +385,24 @@ export default function App() {
           </button>
         </div>
       </section>
+      {currentCase && currentCase.sources.length > 0 && (
+        <p className="sources">
+          Case data from:{" "}
+          {currentCase.sources.map((s, i) => (
+            <span key={s.name}>
+              {i > 0 && " · "}
+              {s.url ? (
+                <a href={s.url} target="_blank" rel="noreferrer">
+                  {s.name}
+                </a>
+              ) : (
+                s.name
+              )}{" "}
+              ({s.licence})
+            </span>
+          ))}
+        </p>
+      )}
       {config && !config.has_key ? (
         <p className="banner">
           No OpenAI API key on the server yet, so the patient can't talk. You can check the microphone and headphones below.
@@ -434,12 +458,22 @@ export default function App() {
 
       <section className="transcript">
         {lines.length === 0 && <p className="muted">The transcript appears here.</p>}
-        {lines.map((l) => (
-          <p key={l.id} className={`line ${l.who} ${l.status}`}>
-            <b>{l.who === "student" ? "You" : "Patient"}:</b> {l.text || "…"}
-          </p>
-        ))}
+        {lines.map((l) => {
+          // controller mode: the patient doesn't answer these (room noise, "okay", "thank you")
+          const ignored = session?.mode === "controller" && l.who === "student" && l.status === "done" && isNoise(l.text);
+          return (
+            <p key={l.id} className={`line ${l.who} ${l.status}${ignored ? " ignored" : ""}`}>
+              <b>{l.who === "student" ? "You" : "Patient"}:</b> {l.text || "…"}
+              {ignored && <span className="tag">ignored as noise</span>}
+            </p>
+          );
+        })}
       </section>
+
+      {/* after the interview (ended, or stopped by a cap): diagnosis, then the feedback screen */}
+      {session && feedbackSession === session.sessionId && (status === "ended" || status === "error") && lines.length > 0 && (
+        <Feedback sessionId={session.sessionId} accessCode={accessCode} llmEnabled={!!config?.feedback_llm} />
+      )}
 
       <details>
         <summary>Session details</summary>

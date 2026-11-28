@@ -37,8 +37,8 @@ def test_persona_lines_do_not_leak_hidden_facts():
                 hidden |= _ngrams(v)
         for p in case.personas:
             for line in p.example_lines:
-                leaked = _ngrams(line) & hidden
-                assert not leaked, f"{case.id}/{p.id} example line {line!r} repeats {leaked}"
+                leaked = _ngrams(line.text) & hidden
+                assert not leaked, f"{case.id}/{p.id} example line {line.text!r} repeats {leaked}"
 
 
 def _raw():
@@ -68,6 +68,42 @@ def test_persona_must_reference_real_facts_and_variants():
     raw["personas"][0]["fact_variants"] = {"smoking": "no_such_variant"}
     with pytest.raises(ValidationError, match="no_such_variant"):
         Case.model_validate(raw)
+
+
+def test_every_fact_must_say_where_it_comes_from():
+    raw = _raw()
+    raw["facts"][0]["sources"] = []
+    with pytest.raises(ValidationError, match="sources"):
+        Case.model_validate(raw)
+    raw = _raw()
+    del raw["facts"][0]["sources"]
+    with pytest.raises(ValidationError, match="sources"):
+        Case.model_validate(raw)
+
+
+def test_sources_must_be_declared():
+    raw = _raw()
+    raw["facts"][0]["sources"] = ["wikipedia"]
+    with pytest.raises(ValidationError, match="unknown source"):
+        Case.model_validate(raw)
+    raw = _raw()
+    raw["personas"][0]["example_lines"][0]["source"] = "somewhere:file1"
+    with pytest.raises(ValidationError, match="unknown source"):
+        Case.model_validate(raw)
+
+
+def test_case_level_provenance_is_required():
+    raw = _raw()
+    del raw["provenance"]["life_story"]
+    with pytest.raises(ValidationError, match="life_story"):
+        Case.model_validate(raw)
+
+
+def test_every_case_cites_sources_with_licences():
+    for case in list_cases(REPO_DIR / "cases"):
+        assert case.sources, case.id
+        for s in case.sources:
+            assert s.licence.strip() and s.used_for.strip(), f"{case.id}: source {s.id} needs a licence and what it was used for"
 
 
 def test_duplicate_fact_ids_fail():

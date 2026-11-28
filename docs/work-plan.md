@@ -88,7 +88,7 @@ Written down as files: [cases/README.md](../cases/README.md) + `cases/chest_pain
 - [x] **M1** · Patient picker (case + persona + mode); voice set when the session starts
 - [ ] **M2** · Push-to-talk button and text-chat fallback
 - [ ] **M2** · Echo test (laptop speakers vs. headset); WebRTC test on venue Wi-Fi and a phone hotspot
-- [ ] **M2** · "End interview" opens the feedback screen
+- [ ] **M2** · "End interview" opens the feedback screen · *built (diagnosis form, then the report; see [feedback.md](feedback.md))*
 - [ ] **M2** · Bot runner: same Realtime model and controller, text input; plus voice runs replaying generated student audio (pauses, "hmm", topic change mid-sentence) in real time
 - [ ] **M3** · Metrics dashboard page that reads the metrics file
 
@@ -106,6 +106,27 @@ Written down as files: [cases/README.md](../cases/README.md) + `cases/chest_pain
 - [ ] **M2** · Concerns and expectations come out naturally; the sensitive fact only after an empathic remark; confusion at student jargon
 - [ ] **M2** · Embedding fallback for triggers (MiniLM via fastembed / ONNX) only if keywords miss paraphrases in the hand-label check
 - [ ] **M3** · Background monitor as a safety net; tune prompts using the numbers from package 4
+
+### If we stay on the OpenAI Realtime call: pacing and naturalness
+
+First live test (Sat): controller / sideband, 3 turns, latency p50 2,106 ms, transcript wait p50 562 ms, 1 cancelled reply. Works, but feels a bit unnatural, and students need room to think. Speed is not the only goal: a patient who waits through a pause feels more real than one who jumps in.
+
+**Give the student time to think**
+
+- [ ] **M2** · Measure first: 20+ turns in controller mode and 20+ in prompt mode (local), then `python -m app.report`; note false cut-offs per session
+- [ ] **M2** · Try longer end-of-turn silence: `VAD_SILENCE_MS` 500 → 700 → 900; pick the value with the fewest cut-offs of hesitant speech (H2 test script: pauses mid-question, "um…", thinking aloud) at acceptable latency
+- [ ] **M2** · Controller waits for unfinished questions: if the transcript ends in a filler or connector ("um", "and", "so", "the"), or is a fragment, hold the reply for up to ~1.5 s and merge it with what the student says next
+- [ ] **M2** · Push-to-talk as an option for nervous students (no end-of-turn guessing at all), already listed in package 1
+- [ ] **M2** · Optimistic reply: the model answers at end of turn (`create_response: true`); the controller cancels and re-issues only when the transcript unlocks a new fact before any audio was heard; turns that unlock nothing get prompt-mode latency. Spec + fake-server tests for the cancel / re-create race first
+
+**Make it sound like a person (prompt experiments)**
+
+- [ ] **M2** · Experiment loop: record 3 sessions, list the lines that sound off, change one thing in the prompt, re-run the same H2 script, blind-compare old vs new; keep a short changelog of what helped
+- [ ] **M2** · Candidates to test: fewer words per reply; no assistant habits ("Sure!", "Great question", repeating the question back, offering help); fillers and hesitations at the start of replies; reacting before answering ("Oh. Well…"); pauses before sensitive answers; answering slightly off when the question is vague
+- [ ] **M2** · Voice and pace per persona: audition 2–3 voices (`cedar`, `ash`, `marin`, …) with the same lines; add a pace line to the persona (slow downplayer, fast anxious patient)
+- [ ] **M2** · Real patient lines from PriMock57 as style examples (with package 3); check they don't make replies longer
+- [ ] **M2** · Interruption policy in the prompt: when cut off, stop and answer the new question without restarting the old answer
+- [ ] **M3** · Full `gpt-realtime-2.1` vs mini on the same script: switch for the demo only if it clearly sounds better (budget rules in research.md)
 
 ## 3 · Cases & medical content
 
@@ -138,11 +159,13 @@ Written down as files: [cases/README.md](../cases/README.md) + `cases/chest_pain
 ## 5 · Student feedback
 
 - [ ] **M1** · Checklist of what a good history covers: complaint, present illness, past history, meds, allergies, family, social, other symptoms, the patient's concerns and expectations; align with the mentors' checklist, else Calgary-Cambridge / MIRS
-- [ ] **M2** · Facts found vs. missed and the structured history form, straight from the controller log; missed red flags first
-- [ ] **M2** · Rules: open vs. closed questions, chain questions, jargon used, talk-time share
-- [ ] **M2** · LLM rubric for empathy, signposting, concerns explored and the closing summary, each point with a quote
-- [ ] **M2** · Encouraging tone: strengths first, then 2–3 "try next time" questions from the missed facts (students arrive nervous)
-- [ ] **M2** · Feedback screen in the web app
+- [ ] **M2** · Facts found vs. missed and the structured history form, straight from the controller log; missed red flags first · *built ([feedback.md](feedback.md)), needs a live test*
+- [ ] **M2** · Rules: open vs. closed questions, chain questions, jargon used, talk-time share · *built, needs a live test*
+- [ ] **M2** · LLM rubric for empathy, signposting, concerns explored and the closing summary, each point with a quote · *built as a separate AI-coach panel, `FEEDBACK_LLM=0` switches it off; needs a live test*
+- [ ] **M2** · Encouraging tone: strengths first, then 2–3 "try next time" questions from the missed facts (students arrive nervous) · *built*
+- [ ] **M2** · Feedback screen in the web app · *built: diagnosis form → score /100 (history 40, diagnosis 40, communication 20) → answer key → AI coach*
+- [ ] **M2** · Student's ranked diagnosis (top 3, free text) scored against `diagnosis_accepts` / `diagnosis_close` in each case · *built; mentors check the lists*
+- [ ] **M2** · Run `pytest` and `npm test` / `npm run build` on the feedback branch (written without a local run)
 - [ ] **M3** · Check the feedback on 5 real interviews by teammates
 
 ## 6 · Demo & pitch

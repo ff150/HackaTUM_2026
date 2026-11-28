@@ -8,6 +8,8 @@ Routes (all under /api, proxied by Vite in dev and nginx in production):
   POST /api/session/{id}/turn/{turn_id}   WAV question in, transcript and patient reply out
   POST /api/session/{id}/end       browser hung up
   POST /api/log                    browser records (turns, latency, usage) -> logs/<id>.jsonl
+  POST /api/session/{id}/feedback      {"diagnosis": [up to 3, most likely first]} -> rule-based report
+  POST /api/session/{id}/feedback/llm  same body -> LLM coach panel (or {"enabled": false})
 
 Run a single worker: live interviews are kept in this process. Budget state persists in SQLite.
 """
@@ -15,6 +17,7 @@ Run a single worker: live interviews are kept in this process. Budget state pers
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -30,7 +33,9 @@ from . import pricing
 from .budget import Budget, MICROS
 from .cases import load_case, scan_cases
 from .config import MODES, Settings
-from .controller import ControllerSession
+from .controller import NOISE_PHRASES, NOISE_WORDS, ControllerSession, is_noise
+from .feedback import build_feedback, clean_guesses, read_records
+from .feedback_llm import LlmError, coach, coach_charge, coach_reservation
 from .logs import SessionLog, existing_log, new_session_id
 from .paid_voice import (
     MAX_STT_RESERVATION, MAX_WAV_BYTES, TRANSCRIBE_MODEL, patient_reply, transcribe,
@@ -48,6 +53,7 @@ BROWSER_KINDS = {
 RESERVED_KEYS = {"session_id", "kind", "ts", "source"}
 LOG_KEY_RE = re.compile(r"[a-z_]{1,40}")
 MAX_LOG_BYTES = 64 * 1024
+MAX_FEEDBACK_BYTES = 4 * 1024
 TURN_ID_RE = re.compile(r"[a-f0-9-]{36}")
 
 
@@ -70,6 +76,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
     max_age_s = (s.max_session_minutes + 10) * 60  # the browser hangs up at max_session_minutes
 
     reply_limit = pricing.reply_reservation(s.realtime_model) if s.realtime_model in pricing.REALTIME else None
+    coach_limit = coach_reservation(s.feedback_model)
     budget = Budget(s.log_dir / "budget.sqlite3", s.budget_phase, s.budget_opening_usd,
                     (reply_limit or 0) + MAX_STT_RESERVATION)
     app = FastAPI(title="VIP – Virtual Interview Patient")
@@ -104,6 +111,8 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             cases.append({
                 "id": c.id,
                 "title": c.title,
+                # attribution (CC BY / OGL require it): names, links and licences only, never case facts
+                "sources": [{"name": src.name, "url": src.url, "licence": src.licence} for src in c.sources],
                 "personas": [
                     {"id": p.id, "name": p.name, "age": p.age, "style": p.style, "voice": s.voice or p.voice}
                     for p in c.personas
@@ -117,11 +126,13 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             "case_errors": case_errors,
             "has_key": bool(s.budget_api_key),
             "access_code_required": bool(s.access_code),
-            "vad_threshold": s.vad_threshold,
-            "vad_prefix_ms": s.vad_prefix_ms,
             "vad_silence_ms": s.vad_silence_ms,
             "max_session_minutes": s.max_session_minutes,
             "idle_stop_minutes": s.idle_stop_minutes,
+            "feedback_llm": s.feedback_llm and bool(s.budget_api_key) and coach_limit is not None,
+            "noise": {"phrases": sorted(NOISE_PHRASES), "words": sorted(NOISE_WORDS)},
+            "vad_threshold": s.vad_threshold,
+            "vad_prefix_ms": s.vad_prefix_ms,
             "pricing": {
                 "realtime_model": s.realtime_model,
                 "realtime": pricing.REALTIME.get(s.realtime_model),
@@ -235,13 +246,15 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             budget.settle(turn + ":stt", stt_micros, usage)
             session.log.write("transcription_usage", item_id=turn_id, usage=usage, usd=stt_micros / MICROS, source="server")
             question = transcription["text"].strip()
+            ignored = bool(controller and is_noise(question))
             transcript_event = {"type": "conversation.item.input_audio_transcription.completed",
-                                "item_id": turn_id, "transcript": question, "usage": usage, "usd": stt_micros / MICROS}
+                                "item_id": turn_id, "transcript": question, "ignored": ignored,
+                                "usage": usage, "usd": stt_micros / MICROS}
             events.append(transcript_event)
             if controller:
                 controller.handle({"type": "input_audio_buffer.committed", "item_id": turn_id})
                 controller.handle(transcript_event)
-            if question and not session.ended:
+            if question and not ignored and not session.ended:
                 instructions = build_instructions(session.case, session.persona, session.mode,
                                                   controller.unlocked if controller else None)
                 reply_started = True
@@ -307,6 +320,93 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         fields = {k: v for k, v in data.items() if k not in RESERVED_KEYS and LOG_KEY_RE.fullmatch(k)}
         slog.write(kind, source="browser", **fields)
         return {"ok": True}
+
+    # --- feedback (docs/feedback.md) -------------------------------------------------------
+
+    async def _feedback_input(session_id: str, request: Request) -> tuple[SessionLog, list[dict[str, Any]], Any, Any, list[str]]:
+        """Session log, its records, case, persona and the student's guesses."""
+        slog = existing_log(s.log_dir, session_id)
+        if slog is None:
+            raise HTTPException(404, "unknown session")
+        raw = await _read_limited(request, MAX_FEEDBACK_BYTES)
+        try:
+            body = json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            raise HTTPException(400, 'expected {"diagnosis": ["...", "...", "..."]}')
+        if not isinstance(body, dict):
+            raise HTTPException(400, 'expected {"diagnosis": ["...", "...", "..."]}')
+        guesses = clean_guesses(body.get("diagnosis", []))
+        records = read_records(slog.path)
+        start = next((r for r in records if r.get("kind") == "session_started"), None)
+        if start is None:
+            raise HTTPException(404, "the session log has no session_started record")
+        try:
+            the_case = load_case(s.cases_dir, str(start.get("case", "")))
+            the_persona = the_case.persona(start.get("persona"))
+        except KeyError as e:
+            raise HTTPException(404, str(e.args[0]))
+        except ValueError as e:
+            raise HTTPException(422, f"case file is invalid: {str(e)[:1500]}")
+        return slog, records, the_case, the_persona, guesses
+
+    @app.post("/api/session/{session_id}/feedback")
+    async def feedback(session_id: str, request: Request) -> dict[str, Any]:
+        slog, records, the_case, the_persona, guesses = await _feedback_input(session_id, request)
+        report = build_feedback(the_case, the_persona, records, guesses)
+        slog.write(
+            "feedback",
+            guesses=guesses,
+            score=report["score"],
+            facts_found=[f["id"] for f in report["facts"] if f["found"] and not f["volunteered"]],
+            facts_source=report["facts_source"],
+        )
+        report["llm_available"] = s.feedback_llm and bool(s.budget_api_key) and coach_limit is not None
+        return report
+
+    @app.post("/api/session/{session_id}/feedback/llm")
+    async def feedback_llm(session_id: str, request: Request) -> dict[str, Any]:
+        if not s.feedback_llm:
+            return {"enabled": False, "reason": "The AI coach is switched off on this server (FEEDBACK_LLM=0)."}
+        if not s.budget_api_key:
+            return {"enabled": False, "reason": "No OpenAI key on the server."}
+        if coach_limit is None:
+            return {"enabled": False, "reason": "The configured AI coach model has no verified budget limit."}
+        if s.require_access_code and not s.access_code:
+            raise HTTPException(503, "The server needs ACCESS_CODE before the AI coach can run")
+        # it spends the key, so the public server asks for the same code as /api/session
+        if s.access_code and not secrets.compare_digest(request.headers.get("x-access-code", ""), s.access_code):
+            raise HTTPException(401, "access code required")
+        slog, records, the_case, the_persona, guesses = await _feedback_input(session_id, request)
+        cached = next(
+            (r for r in reversed(records) if r.get("kind") == "feedback_llm" and r.get("guesses") == guesses and isinstance(r.get("result"), dict)),
+            None,
+        )
+        if cached is not None:
+            return {"enabled": True, "cached": True, "model": cached.get("model", ""), **cached["result"]}
+        digest = hashlib.sha256(json.dumps(guesses).encode()).hexdigest()
+        charge = f"{session_id}:coach:{digest}"
+        admission = budget.reserve_charge(charge, coach_limit)
+        if admission == "cutoff":
+            return {"enabled": False, "reason": "The budget cannot cover an AI coach request."}
+        if admission == "duplicate":
+            raise HTTPException(409, "An AI coach request for these diagnoses already used a budget reservation")
+        try:
+            async with httpx.AsyncClient(timeout=60, transport=app.state.http_transport) as client:
+                result, usage = await coach(client, s, the_case, the_persona, records, guesses)
+        except LlmError as e:
+            raise HTTPException(502, "AI coach failed to return feedback") from e
+        except httpx.HTTPError as e:
+            raise HTTPException(502, f"Could not reach OpenAI: {type(e).__name__}")
+        if usage is not None:
+            try:
+                budget.settle(charge, coach_charge(s.feedback_model, usage), usage)
+            except (KeyError, TypeError, ValueError):
+                log.warning("Invalid AI coach usage for %s; keeping the budget reservation", session_id)
+        if budget.snapshot()["cutoff"]:
+            for active_session in sessions.all():
+                active_session.stop()
+        slog.write("feedback_llm", model=s.feedback_model, guesses=guesses, result=result)
+        return {"enabled": True, "cached": False, "model": s.feedback_model, **result}
 
     return app
 

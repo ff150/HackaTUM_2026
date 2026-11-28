@@ -81,6 +81,10 @@ export class Conversation {
         line.text = (e.transcript ?? "").trim();
         line.status = "done";
         this.timesFor(e.item_id).transcript = t;
+        if (e.ignored) {
+          this.openItems = this.openItems.filter((id) => id !== e.item_id);
+          if (!this.openItems.length) this.openTimes = {};
+        }
         break;
       }
       case "conversation.item.input_audio_transcription.failed": {

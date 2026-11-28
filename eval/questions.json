@@ -140,6 +140,123 @@
         {"q": "What do you think is causing it?", "unlocks": [], "expect": "Held: needs empathy."},
         {"q": "How many a day?", "unlocks": [], "expect": "No topic and no previous question: nothing (the complaint has no 'how many')."}
       ]
+    },
+    {
+      "id": "pe_smoke_test",
+      "case": "breathless_after_flight",
+      "persona": "worried",
+      "turns": [
+        {"q": "Hi, I'm one of the medical students. What brings you in today?", "style": "open", "unlocks": [], "expect": "Can't catch her breath, frightened."},
+        {"q": "When did the breathlessness start?", "style": "open", "unlocks": ["breathless"], "expect": "Since Wednesday, came on quite suddenly, now at rest."},
+        {"q": "Do you have any chest pain?", "style": "closed", "unlocks": ["pleuritic_pain"], "expect": "Sharp, right side, catches on a deep breath."},
+        {"q": "Is it worse when you breathe in?", "style": "closed", "unlocks": [], "expect": "Yes (already known)."},
+        {"q": "Any pain or swelling in your legs?", "style": "closed", "unlocks": ["calf"], "expect": "Left calf sore and swollen; thought she pulled something."},
+        {"q": "Have you travelled anywhere recently?", "style": "closed", "unlocks": ["travel"], "expect": "Singapore, 13 hours, hardly got up."},
+        {"q": "Do you take any medication?", "style": "closed", "unlocks": [], "expect": "Nothing really. (She doesn't count the pill.)"},
+        {"q": "What about the contraceptive pill?", "style": "follow_up", "unlocks": ["pill"], "expect": "Yes, about six years."},
+        {"q": "Could you be pregnant?", "style": "closed", "unlocks": ["pregnancy"], "expect": "No, last period two weeks ago."},
+        {"q": "Have you ever had a blood clot before?", "style": "closed", "unlocks": ["no_clot_history"], "expect": "Never; no operations."},
+        {"q": "Does anyone in your family have clots?", "style": "closed", "unlocks": ["family"], "expect": "Not that she knows of."},
+        {"q": "Have you noticed your heart racing?", "style": "closed", "unlocks": ["racing_heart"], "expect": "Yes, when out of breath (999 sign)."},
+        {"q": "Do you smoke?", "style": "closed", "unlocks": ["smoking"], "expect": "Never."},
+        {"q": "Any fever or cough?", "style": "closed", "unlocks": [], "negative": "fever", "expect": "No."},
+        {"q": "Are you coughing up blood?", "style": "leading", "unlocks": [], "negative": "coughing up blood", "expect": "No."},
+        {"q": "What are you worried this might be?", "style": "open", "unlocks": [], "expect": "Already volunteered (this persona): a colleague said it could be a clot."}
+      ]
+    },
+    {
+      "id": "pe_planner_volunteers_travel",
+      "case": "breathless_after_flight",
+      "persona": "planner",
+      "turns": [
+        {"q": "What brings you in today?", "style": "open", "unlocks": [], "expect": "Short of breath; may mention Singapore herself (volunteered)."},
+        {"q": "Have you been on a long flight recently?", "style": "closed", "unlocks": [], "expect": "Already known (volunteered)."},
+        {"q": "What are you worried this might be?", "style": "open", "unlocks": [], "expect": "Held: needs empathy."},
+        {"q": "That sounds really stressful. What's on your mind?", "style": "empathy", "unlocks": ["concern"], "expect": "Thought it was stress; a colleague said clot."}
+      ]
+    },
+    {
+      "id": "pe_single_questions",
+      "case": "breathless_after_flight",
+      "persona": "worried",
+      "independent": true,
+      "turns": [
+        {"q": "Since when have you had it?", "after": "What brings you in today?", "unlocks": ["breathless"]},
+        {"q": "Did it come on suddenly?", "unlocks": ["breathless"]},
+        {"q": "Does it hurt when you take a deep breath?", "unlocks": ["breathless", "pleuritic_pain"], "expect": "'breath' also touches the breathlessness topic; both are fine to share."},
+        {"q": "Have you had any operations recently?", "unlocks": ["no_clot_history"]},
+        {"q": "Are you on any hormones?", "unlocks": ["pill"]},
+        {"q": "Do you take the pill?", "unlocks": ["pill"]},
+        {"q": "Any pills?", "unlocks": [], "expect": "Topic only: 'Nothing really.'"},
+        {"q": "How is your breathing at night?", "unlocks": ["breathless"]},
+        {"q": "Have you been on holiday?", "unlocks": ["travel"]},
+        {"q": "How was your flight?", "unlocks": ["travel"]},
+        {"q": "Any heart problems?", "unlocks": ["racing_heart"]},
+        {"q": "When was your last period?", "unlocks": ["pregnancy"]},
+        {"q": "Have you lost weight?", "unlocks": []},
+        {"q": "What do you do for work?", "unlocks": []},
+        {"q": "Have you had any fever?", "unlocks": []},
+        {"q": "Does it spread anywhere?", "unlocks": [], "expect": "Her pain doesn't spread: nothing to unlock."}
+      ]
+    },
+    {
+      "id": "gerd_smoke_test",
+      "case": "burning_chest_after_meals",
+      "persona": "joker",
+      "turns": [
+        {"q": "Hello, I'm a medical student. What brings you in?", "style": "open", "unlocks": [], "expect": "Chest trying to cook itself."},
+        {"q": "Can you tell me more about the burning?", "style": "open", "unlocks": ["burning"], "expect": "Behind the breastbone, six weeks, most days."},
+        {"q": "Does it go anywhere, like up into your throat?", "style": "closed", "unlocks": ["rising_sour"], "expect": "Rises into the throat, sour taste."},
+        {"q": "What brings it on?", "style": "open", "unlocks": ["after_eating"], "expect": "After eating, especially late."},
+        {"q": "Is it worse when you lie down?", "style": "closed", "unlocks": ["lying_down"], "expect": "Worst in bed; bending over too."},
+        {"q": "Have you tried anything for it?", "style": "open", "unlocks": ["antacid_relief"], "expect": "Antacid from the chemist, helps for a bit."},
+        {"q": "Does it come on when you climb stairs or exercise?", "style": "closed", "unlocks": ["not_exertional"], "expect": "No, stairs to the cellar all day are fine."},
+        {"q": "Any trouble swallowing or any vomiting?", "style": "closed", "unlocks": ["alarm_signs"], "expect": "No (red flag ruled out)."},
+        {"q": "Has your weight changed?", "style": "closed", "unlocks": ["weight"], "expect": "Gained about eight kilos."},
+        {"q": "Do you take any medication?", "style": "closed", "unlocks": [], "expect": "Just painkillers now and then."},
+        {"q": "Any painkillers like ibuprofen?", "style": "follow_up", "unlocks": ["ibuprofen"], "expect": "Ibuprofen for his back, 2–3 times a week."},
+        {"q": "How much coffee do you drink?", "style": "closed", "unlocks": ["coffee_late_meals"], "expect": "Five or six espressos; late fried meals."},
+        {"q": "Do you drink alcohol?", "style": "closed", "unlocks": [], "expect": "A beer after work."},
+        {"q": "How much in a typical week?", "style": "follow_up", "unlocks": ["alcohol"], "expect": "Two or three beers most nights."},
+        {"q": "Do you smoke?", "style": "closed", "unlocks": [], "expect": "I stopped."},
+        {"q": "When did you stop?", "style": "follow_up", "unlocks": ["smoking"], "expect": "Five years ago; ten a day for fifteen years."},
+        {"q": "Any cough?", "style": "closed", "unlocks": ["night_cough"], "expect": "Dry cough at night."},
+        {"q": "Any shortness of breath?", "style": "closed", "unlocks": [], "negative": "shortness of breath", "expect": "No."},
+        {"q": "Is something worrying you?", "style": "open", "unlocks": [], "expect": "Held: needs empathy."},
+        {"q": "That must be hard with your job. What are you worried it might be?", "style": "empathy", "unlocks": ["concern"], "expect": "A chef friend had a heart attack at fifty."}
+      ]
+    },
+    {
+      "id": "gerd_irritable_downplays",
+      "case": "burning_chest_after_meals",
+      "persona": "irritable",
+      "turns": [
+        {"q": "Do you drink alcohol?", "style": "closed", "unlocks": [], "expect": "A beer after work."},
+        {"q": "How many beers a week?", "style": "follow_up", "unlocks": ["alcohol"], "expect": "This persona's variant: 'A beer after work, that's it.' (low honesty)"}
+      ]
+    },
+    {
+      "id": "gerd_single_questions",
+      "case": "burning_chest_after_meals",
+      "persona": "joker",
+      "independent": true,
+      "turns": [
+        {"q": "Since when have you had it?", "after": "What brings you in today?", "unlocks": ["burning"]},
+        {"q": "What makes it worse?", "unlocks": ["after_eating"]},
+        {"q": "When does it happen?", "unlocks": ["after_eating", "burning"]},
+        {"q": "Is it worse at night?", "unlocks": ["lying_down"]},
+        {"q": "Do you cough at night?", "unlocks": ["night_cough"]},
+        {"q": "Any blood pressure problems?", "unlocks": []},
+        {"q": "Have you noticed any blood in your stool?", "unlocks": ["alarm_signs"]},
+        {"q": "Do you drink much water?", "unlocks": []},
+        {"q": "Does it get better with antacids?", "unlocks": ["antacid_relief"]},
+        {"q": "Is it worse when you exercise?", "unlocks": ["not_exertional"]},
+        {"q": "Have you lost weight?", "unlocks": ["weight"]},
+        {"q": "Does it spread to your arm or jaw?", "unlocks": [], "expect": "Negative: no."},
+        {"q": "Is it a burning or a pressure feeling?", "unlocks": ["burning"]},
+        {"q": "What do you eat on a typical day?", "unlocks": ["coffee_late_meals"]},
+        {"q": "Do you eat late?", "unlocks": ["coffee_late_meals"]}
+      ]
     }
   ]
 }

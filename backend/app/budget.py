@@ -65,14 +65,21 @@ class Budget:
 
     def reserve_turn(self, turn: str, stt: int, reply: int) -> str:
         """Atomically reserve both operations before any provider call can start."""
+        return self._reserve({turn + ":stt": stt, turn + ":reply": reply})
+
+    def reserve_charge(self, charge: str, amount: int) -> str:
+        return self._reserve({charge: amount})
+
+    def _reserve(self, charges: dict[str, int]) -> str:
         with self._db() as db:
-            if db.execute("SELECT 1 FROM budget_charge WHERE phase = ? AND id = ?", (self.phase, turn + ":stt")).fetchone():
+            if any(db.execute("SELECT 1 FROM budget_charge WHERE phase = ? AND id = ?", (self.phase, charge)).fetchone()
+                   for charge in charges):
                 return "duplicate"
             spent, held = self._totals(db)
-            if spent + held + stt + reply > self.limit:
+            if spent + held + sum(charges.values()) > self.limit:
                 return "cutoff"
             db.executemany("INSERT INTO budget_charge VALUES (?, ?, ?, NULL, NULL)", [
-                (self.phase, turn + ":stt", stt), (self.phase, turn + ":reply", reply),
+                (self.phase, charge, amount) for charge, amount in charges.items()
             ])
         return "accepted"
 

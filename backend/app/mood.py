@@ -18,7 +18,6 @@ from .controller import PhraseSet, normalize
 from .feedback import JARGON
 
 LEVEL_MAX = 4
-CALM_TURNS_TO_DRIFT = 2  # turns without any signal before the mood moves one step back to baseline
 RECENT_QUESTIONS = 3  # a question that repeats one of these counts as asked again
 
 # Opening and rapport (Calgary-Cambridge: initiating the session; summarising). The first questions
@@ -94,6 +93,12 @@ SIGNPOSTS = [
 
 ANXIETY_BASELINE = {"low": 0, "medium": 1, "high": 2}  # from HEXACO emotionality
 IRRITATION_BASELINE = {"low": 1, "medium": 0, "high": 0}  # from HEXACO agreeableness
+
+# Temperament: calm questions in a row before a feeling moves one step back to baseline. HEXACO facets
+# (hexaco.org scale descriptions): Anxiety, high scorers keep worrying, low ones stay calm under stress;
+# Forgivingness, low scorers hold grudges, high ones readily reconcile. A rise stays one step per question.
+ANXIETY_SETTLE_TURNS = {"low": 1, "medium": 2, "high": 3}  # from HEXACO emotionality
+IRRITATION_SETTLE_TURNS = {"low": 3, "medium": 2, "high": 1}  # from HEXACO agreeableness
 
 # How a level sounds. The model follows sentence length, openers and pauses far more reliably than
 # words about the voice, and short broken sentences already sound tense. Keep it realistic, no theatre.
@@ -431,6 +436,7 @@ class MoodEngine:
     case: Case
     persona: Persona
     baseline: Mood = field(init=False)
+    settle_turns: Mood = field(init=False)  # temperament: calm turns before each feeling settles a step
     mood: Mood = field(init=False)
     history: list[MoodChange] = field(default_factory=list)
     _detector: TextSignals = field(init=False)
@@ -448,6 +454,8 @@ class MoodEngine:
         h = self.persona.hexaco
         self.baseline = Mood(ANXIETY_BASELINE[h.get("emotionality", "medium")],
                              IRRITATION_BASELINE[h.get("agreeableness", "medium")])
+        self.settle_turns = Mood(ANXIETY_SETTLE_TURNS[h.get("emotionality", "medium")],
+                                 IRRITATION_SETTLE_TURNS[h.get("agreeableness", "medium")])
         self.mood = self.baseline
         self._detector = TextSignals(self.case)
 
@@ -487,9 +495,9 @@ class MoodEngine:
         else:
             self._calm_turns += 1
             anxiety, irritation = before.anxiety, before.irritation
-            if self._calm_turns >= CALM_TURNS_TO_DRIFT:
-                self._calm_turns = 0
+            if self._calm_turns % self.settle_turns.anxiety == 0:
                 anxiety += _step(self.baseline.anxiety - anxiety)
+            if self._calm_turns % self.settle_turns.irritation == 0:
                 irritation += _step(self.baseline.irritation - irritation)
 
         self.mood = Mood(_clamp(anxiety), _clamp(irritation), before.opened or bool(opened_by))

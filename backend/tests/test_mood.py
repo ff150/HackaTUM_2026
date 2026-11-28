@@ -77,12 +77,31 @@ def test_update_manyAlarms_stayAtMaximum(case):
 
 
 def test_update_calmTurns_driftBackToBaseline(case):
-    e = engine(case)
+    e = engine(case, "anxious")  # high emotionality: worry settles after three calm questions
     e.update("Could this be a heart attack?", 1)
     e.update("Do you smoke?", 2)
-    assert e.mood.anxiety == 1
-    change = e.update("How many a day?", 3)
-    assert e.mood.anxiety == 0 and change.signals == []
+    e.update("How many a day?", 3)
+    assert e.mood.anxiety == 3
+    change = e.update("Since when?", 4)
+    assert e.mood.anxiety == 2 and change.signals == []
+
+
+def test_update_temperament_stoicSettlesFastGrudgeHolderSlowly():
+    from pathlib import Path
+    from app.cases import load_case
+
+    c = load_case(Path(__file__).resolve().parents[2] / "cases", "cough_and_fever")
+    stoic, brave_face = engine(c, "stoic"), engine(c, "brave_face")
+    assert (stoic.settle_turns.anxiety, stoic.settle_turns.irritation) == (1, 1)  # low emotionality, high agreeableness
+    assert brave_face.settle_turns.irritation == 3  # low agreeableness: holds a grudge
+    for e in (stoic, brave_face):
+        e.mood = Mood(2, 2)
+        e.update("Do you smoke?", 1)
+    assert stoic.mood == Mood(1, 1)  # one calm question is enough
+    assert brave_face.mood.irritation == 2
+    brave_face.update("How many a day?", 2)
+    brave_face.update("Since when?", 3)
+    assert brave_face.mood.irritation == 1
 
 
 def test_update_empathyFactUnlocked_opensPatient(case):
@@ -181,11 +200,11 @@ def test_controller_patientReplyTranscript_feedsIgnoredSignal(case):
 
 
 def test_snapshot_afterAlarm_showsLevelAndTrigger(case):
-    e = engine(case)
+    e = engine(case, "anxious")
     e.update("Could this be a heart attack?", 1)
     e.update("Do you smoke?", 2)  # no signal: the view keeps showing what last moved the mood
     snap = e.snapshot()
-    assert (snap["anxiety"], snap["irritation"], snap["max"], snap["turn"]) == (1, 0, LEVEL_MAX, 1)
+    assert (snap["anxiety"], snap["irritation"], snap["max"], snap["turn"]) == (3, 0, LEVEL_MAX, 1)
     assert snap["signals"] == [{"kind": "alarm", "quote": "heart attack"}]
 
 
@@ -347,7 +366,7 @@ def test_update_patientNameAndSummary_calmButCountLimited(case):
     assert kinds(e.update("So, to summarise, it's on the stairs.", 3)) == ["summary"]
     assert kinds(e.update("Let me recap what you said.", 4)) == ["summary"]
     assert kinds(e.update("To sum up again then.", 5)) == []  # the third summary no longer reassures
-    assert e.mood == Mood(1, 1)
+    assert e.mood == Mood(1, 0)  # high agreeableness: the irritation also settled in the calm turn
 
 
 def test_turnPipeline_textModel_getsMoodSection(settings, monkeypatch):

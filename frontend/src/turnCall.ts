@@ -1,4 +1,4 @@
-import { BudgetCutoff, createSession, endSession, submitQuestion, type BudgetSnapshot, type Mode, type SessionInfo, type VoiceEvent } from "./api";
+import { BudgetCutoff, createSession, endSession, submitQuestion, type BudgetSnapshot, type SessionInfo, type SessionParams, type VoiceEvent } from "./api";
 import { captureQuestions } from "./questionCapture";
 import type { VadOptions } from "./questionVad";
 
@@ -13,7 +13,7 @@ export type TurnConnection = {
 
 export async function connectTurn(opts: {
   mic: MediaStream;
-  params: { case: string; persona: string; mode: Mode };
+  params: SessionParams;
   accessCode: string;
   vad: VadOptions;
   audioEl: HTMLAudioElement;

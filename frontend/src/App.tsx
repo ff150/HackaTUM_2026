@@ -4,13 +4,13 @@ import { ControllerClient } from "./controllerClient";
 import { responseCost, transcriptionCost } from "./cost";
 import { isExamRequest } from "./exam";
 import Feedback from "./Feedback";
-import { ChartIcon, HangUpIcon, MicIcon, PhoneIcon, StethoscopeIcon } from "./icons";
+import { ChartIcon, DiceIcon, HangUpIcon, MicIcon, PhoneIcon, StethoscopeIcon } from "./icons";
 import { EarLatency, percentile, type LatencySample } from "./latency";
 import MicCheck, { MIC_CONSTRAINTS } from "./MicCheck";
 import { makeIsNoise } from "./noise";
 import { connectLive, type LiveConnection } from "./liveCall";
 import { connectTurn, type TurnConnection } from "./turnCall";
-import { Conversation, type Line, type TurnRecord } from "./turns";
+import { Conversation, type Line, type ReplyStats, type TurnRecord } from "./turns";
 
 type Status = "idle" | "connecting" | "live" | "ended" | "error";
 /** Who has the floor right now, for the call screen. */
@@ -62,12 +62,33 @@ const PIPELINE_LABELS: Record<Pipeline, string> = {
 const OPEN_TIMEOUT_MS = 15_000; // live: offer accepted but audio never connects, usually a blocked network
 const ACCESS_CODE_KEY = "vip.accessCode";
 const PIPELINE_KEY = "vip.pipeline";
+const LAST_CASE_KEY = "vip.lastCase"; // the random patient avoids the case just played
 const MIC_KEY = "vip.micDeviceId";
 const BUDGET_STOP = "Interview ended because the budget cannot cover another question.";
 const fmtUsd = (usd: number) => `$${usd.toFixed(2)}`;
 
 const fmtMs = (ms: number | null | undefined) => (ms == null ? "–" : `${ms} ms`);
 const fmtSec = (ms: number | null | undefined) => (ms == null ? "–" : `${(ms / 1000).toFixed(1)} s`);
+const fmtCost = (usd: number | null | undefined) => (usd == null ? "–" : usd < 0.01 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(3)}`);
+
+/** The small line under a patient reply: heard after … · cost; the tooltip has the breakdown. */
+function replyMeta(st: ReplyStats | null): { text: string; title: string } | null {
+  if (!st || (st.latency_ms == null && st.usd == null)) return null;
+  const total = st.usd != null || st.stt_usd != null ? (st.usd ?? 0) + (st.stt_usd ?? 0) : null;
+  const how = st.latency_source && st.latency_source !== "mic" ? " (estimated)" : "";
+  const parts = [`heard ${fmtSec(st.latency_ms)} after you stopped${how}`];
+  if (st.usd != null) parts.push(`reply ${fmtCost(st.usd)}`);
+  if (st.stt_usd != null) parts.push(`transcription ${fmtCost(st.stt_usd)}`);
+  const sv = st.server;
+  const server = [
+    sv.stt_ms != null && `transcription ${fmtSec(sv.stt_ms)}`,
+    sv.connect_ms != null && `connect ${fmtSec(sv.connect_ms)}`,
+    sv.first_audio_ms != null && `first audio ${fmtSec(sv.first_audio_ms)}`,
+    sv.reply_ms != null && `whole reply ${fmtSec(sv.reply_ms)}`,
+  ].filter(Boolean);
+  if (server.length) parts.push(`server: ${server.join(", ")}`);
+  return { text: `${fmtSec(st.latency_ms)} · ${fmtCost(total)}`, title: parts.join(" · ") };
+}
 const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const initials = (name: string) =>
   name
@@ -120,6 +141,8 @@ export default function App() {
   const [seen, setSeen] = useState<Record<string, number>>({});
   const [budget, setBudget] = useState<BudgetSnapshot | null>(null);
   const [voice, setVoice] = useState<Voice>("idle");
+  const [conv, setConv] = useState<Conversation | null>(null); // kept after the call: per-reply stats
+  const [blind, setBlind] = useState(false); // random patient: the complaint stays hidden until the end
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
@@ -242,6 +265,7 @@ export default function App() {
         const prices = config.pricing.transcribe[L.conn.session.transcribeModel];
         const usd = typeof e.usd === "number" ? e.usd : transcriptionCost(e.usage, prices);
         addCost(usd, !!e.usage);
+        if (usd != null && e.item_id) L.conv.noteCost(e.item_id, usd);
         if (isExamRequest(e.transcript ?? "")) {
           setExam(true);
           void L.log("exam_request", { item_id: e.item_id, text: e.transcript });
@@ -274,11 +298,12 @@ export default function App() {
         break;
     }
     L.controller?.onEvent(e);
+    L.conv.noteTiming(e);
     emit(L, L.conv.handle(e));
     setLines([...L.conv.lines]);
   }
 
-  async function start() {
+  async function start(random = false) {
     if (!config || live.current || !audioRef.current) return;
     setStatus("connecting");
     setError("");
@@ -293,6 +318,7 @@ export default function App() {
     setElapsed(0);
     setNetWarning("");
     setFallbacks(0);
+    setBlind(random);
 
     const t0 = performance.now();
     let ready = false; // turn: capture is calibrated; live: the data channel is open
@@ -314,9 +340,13 @@ export default function App() {
         () => performance.now() - t0,
         (u) => responseCost(u as Parameters<typeof responseCost>[0], config.pricing.realtime),
       );
+      setConv(conv);
       const common = {
         mic,
-        params: { case: caseId, persona: personaId, mode },
+        // random: the server picks the case and the personality, avoiding the case just played
+        params: random
+          ? { case: "random", persona: "random", mode, avoid: loadPref(LAST_CASE_KEY) }
+          : { case: caseId, persona: personaId, mode },
         // a code remembered from another server must not be sent where none is needed
         accessCode: config.access_code_required ? accessCode : "",
         audioEl: audioRef.current,
@@ -384,6 +414,11 @@ export default function App() {
       };
       live.current = L;
       setSession(conn.session);
+      if (conn.session.case) {
+        setCaseId(conn.session.case);
+        if (conn.session.persona) setPersonaId(conn.session.persona);
+        savePref(LAST_CASE_KEY, conn.session.case);
+      }
       if (ready) setStatus("live");
       else if (pipeline === "live")
         L.openTimer = window.setTimeout(() => fail("Audio never connected. The network may block WebRTC: try a phone hotspot or the turn-by-turn voice."), OPEN_TIMEOUT_MS);
@@ -439,6 +474,7 @@ export default function App() {
   }
 
   const ms = lat.map((s) => s.ms);
+  const replies = lines.filter((l) => l.who === "patient" && l.text).length;
   const estimated = lat.filter((s) => s.source !== "mic").length;
   const busy = status === "connecting" || status === "live";
   const caseErrors = Object.entries(config?.case_errors ?? {});
@@ -603,9 +639,18 @@ export default function App() {
             </div>
 
             <div className="setup-actions">
-              <button className="btn btn-call" onClick={start} disabled={!!startBlocked} title={startBlocked || undefined}>
+              <button className="btn btn-call" onClick={() => void start(false)} disabled={!!startBlocked} title={startBlocked || undefined}>
                 <PhoneIcon size={20} />
                 Start consultation
+              </button>
+              <button
+                className="btn btn-ghost"
+                onClick={() => void start(true)}
+                disabled={!!startBlocked}
+                title={startBlocked || "A random case and personality; you find out the complaint by asking"}
+              >
+                <DiceIcon size={20} />
+                Random patient
               </button>
               <p className="muted small">
                 {startBlocked && startBlocked !== "Loading…"
@@ -632,7 +677,7 @@ export default function App() {
                 <h1>{patientName}</h1>
                 <p className="muted">
                   {currentPersona ? `${currentPersona.age} · ` : ""}
-                  {currentCase?.title}
+                  {blind ? "New patient: find out why they came" : currentCase?.title}
                 </p>
               </div>
             </div>
@@ -645,7 +690,7 @@ export default function App() {
             <div className="call-meta">
               <span className="call-timer">{status === "live" ? fmtClock(elapsed) : "--:--"}</span>
               <span className="muted">
-                reply time {fmtSec(ms.at(-1))} · typical {fmtSec(percentile(ms, 50))}
+                reply time {fmtSec(ms.at(-1))} · typical {fmtSec(percentile(ms, 50))} · {fmtCost(cost.usd)} so far
               </span>
             </div>
             <div className="call-actions">
@@ -713,6 +758,15 @@ export default function App() {
                         </span>
                       )}
                       {ignored && <span className="tag">ignored as noise</span>}
+                      {l.who === "patient" &&
+                        (() => {
+                          const meta = replyMeta(conv?.replyStats(l.id) ?? null);
+                          return meta ? (
+                            <span className="bubble-meta" title={meta.title}>
+                              {meta.text}
+                            </span>
+                          ) : null;
+                        })()}
                     </div>
                   </div>
                 );
@@ -756,7 +810,10 @@ export default function App() {
             <div className="stat">
               <span className="muted small">This session</span>
               <b>≈ ${cost.usd.toFixed(3)}</b>
-              {cost.unpriced > 0 && <span className="muted small">+ {cost.unpriced} unpriced usage blocks</span>}
+              <span className="muted small">
+                {replies > 0 ? `${replies} ${replies === 1 ? "reply" : "replies"} · ${fmtCost(cost.usd / replies)} per reply` : "no replies yet"}
+                {cost.unpriced > 0 && ` · + ${cost.unpriced} unpriced usage blocks`}
+              </span>
             </div>
             {budget && (
               <div className="stat">

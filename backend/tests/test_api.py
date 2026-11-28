@@ -136,3 +136,21 @@ def test_end_session(settings, fake_openai):
     assert c.post(f"/api/session/{sid}/end").status_code == 200
     assert read_log(settings, sid)[-1]["kind"] == "session_ended"
     assert c.post(f"/api/session/{sid}/end").status_code == 404
+
+
+def test_random_patient(settings, fake_openai):
+    """case=random / persona=random: the server picks, says what it picked, and logs it."""
+    c = client_for(settings, fake_openai)
+    cases = {x["id"]: [p["id"] for p in x["personas"]] for x in c.get("/api/config").json()["cases"]}
+    for _ in range(6):
+        r = start(c, case="random", persona="random", mode="controller").json()
+        assert r["random"] is True and r["persona"] in cases[r["case"]]
+        assert read_log(settings, r["sessionId"])[0]["random"] is True
+    # avoid the cases just played while others are left
+    keep = sorted(cases)[0]
+    avoid = ",".join(x for x in cases if x != keep)
+    assert {start(c, case="random", avoid=avoid).json()["case"] for _ in range(5)} == {keep}
+    # a fixed case with a random persona
+    r = start(c, case="chest_pain_driver", persona="random").json()
+    assert r["case"] == "chest_pain_driver" and r["persona"] in cases["chest_pain_driver"]
+    assert start(c).json()["random"] is False

@@ -133,6 +133,7 @@ def test_report_from_controller_log(case, tmp_path):
     assert r["improve"][0]["text"].startswith("Red flag missed")  # red flags first
     assert [t["unlocked"] for t in r["transcript"]] == [[], ["smoking"], ["radiation"]]
     assert "sweating" in r["negatives"]
+    assert r["stats"]["replies"] == 3 and "cost" in r["stats"] and "latency_ear_ms" in r["stats"]
 
 
 def test_volunteered_facts_are_not_scored(case, tmp_path):

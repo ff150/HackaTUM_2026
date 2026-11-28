@@ -7,6 +7,7 @@ import base64
 import io
 import json
 import struct
+import time
 import wave
 from decimal import Decimal
 from urllib.parse import urlencode
@@ -91,18 +92,31 @@ async def patient_reply(s: Settings, instructions: str, voice: str, question: st
     }}
     events: list[dict] = []
     pcm = bytearray()
+    t0 = time.perf_counter()
+    first_audio: float | None = None
+    connected: float | None = None
     async with asyncio.timeout(50):
         async with connect(url, additional_headers=headers, open_timeout=8, close_timeout=1) as ws:
+            connected = time.perf_counter()
             await ws.send(json.dumps(response))
             async for raw in ws:
                 event = json.loads(raw)
                 kind = event.get("type")
                 if kind == "response.output_audio.delta":
+                    if first_audio is None:
+                        first_audio = time.perf_counter()
                     pcm.extend(base64.b64decode(event["delta"], validate=True))
                 elif kind in {"response.created", "response.done"}:
                     data = event["response"]
                     events.append({"type": kind, "response": {k: data[k] for k in ("id", "status", "usage") if k in data}})
                     if kind == "response.done":
+                        done = time.perf_counter()
+                        events[-1]["timing"] = {
+                            "connect_ms": round((connected - t0) * 1000),
+                            "first_audio_ms": round((first_audio - t0) * 1000) if first_audio else None,
+                            "reply_ms": round((done - t0) * 1000),
+                            "audio_ms": round(len(pcm) / 48),  # 24 kHz, 16-bit mono: 48 bytes per ms
+                        }
                         return events, _wav_audio(pcm) if pcm else None
                 elif kind == "response.output_item.added":
                     item = event["item"]

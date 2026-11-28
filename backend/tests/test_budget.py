@@ -180,3 +180,18 @@ def test_atomic_reservations_allow_only_one_of_two_concurrent_turns(tmp_path):
         assert sorted(pool.map(reserve, ["a", "b"])) == ["accepted", "cutoff"]
     budget = Budget(path, "prototype", "0", amount)
     assert budget.snapshot()["pending_usd"] == amount / MICROS
+
+
+def test_every_turn_logs_its_timing(settings, monkeypatch):
+    provider = Provider(monkeypatch)
+    client = TestClient(create_app(settings, provider.transport()))
+    sid = start(client, mode="controller")
+    result = turn(client, sid, wav(2.5)).json()
+    assert set(result["events"][0]["timing"]) == {"stt_ms"}  # transcription step, shown per question
+    reply = result["events"][-1]
+    assert reply["type"] == "response.done" and set(reply["timing"]) == {"connect_ms", "first_audio_ms", "reply_ms", "audio_ms"}
+    log = [json.loads(line) for line in (settings.log_dir / f"{sid}.jsonl").read_text(encoding="utf-8").splitlines()]
+    timing = [r for r in log if r["kind"] == "server_timing"][-1]
+    assert timing["pipeline"] == "turn" and timing["question_ms"] == 2500
+    assert {"stt_ms", "connect_ms", "first_audio_ms", "reply_ms", "server_ms"} <= set(timing)
+    assert timing["server_ms"] >= timing["stt_ms"]

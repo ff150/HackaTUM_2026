@@ -50,7 +50,17 @@ export type SessionInfo = {
   budget?: BudgetSnapshot; // turn pipeline: the budget when the interview started
   callId?: string; // live pipeline
   transport?: string; // live pipeline, controller mode
+  case?: string; // what the server started (it picks when asked for "random")
+  persona?: string;
+  random?: boolean;
 };
+
+export type SessionParams = { case: string; persona: string; mode: Mode; avoid?: string };
+
+/** Query string without empty values ("avoid" is optional). */
+function query(params: SessionParams): URLSearchParams {
+  return new URLSearchParams(Object.entries(params).filter(([, v]) => v) as [string, string][]);
+}
 
 export type BudgetSnapshot = {
   phase: "prototype" | "pitch";
@@ -105,10 +115,10 @@ export function accessCodeHeader(code: string): Record<string, string> {
 }
 
 export async function createSession(
-  params: { case: string; persona: string; mode: Mode },
+  params: SessionParams,
   accessCode = "",
 ): Promise<SessionInfo> {
-  const q = new URLSearchParams(params);
+  const q = query(params);
   const headers = {
     "Content-Type": "application/json",
     ...accessCodeHeader(accessCode),
@@ -130,10 +140,10 @@ const LIVE_SESSION_TIMEOUT_MS = 45_000; // the backend may retry OpenAI a few ti
 /** Live pipeline: SDP offer in, OpenAI's SDP answer out; ids come back in headers. */
 export async function createLiveSession(
   sdp: string,
-  params: { case: string; persona: string; mode: Mode },
+  params: SessionParams,
   accessCode = "",
 ): Promise<{ answer: string; session: SessionInfo }> {
-  const q = new URLSearchParams(params);
+  const q = query(params);
   const headers: Record<string, string> = { "Content-Type": "application/sdp", ...accessCodeHeader(accessCode) };
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), LIVE_SESSION_TIMEOUT_MS);
@@ -157,6 +167,9 @@ export async function createLiveSession(
       pipeline: "live",
       transcribeModel: r.headers.get("X-Transcribe-Model") ?? "",
       transport: r.headers.get("X-Transport") ?? "",
+      case: r.headers.get("X-Case") ?? params.case,
+      persona: r.headers.get("X-Persona") ?? params.persona,
+      random: r.headers.get("X-Random") === "1",
     },
   };
 }
@@ -291,6 +304,23 @@ export type FeedbackReport = {
     unlocked: string[];
   }[];
   llm_available: boolean;
+  stats?: SessionStats;
+};
+
+type Spread = { p50: number | null; p95: number | null; n: number };
+
+/** backend/app/metrics.py session_stats: how long, how fast, how much. */
+export type SessionStats = {
+  pipeline: Pipeline | "";
+  mode: string;
+  model: string;
+  transcribe_model: string;
+  random: boolean;
+  duration_s: number | null;
+  replies: number;
+  cost: { usd: number; replies_usd: number; transcription_usd: number; coach_usd: number; source: "server" | "browser" };
+  latency_ear_ms: Spread & { estimated: number };
+  server_ms: Record<"stt" | "wait" | "reply" | "first_audio" | "turn", Spread>;
 };
 
 export type CoachReport =

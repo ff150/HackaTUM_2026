@@ -218,3 +218,12 @@ def test_end_session(settings, fake_openai):
     assert c.post(f"/api/session/{sid}/end").status_code == 200
     assert read_log(settings, sid)[-1]["kind"] == "session_ended"
     assert c.post(f"/api/session/{sid}/end").status_code == 404
+
+
+def test_random_patient_on_a_live_call(settings, fake_openai):
+    c = client_for(settings, fake_openai)
+    r = start(c, case="random", persona="random", mode="prompt")
+    assert r.status_code == 200
+    assert r.headers["x-random"] == "1" and r.headers["x-case"] and r.headers["x-persona"]
+    started = read_log(settings, r.headers["x-session-id"])[0]
+    assert (started["case"], started["persona"], started["random"]) == (r.headers["x-case"], r.headers["x-persona"], True)

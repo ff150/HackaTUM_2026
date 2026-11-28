@@ -7,7 +7,7 @@
 // Note: the data channel carries every server event, including session.created with the
 // session's instructions. In baseline (prompt) mode that is the whole case; in controller
 // mode only the vague answers and the facts already unlocked. Don't put secrets in either.
-import { createLiveSession, endSession, type Mode, type SessionInfo } from "./api";
+import { createLiveSession, endSession, type SessionInfo, type SessionParams } from "./api";
 
 export type LiveConnection = {
   pc: RTCPeerConnection;
@@ -19,7 +19,7 @@ export type LiveConnection = {
 
 export async function connectLive(opts: {
   mic: MediaStream;
-  params: { case: string; persona: string; mode: Mode };
+  params: SessionParams;
   accessCode: string;
   audioEl: HTMLAudioElement;
   onRemoteStream: (s: MediaStream) => void;

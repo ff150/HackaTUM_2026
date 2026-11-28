@@ -48,6 +48,18 @@ The "Voice" picker chooses per interview (`VOICE_PIPELINE` is the default, `ALLO
 
 Both share the case files, the controller, the feedback screen and one budget. Comparing them is the point of having both; see the session details and `python -m app.report`.
 
+## Random patient
+
+"Random patient" asks the server for `case=random&persona=random`: it picks a case and a personality (avoiding the case you just played), logs the pick, and the call screen hides the complaint until the feedback screen, so you find out why they came by asking.
+
+## Cost and latency, everywhere
+
+- **Each patient reply** in the chat: time until you heard it and what it cost; hover for the breakdown (reply, transcription, and on the turn pipeline the server steps).
+- **Call screen**: last and typical reply time, cost so far. **Session stats**: p50/p95 at the ear, cost per reply, shared budget.
+- **Feedback screen**: one line under the score: voice, duration, replies, reply time, cost (`backend/app/metrics.py`).
+- **Server log** (`logs/<id>.jsonl`): every paid call with its cost (`reply_usage`, `transcription_usage`, `coach_usage`) and a `server_timing` record per reply; live calls via the sideband, turn by turn per step.
+- **`python -m app.report`** (in `backend/`): per voice pipeline and mode: latency at the ear and on the server, cost per session and per reply.
+
 ## Prototype and pitch budget
 
 The backend stores shared spend in `LOG_DIR/budget.sqlite3`. It warns at $16. On the turn pipeline it reserves the maximum price of each question and reply before sending either to OpenAI, and ends the interview when the next turn cannot fit under $20; pending usage stays reserved if a provider response is lost. A live call can't be reserved per turn (audio flows straight to OpenAI), so its sideband books each reply's real cost as OpenAI reports it and the server hangs up every call once the cap is reached; the overshoot is at most the replies running at that moment. A live call whose sideband can't connect is hung up, since nobody could book its cost.

@@ -146,3 +146,24 @@ def test_hangup_call():
     assert asyncio.run(go(gone)) is True
     broken = httpx.MockTransport(lambda r: httpx.Response(500, text="no"))
     assert asyncio.run(go(broken)) is False
+
+
+def test_accountant_logs_server_timing(tmp_path):
+    budget, session = make(tmp_path)
+    t = {"now": 100.0}
+    account = make_accountant(session, MODEL, budget, lambda: None, clock=lambda: t["now"])
+
+    async def at(sec, event):
+        t["now"] = sec
+        await account(event)
+
+    async def go():
+        await at(100.0, {"type": "input_audio_buffer.speech_stopped"})
+        await at(100.4, {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "transcript": "Hi"})
+        await at(100.6, {"type": "response.created", "response": {"id": "r1", "metadata": {"source": "controller"}}})
+        await at(102.1, reply("r1", 100))
+
+    asyncio.run(go())
+    rec = [json.loads(x) for x in session.log.path.read_text(encoding="utf-8").splitlines() if '"server_timing"' in x][-1]
+    assert (rec["stt_ms"], rec["wait_ms"], rec["reply_ms"], rec["source"]) == (400, 600, 1500, "controller")
+    assert rec["pipeline"] == "live"

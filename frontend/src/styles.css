@@ -1146,3 +1146,16 @@ details.panel > :not(summary) {
     scroll-behavior: auto !important;
   }
 }
+
+/* per-reply time and cost under a patient bubble; feedback session line */
+.bubble-meta {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: var(--muted);
+  cursor: help;
+}
+.fb-stats {
+  margin: 4px 0 12px;
+  cursor: help;
+}

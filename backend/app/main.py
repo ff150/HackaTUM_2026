@@ -28,6 +28,7 @@ import json
 import logging
 import re
 import secrets
+import time
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -124,7 +125,8 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             allow_origins=list(s.cors_origins),
             allow_methods=["*"],
             allow_headers=["*"],
-            expose_headers=["X-Session-Id", "X-Call-Id", "X-Mode", "X-Transcribe-Model", "X-Transport", "X-Pipeline"],
+            expose_headers=["X-Session-Id", "X-Call-Id", "X-Mode", "X-Transcribe-Model", "X-Transport", "X-Pipeline",
+                            "X-Case", "X-Persona", "X-Random"],
         )
 
     @app.get("/api/health")
@@ -212,8 +214,29 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             # Nobody books this call's cost any more: end it rather than let it run unmetered.
             await end_live_call(session, "no budget accounting")
 
+    def pick_random(case: str | None, persona: str | None, avoid: str | None) -> tuple[str | None, str | None, bool]:
+        """case=random / persona=random: the server picks (logged), avoiding the cases in `avoid`
+        (comma-separated, e.g. the one just played) while others are left."""
+        if case != "random" and persona != "random":
+            return case, persona, False
+        rng = secrets.SystemRandom()
+        valid, _ = scan_cases(s.cases_dir)
+        if not valid:
+            raise HTTPException(404, "no valid case to pick from")
+        if case == "random":
+            skip = {x.strip() for x in (avoid or "").split(",") if x.strip()}
+            choice = rng.choice([c for c in valid if c.id not in skip] or valid)
+        else:
+            choice = next((c for c in valid if c.id == (case or s.default_case)), None)
+            if choice is None:
+                return case, persona, False  # let the normal lookup report it
+        if persona == "random" or case == "random":
+            persona = rng.choice(choice.personas).id
+        return choice.id, persona, True
+
     @app.post("/api/session")
-    async def create_session(request: Request, case: str | None = None, persona: str | None = None, mode: str | None = None) -> Any:
+    async def create_session(request: Request, case: str | None = None, persona: str | None = None, mode: str | None = None,
+                             avoid: str | None = None) -> Any:
         if s.require_access_code and not s.access_code:
             # public server: never let anyone on the internet spend the key
             raise HTTPException(503, "this server needs ACCESS_CODE in /etc/avelios/secrets.env before sessions can start")
@@ -239,6 +262,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             raise HTTPException(400, f"mode must be one of {', '.join(MODES)}")
         if mode not in s.allowed_modes:
             raise HTTPException(403, f"mode {mode!r} is switched off on this server (ALLOWED_MODES)")
+        case, persona, picked = pick_random(case, persona, avoid)
         try:
             the_case = load_case(s.cases_dir, case or s.default_case)
             the_persona = the_case.persona(persona)
@@ -251,7 +275,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             raise HTTPException(402, "The budget cannot cover another interview turn")
         sessions.sweep(max_age_s)
         if pipeline == "live":
-            return await start_live(request, the_case, the_persona, mode)
+            return await start_live(request, the_case, the_persona, mode, picked)
 
         sid = new_session_id()
         slog = SessionLog(s.log_dir, sid)
@@ -263,6 +287,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             persona=the_persona.id,
             mode=mode,
             pipeline="turn",
+            random=picked,
             transport="server",
             delivery="instructions" if mode == "controller" else "",
             model=s.realtime_model,
@@ -278,9 +303,10 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
                 the_case, the_persona, delivery="instructions", log=lambda kind, **f: slog.write(kind, **f)
             )
         sessions.add(session)
-        return {"sessionId": sid, "mode": mode, "pipeline": "turn", "transcribeModel": TRANSCRIBE_MODEL, "budget": snapshot}
+        return {"sessionId": sid, "mode": mode, "pipeline": "turn", "case": the_case.id, "persona": the_persona.id,
+                "random": picked, "transcribeModel": TRANSCRIBE_MODEL, "budget": snapshot}
 
-    async def start_live(request: Request, the_case: Any, the_persona: Any, mode: str) -> Response:
+    async def start_live(request: Request, the_case: Any, the_persona: Any, mode: str, picked: bool) -> Response:
         body = await _read_limited(request, MAX_SDP_BYTES)
         sdp_offer = body.decode("utf-8", errors="replace")
         if not sdp_offer.startswith("v="):
@@ -307,6 +333,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             persona=the_persona.id,
             mode=mode,
             pipeline="live",
+            random=picked,
             transport=transport,
             delivery=s.unlock_delivery if mode == "controller" else "",
             model=s.realtime_model,
@@ -339,6 +366,9 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             "X-Transcribe-Model": call.transcribe_model,
             "X-Transport": transport,
             "X-Pipeline": "live",
+            "X-Case": the_case.id,
+            "X-Persona": the_persona.id,
+            "X-Random": "1" if picked else "",
         }
         return Response(content=call.answer_sdp, media_type="application/sdp", headers=headers)
 
@@ -379,6 +409,8 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             raise HTTPException(402, "The budget cannot cover another interview turn")
 
         session.turn_active = True
+        t_received = time.perf_counter()
+        timing: dict[str, Any] = {"question_ms": round(float(seconds) * 1000)}
         controller = session.controller
         events: list[dict] = []
         reply_started = False
@@ -390,6 +422,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             async with httpx.AsyncClient(timeout=20, transport=app.state.http_transport) as client:
                 async with asyncio.timeout(22):
                     transcription = await transcribe(client, s, body)
+            timing["stt_ms"] = round((time.perf_counter() - t_received) * 1000)
             stt_micros, usage = transcription_charge(transcription, seconds)
             budget.settle(turn + ":stt", stt_micros, usage)
             session.log.write("transcription_usage", item_id=turn_id, usage=usage, usd=stt_micros / MICROS, source="server")
@@ -397,7 +430,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             ignored = bool(controller and is_noise(question))
             transcript_event = {"type": "conversation.item.input_audio_transcription.completed",
                                 "item_id": turn_id, "transcript": question, "ignored": ignored,
-                                "usage": usage, "usd": stt_micros / MICROS}
+                                "usage": usage, "usd": stt_micros / MICROS, "timing": {"stt_ms": timing["stt_ms"]}}
             events.append(transcript_event)
             if controller:
                 controller.handle({"type": "input_audio_buffer.committed", "item_id": turn_id})
@@ -411,6 +444,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
                 events.extend(reply_events)
                 response = reply_events[-1]["response"]
                 usage = response["usage"]
+                timing.update(reply_events[-1].get("timing") or {})
                 micros = pricing.reply_micros(s.realtime_model, usage)
                 budget.settle(turn + ":reply", micros, usage)
                 reply_events[-1]["usd"] = micros / MICROS
@@ -434,6 +468,8 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             if not reply_started:
                 budget.settle(turn + ":reply", 0)
             session.turn_active = False
+            timing["server_ms"] = round((time.perf_counter() - t_received) * 1000)
+            session.log.write("server_timing", item_id=turn_id, pipeline="turn", **timing)
         snapshot = budget.snapshot()
         if snapshot["cutoff"]:
             for active_session in sessions.all():
@@ -568,7 +604,9 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             raise HTTPException(502, f"Could not reach OpenAI: {type(e).__name__}")
         if usage is not None:
             try:
-                budget.settle(charge, coach_charge(s.feedback_model, usage), usage)
+                coach_micros = coach_charge(s.feedback_model, usage)
+                budget.settle(charge, coach_micros, usage)
+                slog.write("coach_usage", model=s.feedback_model, usage=usage, usd=coach_micros / MICROS)
             except (KeyError, TypeError, ValueError):
                 log.warning("Invalid AI coach usage for %s; keeping the budget reservation", session_id)
         if budget.snapshot()["cutoff"]:

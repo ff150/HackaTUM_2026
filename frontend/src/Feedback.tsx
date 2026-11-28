@@ -4,7 +4,7 @@
 //    answer key, communication, the transcript with the facts each question unlocked
 // 3. the AI coach panel (optional, separate call, never changes the score)
 import { useEffect, useState, type CSSProperties } from "react";
-import { getCoach, getFeedback, type CoachReport, type FeedbackFact, type FeedbackReport, type Verdict } from "./api";
+import { getCoach, getFeedback, type CoachReport, type FeedbackFact, type FeedbackReport, type SessionStats, type Verdict } from "./api";
 
 type Props = {
   sessionId: string;
@@ -99,6 +99,34 @@ function Coach({ coach, error, loading }: { coach: CoachReport | null; error: st
       )}
       <p className="muted">The AI coach ({coach.model}) gives a second opinion; it doesn't change your score.</p>
     </>
+  );
+}
+
+const PIPELINES: Record<string, string> = { live: "Live call", turn: "Turn by turn" };
+const sec = (ms: number | null) => (ms == null ? "–" : `${(ms / 1000).toFixed(1)} s`);
+const usd = (v: number) => (v < 0.01 ? `$${v.toFixed(4)}` : `$${v.toFixed(3)}`);
+
+/** How long, how fast, how much (backend/app/metrics.py). */
+function SessionLine({ s }: { s: SessionStats }) {
+  const mins = s.duration_s == null ? "–" : `${Math.floor(s.duration_s / 60)}:${String(s.duration_s % 60).padStart(2, "0")}`;
+  const ear = s.latency_ear_ms;
+  const parts = [
+    PIPELINES[s.pipeline] ?? (s.pipeline || "voice"),
+    s.random ? "random patient" : "",
+    `${mins} min`,
+    `${s.replies} ${s.replies === 1 ? "reply" : "replies"}`,
+    ear.n ? `reply time ${sec(ear.p50)} typical, ${sec(ear.p95)} slowest` : "",
+    `cost ${usd(s.cost.usd)}${s.replies ? ` (${usd(s.cost.usd / s.replies)} per reply)` : ""}`,
+  ].filter(Boolean);
+  const title = [
+    `replies ${usd(s.cost.replies_usd)}, transcription ${usd(s.cost.transcription_usd)}, AI coach ${usd(s.cost.coach_usd)} (${s.cost.source === "server" ? "booked by the server" : "measured in the browser"})`,
+    s.model && `model ${s.model}`,
+    s.transcribe_model && `transcription ${s.transcribe_model}`,
+  ].filter(Boolean).join(" · ");
+  return (
+    <p className="fb-stats muted small" title={title}>
+      {parts.join(" · ")}
+    </p>
   );
 }
 
@@ -204,6 +232,7 @@ export default function Feedback({ sessionId, accessCode, llmEnabled }: Props) {
           </div>
         </div>
       </div>
+      {r.stats && <SessionLine s={r.stats} />}
       {r.facts_source === "replayed" && (
         <p className="muted small">This session ran without the controller, so the facts found are estimated from your questions.</p>
       )}

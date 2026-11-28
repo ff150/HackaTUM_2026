@@ -20,6 +20,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .metrics import session_stats
 from .cases import Case, Fact, Persona
 from .controller import Disclosure, PhraseSet, is_noise, normalize
 from .prompt import full_answer, initially_unlocked
@@ -446,4 +447,6 @@ def build_feedback(case: Case, persona: Persona, records: list[dict[str, Any]], 
             {"turn": t["turn"], "student": t["student"], "patient": t["patient"], "status": t["status"], "unlocked": t["unlocked"]}
             for t in turns
         ],
+        # how long, how fast, how much (metrics.py): shown under the score
+        "stats": session_stats(records),
     }

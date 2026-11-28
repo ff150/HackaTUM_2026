@@ -10,7 +10,9 @@ import io
 import json
 import re
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
@@ -23,6 +25,7 @@ from app.cases import load_case
 from app.config import REPO_DIR
 from app.controller import ControllerSession
 from app.main import create_app
+from app.prompt import full_answer
 
 from .conftest import with_
 from .test_budget import SPEECH, Provider, start, turn, wav
@@ -42,6 +45,7 @@ class FakeEngine:
         self.answers = answers or {}
         self.banks = {f"{CASE}_{p}" for p in PERSONAS} if banks is None else banks
         self.calls: list[tuple[str, str, str, list]] = []
+        self.generated: dict[str, str] = {}
 
     def has_bank(self, patient_id):
         return patient_id in self.banks
@@ -49,6 +53,13 @@ class FakeEngine:
     def answer(self, session_id, patient_id, question, history):
         self.calls.append((session_id, patient_id, question, history))
         return self.answers.get(question)
+
+    def generated_answer(self, point_id):
+        return self.generated.get(point_id)
+
+    def remember_generated(self, patient_id, point_id, question, answer):
+        self.generated[point_id] = answer
+        return True
 
 
 def hit(text="Five days now.", entry="qa_cough_duration"):
@@ -86,6 +97,109 @@ def log_of(settings, sid):
 
 def by_type(result, kind):
     return [e for e in result["events"] if e["type"] == kind]
+
+
+def test_medical_miss_is_saved_and_speaks_from_qdrant_on_repeat(settings, monkeypatch):
+    engine = FakeEngine(banks=set())
+    client, sid, provider, speech = setup(settings, monkeypatch, engine, question="Okay, do you drink any alcohol?")
+    case = load_case(settings.cases_dir, CASE)
+    provider.answer = full_answer(case.fact("alcohol"), case.persona("chatty"))
+
+    first = turn(client, sid, wav(2.5)).json()
+    assert by_type(first, "response.done")[0]["source"] == "llm_fallback"
+    assert list(engine.generated.values()) == [provider.answer]
+    assert provider.replies[0][1]["input"][-1]["content"] == "do you drink any alcohol?"
+    repeat_sid = start(client, mode="controller", case=CASE, persona="chatty")
+    provider.question = "DO YOU DRINK ANY ALCOHOL"
+    second = turn(client, repeat_sid, wav(2.5)).json()
+    assert by_type(second, "response.done")[0]["source"] == "vector_db"
+    assert len(provider.replies) == 1
+    assert [request["input"] for request in speech.requests] == [provider.answer, provider.answer]
+
+
+@pytest.mark.parametrize(("follow_up", "resolved"), [
+    ("Oh, that sounds worrying. Does it spread?", "Does the chest pain spread?"),
+    ("Oh that sounds worrying does it spread?", "does the chest pain spread?"),
+])
+def test_empathic_follow_up_refers_to_recent_chest_pain(settings, monkeypatch, follow_up, resolved):
+    patient = "chest_pain_driver"
+    engine = FakeEngine(banks={bank_patient_id(patient, "anxious")})
+    client, _, provider, speech = setup(settings, monkeypatch, engine)
+    sid = start(client, mode="controller", case=patient, persona="anxious")
+    for question, reply in [
+        ("How's your back pain?", "My back's fine."),
+        ("Okay, do you have any pain?", "Yeah, in the chest."),
+    ]:
+        provider.question, provider.answer = question, reply
+        assert turn(client, sid, wav(2.5)).json()["error"] is None
+
+    provider.question = follow_up
+    provider.answer = "Sometimes into my left arm."
+    result = turn(client, sid, wav(2.5)).json()
+
+    assert result["error"] is None
+    assert by_type(result, "conversation.item.input_audio_transcription.completed")[0]["transcript"] == provider.question
+    assert client.app.state.sessions.get(sid).controller.disclosure.empathy_shown
+    assert engine.calls[-1][2] == resolved
+    assert provider.replies[-1][1]["input"][-3:] == [
+        {"role": "user", "content": "do you have any pain?"},
+        {"role": "assistant", "content": "Yeah, in the chest."},
+        {"role": "user", "content": resolved},
+    ]
+    assert speech.requests[-1]["input"] == provider.answer
+    assert not engine.generated  # contextual answers must not become global answers to "Does it spread?"
+
+
+def test_unverified_or_unrelated_replies_do_not_enter_the_bank(settings, monkeypatch):
+    engine = FakeEngine()
+    client, sid, provider, speech = setup(settings, monkeypatch, engine, question="Do you drink any alcohol?")
+    provider.answer = "I drink three bottles a day."
+    first = turn(client, sid, wav(2.5)).json()
+    assert first["error"] is None and not engine.generated
+
+    provider.question = "What's your favourite film?"
+    provider.answer = "Oh, why do you ask? I don't watch many films."
+    second = turn(client, sid, wav(2.5)).json()
+    assert second["error"] is None and not engine.generated
+    assert "sound briefly puzzled" in provider.replies[-1][1]["instructions"]
+    provider.question = "What makes you cry?"
+    third = turn(client, sid, wav(2.5)).json()
+    assert by_type(third, "response.done")[0]["source"] == "patient_boundary"
+    assert "I'd rather keep that private" in speech.requests[-1]["input"]
+    assert len(provider.replies) == 2 and not engine.generated
+
+
+def test_generated_points_survive_authored_ingest_and_reopening(tmp_path):
+    qdrant = pytest.importorskip("qdrant_client")
+    pytest.importorskip("fastembed")
+    from patient_sim.phase3_retrieval.qdrant_store import COLLECTION, ingest
+
+    class Encoders:
+        def encode_docs(self, texts):
+            return [([1.0] * 384, qdrant.models.SparseVector(indices=[1], values=[1.0])) for _ in texts]
+
+    path = str(tmp_path / "qdrant")
+    patient = bank_patient_id(CASE, "chatty")
+    point = str(uuid4())
+    client = qdrant.QdrantClient(path=path)
+    try:
+        engine = answer_engine.PatientSimEngine(SimpleNamespace(client=client, enc=Encoders()), None, set())
+        with ThreadPoolExecutor() as workers:
+            saved = workers.submit(engine.remember_generated, patient, point,
+                                   "Do you drink any alcohol?", "A sherry at Christmas.")
+            assert saved.result()
+        ingest(client, Encoders(), patient, [{"entry_id": "qa_age", "canonical_question": "How old are you?",
+                                             "pre_generated_answer": "I'm seventy."}])
+    finally:
+        client.close()
+    client = qdrant.QdrantClient(path=path)
+    try:
+        engine = answer_engine.PatientSimEngine(SimpleNamespace(client=client), None, set())
+        with ThreadPoolExecutor() as workers:
+            assert workers.submit(engine.generated_answer, point).result() == "A sherry at Christmas."
+        assert client.count(COLLECTION, exact=True).count == 2
+    finally:
+        client.close()
 
 
 # --- a hit -------------------------------------------------------------------------------------------------

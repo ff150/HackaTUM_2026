@@ -48,6 +48,8 @@ The "Voice" picker chooses per interview (`VOICE_PIPELINE` is the default, `ALLO
 
 Both share the case files, the controller, the feedback screen and one budget. Comparing them is the point of having both; see the session details and `python -m app.report`.
 
+With **Turn by turn**, **Controller** mode, and `ANSWER_ENGINE=1`, fallback replies can be saved to Qdrant. A reply qualifies when a standalone clinical question matches one disclosed case fact and the reply matches that patient's approved wording. Later sessions with the same case and persona reuse the saved reply for the same normalized question and send it straight to TTS.
+
 Turn-by-turn can play one short hesitation after two seconds of waiting. To enable it for a voice, add an existing recording of that voice saying “Hmm” as `frontend/src/filler-audio/<voice>.wav` and rebuild the frontend. For example, `cedar.wav` is used for sessions spoken with `cedar`, including when the server selects the voice. Without a matching clip, the app shows the thinking indicator. This playback makes no synthesis request.
 
 ## Random patient

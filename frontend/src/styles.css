@@ -243,6 +243,18 @@ input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
+select {
+  text-overflow: ellipsis; /* a long choice ends in "…" instead of being cut mid-word */
+}
+/* the open list follows the theme (Chrome and Edge otherwise draw it light, even in dark mode) */
+select option {
+  background: var(--surface);
+  color: var(--fg);
+}
+select option:checked {
+  background: var(--accent-soft);
+  color: var(--fg);
+}
 .alert {
   padding: 12px 14px;
   border-radius: var(--radius-sm);

@@ -18,6 +18,7 @@ type Running = {
   started: number;
   toneUntil: number;
   toneMax: number;
+  questionThreshold: number | null; // the question recorder's threshold, once it has measured the room
   stopCapture?: () => void;
 };
 
@@ -94,20 +95,22 @@ export default function MicCheck(props: { deviceId: string; onDeviceChange: (id:
       const logic = new LatencyLogic({ startedAt: started, silenceMs: 500, calibrationMs: ROOM_CALIBRATION_MS });
       let voicedTicks = 0;
       let peakHold = 0;
-      const r: Running = { stream, ctx, analyser, logic, started, toneUntil: 0, toneMax: 0, timer: 0 };
+      const r: Running = { stream, ctx, analyser, logic, started, toneUntil: 0, toneMax: 0, questionThreshold: null, timer: 0 };
       r.timer = window.setInterval(() => {
         const now = performance.now();
         const level = rmsOf(analyser, buf);
         logic.tick(now, level, 0);
-        voicedTicks = level > logic.micThreshold ? voicedTicks + 1 : 0;
+        // the line and "voice detected" follow the threshold that really starts a question
+        const limit = r.questionThreshold ?? logic.micThreshold;
+        voicedTicks = level > limit ? voicedTicks + 1 : 0;
         peakHold = Math.max(level, peakHold * 0.97);
         if (now < r.toneUntil) r.toneMax = Math.max(r.toneMax, level);
         setRms(level);
         setPeak(peakHold);
-        setVoice(voicedTicks >= 3);
+        setVoice(voicedTicks >= 4);
         if (now - started >= ROOM_CALIBRATION_MS) {
           setCalibrated(true);
-          setThreshold(logic.micThreshold);
+          setThreshold(limit);
         }
       }, 30);
       run.current = r;
@@ -127,8 +130,10 @@ export default function MicCheck(props: { deviceId: string; onDeviceChange: (id:
         const dispose = await captureQuestions(source, {
           ...props.vad,
           shouldCapture: () => performance.now() >= r.toneUntil,
-          onReady: () => {
-            if (run.current === r) setCapturing(true);
+          onReady: (threshold) => {
+            if (run.current !== r) return;
+            r.questionThreshold = threshold;
+            setCapturing(true);
           },
           onSpeaking: (value) => {
             if (run.current === r) setSpeaking(value);
@@ -212,7 +217,7 @@ export default function MicCheck(props: { deviceId: string; onDeviceChange: (id:
     r.toneUntil = performance.now() + 900;
     setEcho(null);
     window.setTimeout(() => {
-      if (run.current === r) setEcho(echoVerdict(r.toneMax, r.logic.micThreshold));
+      if (run.current === r) setEcho(echoVerdict(r.toneMax, r.questionThreshold ?? r.logic.micThreshold));
     }, 1000);
   }
 
@@ -271,7 +276,7 @@ export default function MicCheck(props: { deviceId: string; onDeviceChange: (id:
               <span className={`dot ${voice ? "on" : ""}`} /> {calibrated ? (voice ? "voice detected" : "quiet") : "measuring the room…"}
             </li>
             <li>
-              Level {fmtDb(rms)} · noise floor threshold {fmtDb(threshold)}
+              Level {fmtDb(rms)} · voice threshold {fmtDb(threshold)}
             </li>
             <li>
               {track?.label}

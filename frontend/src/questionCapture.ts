@@ -41,7 +41,7 @@ export function encodeWav(frames: Float32Array[], sampleRate: number): Blob {
 export async function captureQuestions(
   source: MediaStreamAudioSourceNode,
   opts: VadOptions & {
-    onReady: () => void;
+    onReady: (threshold: number) => void; // the voice threshold the room measurement produced
     onQuestion: (clip: QuestionClip) => void;
     onSpeaking: (speaking: boolean) => void;
     onError: () => void;
@@ -63,7 +63,7 @@ export async function captureQuestions(
     const wasReady = vad.ready;
     const wasSpeaking = vad.speaking;
     const question = vad.push(data);
-    if (!wasReady && vad.ready) opts.onReady();
+    if (!wasReady && vad.ready) opts.onReady(vad.levelThreshold);
     if (wasSpeaking !== vad.speaking) opts.onSpeaking(vad.speaking);
     if (question) {
       opts.onQuestion({

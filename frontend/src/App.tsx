@@ -788,7 +788,7 @@ export default function App() {
                 <span>Patient mood</span>
                 <select value={showMood ? "show" : "hide"} onChange={(e) => toggleMood(e.target.value === "show")}>
                   <option value="hide">Hidden (exam)</option>
-                  <option value="show">Shown during the call (teacher view)</option>
+                  <option value="show">Shown (teacher view)</option>
                 </select>
               </label>
               {config?.access_code_required && (

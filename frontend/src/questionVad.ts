@@ -2,7 +2,8 @@ export const FRAME_MS = 20;
 export const MAX_QUESTION_MS = 30_000;
 export const ROOM_CALIBRATION_MS = 300;
 
-const ONSET_FRAMES = 3;
+// 120 ms of sound above the threshold starts a question: clicks, knocks and a chair creak are shorter.
+const ONSET_FRAMES = 6;
 const TAIL_FRAMES = 100 / FRAME_MS;
 const MAX_FRAMES = MAX_QUESTION_MS / FRAME_MS;
 const CALIBRATION_FRAMES = ROOM_CALIBRATION_MS / FRAME_MS;
@@ -48,6 +49,11 @@ export class QuestionVad {
     return this.roomLevels.length === CALIBRATION_FRAMES;
   }
 
+  /** The level (RMS) a sound must pass to count as voice; set once the room is measured. */
+  get levelThreshold() {
+    return this.threshold;
+  }
+
   push(
     frame: Float32Array,
   ): { frames: Float32Array[]; endedBy: QuestionEnd } | null {
@@ -59,9 +65,11 @@ export class QuestionVad {
       if (this.ready) {
         this.roomLevels.sort((a, b) => a - b);
         const floor = this.roomLevels[Math.floor(CALIBRATION_FRAMES / 4)];
+        // VAD_THRESHOLD 0.9: at least -34 dB, and 4.6x (+13 dB) above the measured room noise.
+        // (Was -40 dB and 3x: background voices and typing still started questions.)
         this.threshold = Math.max(
-          0.005 + 0.00625 * this.thresholdSetting,
-          floor * (1 + 2.5 * this.thresholdSetting),
+          0.006 + 0.015 * this.thresholdSetting,
+          floor * (1 + 4 * this.thresholdSetting),
         );
       }
       return null;

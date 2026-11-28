@@ -18,6 +18,10 @@ describe("describeSignals", () => {
     expect(describeSignals([{ kind: "hesitant", quote: "um x2" }])).toBe('Sounded unsure: "um x2"');
   });
 
+  it("names an interruption with how long the patient could speak", () => {
+    expect(describeSignals([{ kind: "interrupted", quote: "after 2.4 s" }])).toBe('Cut the patient off: "after 2.4 s"');
+  });
+
   it("falls back to the raw kind for signals it doesn't know", () => {
     expect(describeSignals([{ kind: "tempo", quote: "" }])).toBe("tempo");
   });

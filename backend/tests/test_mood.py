@@ -356,3 +356,54 @@ def test_turnPipeline_textModel_getsMoodSection(settings, monkeypatch):
     client, sid, _, _, texts = text_setup(settings, monkeypatch)
     turn(client, sid, wav(2.5))
     assert texts[0]["instructions"].rstrip().split("\n\n")[-1].startswith("# How you feel right now")
+
+
+def test_update_cutInAfterSeconds_countsAsInterrupted(case):
+    downplayer, anxious = engine(case), engine(case, "anxious")
+    change = downplayer.update("Do you smoke?", 1, heard_ms=2400)
+    assert kinds(change) == ["interrupted"] and change.signals[0].quote == "after 2.4 s"
+    assert downplayer.mood == Mood(0, 1)  # the downplayer feels brushed off
+    anxious.update("Do you smoke?", 1, heard_ms=2400)
+    assert anxious.mood == Mood(3, 0)  # the worrier feels unheard and gets more worried
+
+
+def test_update_bothStartAtOnceOrNotCutOff_noInterrupted(case):
+    e = engine(case)
+    assert "interrupted" not in kinds(e.update("Do you smoke?", 1, heard_ms=600))
+    assert "interrupted" not in kinds(e.update("Do you drink?", 2))
+
+
+def interrupted_after(cs, heard_ms, cut="truncated"):
+    """The patient answers the greeting, then the student speaks while the reply plays."""
+    ask(cs, "u1", "Hello, I'm the student doctor today.")
+    cs.handle({"type": "response.created", "response": {"id": "r1", "metadata": {"source": "controller"}}})
+    cs.handle({"type": "response.done", "response": {"id": "r1", "status": "completed" if cut == "truncated" else "cancelled"}})
+    if cut == "truncated":
+        cs.handle({"type": "conversation.item.truncated", "item_id": "a1", "audio_end_ms": heard_ms})
+
+
+def test_controller_studentCutsIn_logsInterrupted(case):
+    logs = []
+    cs = ControllerSession(case, case.persona("downplayer"), log=lambda kind, **f: logs.append((kind, f)))
+    interrupted_after(cs, 3000)
+    ask(cs, "u2", "Does the pain spread anywhere?")
+    kind, rec = logs[-1]
+    assert kind == "controller" and [s["kind"] for s in rec["mood"]["signals"]] == ["interrupted"]
+    ask(cs, "u3", "Do you smoke?")  # the next question did not cut in
+    assert "interrupted" not in [s["kind"] for s in logs[-1][1]["mood"]["signals"]]
+
+
+def test_controller_cancelledBeforePlayingOrNoiseCutIn_noInterrupted(case):
+    logs = []
+    cs = ControllerSession(case, case.persona("downplayer"), log=lambda kind, **f: logs.append((kind, f)))
+    interrupted_after(cs, 0, cut="cancelled")  # he hadn't started speaking: the student only went on
+    ask(cs, "u2", "Does the pain spread anywhere?")
+    assert "interrupted" not in [s["kind"] for s in logs[-1][1]["mood"]["signals"]]
+
+    cs = ControllerSession(case, case.persona("downplayer"), log=lambda kind, **f: logs.append((kind, f)))
+    interrupted_after(cs, 3000)
+    ask(cs, "u2", "Mhm.")  # a back-channel sound: he finishes his sentence, nobody cut in
+    cs.handle({"type": "response.created", "response": {"id": "r2", "metadata": {"source": "controller", "reason": "resume"}}})
+    cs.handle({"type": "response.done", "response": {"id": "r2", "status": "completed"}})
+    ask(cs, "u3", "Does the pain spread anywhere?")
+    assert "interrupted" not in [s["kind"] for s in logs[-1][1]["mood"]["signals"]]

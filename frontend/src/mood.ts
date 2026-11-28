@@ -8,6 +8,7 @@ const SIGNAL_LABELS: Record<string, string> = {
   jargon: "Medical jargon",
   repeat: "Question repeated",
   ignored: "Their question was ignored",
+  interrupted: "Cut the patient off",
   rushed: "Spoke in a rush",
   hesitant: "Sounded unsure",
   no_greeting: "No greeting or introduction",

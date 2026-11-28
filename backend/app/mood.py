@@ -69,6 +69,11 @@ SLOW_FACTOR = 0.6  # this much slower than his own median pace
 SLOW_WORDS_PER_SECOND = 1.3
 SLOW_MIN_WORDS = 6
 
+# Cutting the patient off while he speaks (Calgary-Cambridge: let the patient complete statements
+# without interruption). Only in the live call; the turn pipeline has no barge-in. Below this much
+# heard audio both simply started at once. A first guess: tune it with real sessions.
+INTERRUPT_MIN_HEARD_MS = 1500
+
 ANXIETY_BASELINE = {"low": 0, "medium": 1, "high": 2}  # from HEXACO emotionality
 IRRITATION_BASELINE = {"low": 1, "medium": 0, "high": 0}  # from HEXACO agreeableness
 
@@ -385,12 +390,15 @@ class MoodEngine:
         return self.expression[0] in MASKING_STYLES
 
     def update(self, question: str, turn: int, unlocked_now: Iterable[Fact] = (),
-               last_patient_reply: str = "", speech_seconds: float = 0.0) -> MoodChange:
-        """Move the mood by what the student just said; each feeling changes by one step at most."""
+               last_patient_reply: str = "", speech_seconds: float = 0.0, heard_ms: int = 0) -> MoodChange:
+        """Move the mood by what the student just said; each feeling changes by one step at most.
+        heard_ms: how much of the patient's last reply played before the student cut in (0: not cut off)."""
         before = self.mood
         signals = self._detector.detect(question, self._recent)
         if ignored := self._detector.ignored_question(question, last_patient_reply):
             signals.append(self._felt("ignored", "text", ignored, "empathy"))
+        if heard_ms >= INTERRUPT_MIN_HEARD_MS:
+            signals.append(self._felt("interrupted", "voice", f"after {heard_ms / 1000:.1f} s", "empathy"))
         for kind, quote in self._delivery.detect(question, speech_seconds):
             signals.append(self._felt(kind, "voice", quote, "verbal expression"))
         signals += self._rapport(question)

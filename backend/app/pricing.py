@@ -8,7 +8,6 @@ Realtime prices are per 1M tokens. A `None` cached price falls back to the uncac
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any
 
 from .budget import MICROS, ceil_micros
 
@@ -110,11 +109,3 @@ def transcription_micros(model: str, usage: dict) -> int:
     audio = _count(details, "audio_tokens") if "audio_tokens" in details else _count(usage, "input_tokens")
     return ceil_micros(audio * Decimal(str(audio_rate)) + _count(usage, "output_tokens") * Decimal(str(text_rate)))
 
-
-def prices_for(realtime_model: str, transcribe_model: str | None) -> dict[str, Any]:
-    return {
-        "realtime_model": realtime_model,
-        "realtime": REALTIME.get(realtime_model),
-        "transcribe_model": transcribe_model,
-        "transcribe": TRANSCRIBE.get(transcribe_model or ""),
-    }

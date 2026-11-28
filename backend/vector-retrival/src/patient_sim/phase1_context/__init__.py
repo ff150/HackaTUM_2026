@@ -18,7 +18,6 @@ _RELATIVE = re.compile(r"(anything|something|everything|nothing|one|things?|anyo
 _DUMMY_IT = re.compile(r"\b(?:what|who|where|when|why|how) (?:is|was) it (?:that|which)\b|\bit used to\b")
 _PLURAL = {"they", "them", "their"}
 _ELLIPSIS = re.compile(r"^(and|what about|how about)\b")
-_TYPES = {"symptom": "SYMPTOM", "anatomy": "ANATOMY", "drug": "DRUG", "condition": "DISEASE"}
 
 
 def turn_entities(text: str, idx: int) -> list[Entity]:

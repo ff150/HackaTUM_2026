@@ -1,6 +1,6 @@
 # Work plan
 
-Updated Sat Nov 28, 01:30, after merging the architecture review (disclosure controller, `server_vad`, LLM judge with κ) with the crosscheck. Updated again ~03:00: M0 and M1 code is in the repo and tested offline (backend + frontend tests, fake OpenAI server); nothing has run against the live API yet. Items marked *needs a live test* are built but not yet heard. The project splits into 8 work packages; packages 1–5 run in parallel and only meet through the shared formats below. Tick tasks as you go; each task's tag says when it is due.
+Updated Sat Nov 28, 01:30, after merging the architecture review (disclosure controller, `server_vad`, LLM judge with κ) with the crosscheck. Updated again ~03:00: M0 and M1 code is in the repo and tested offline (backend + frontend tests, fake OpenAI server); nothing has run against the live API yet. Items marked _needs a live test_ are built but not yet heard. The project splits into 8 work packages; packages 1–5 run in parallel and only meet through the shared formats below. Tick tasks as you go; each task's tag says when it is due.
 
 ## Critical path
 
@@ -17,28 +17,28 @@ This chain decides whether we have a demo; everything else runs alongside it and
 
 ## Overview
 
-| # | Package | Goal | Done when | Needs first |
-| --- | --- | --- | --- | --- |
-| 0 | Setup | Everyone runs the app and codes against the same formats | Repo runs locally, a key works, contracts written | – |
-| 1 | Voice & web app | Talk to a patient in the browser, fast | Voice call works; latency at the ear and cost logged per turn; per-turn relay to the controller | 0 |
-| 2 | Patient engine | Case file + persona → a believable patient | Disclosure controller gates facts, no invented symptoms, ledger keeps minute 15 consistent | 0, case 1 from 3 |
-| 3 | Cases & medical content | Medically correct, varied patients | 3 cases × 2 HEXACO personas, mentor-checked | 0 |
-| 4 | Evaluation & scoring | Prove authenticity with numbers | 100 text + 20 voice runs scored; LLM judge agreement (κ) with 50 hand-labelled turns | 0, 2, 3 |
-| 5 | Student feedback | Show what the student missed and how they asked | Feedback screen after every interview | 0, 2 (controller log) |
-| 6 | Demo & pitch | A demo that cannot fail | Tagged build, 2 backup videos, rehearsed, submitted by 09:30 | 1–5 |
-| 7 | Extras | Teacher creator, avatar, more | Only after M3, on a branch | 1–5 |
+| #   | Package                 | Goal                                                     | Done when                                                                                       | Needs first           |
+| --- | ----------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------- |
+| 0   | Setup                   | Everyone runs the app and codes against the same formats | Repo runs locally, a key works, contracts written                                               | –                     |
+| 1   | Voice & web app         | Talk to a patient in the browser, fast                   | Voice call works; latency at the ear and cost logged per turn; per-turn relay to the controller | 0                     |
+| 2   | Patient engine          | Case file + persona → a believable patient               | Disclosure controller gates facts, no invented symptoms, ledger keeps minute 15 consistent      | 0, case 1 from 3      |
+| 3   | Cases & medical content | Medically correct, varied patients                       | 3 cases × 2 HEXACO personas, mentor-checked                                                     | 0                     |
+| 4   | Evaluation & scoring    | Prove authenticity with numbers                          | 100 text + 20 voice runs scored; LLM judge agreement (κ) with 50 hand-labelled turns            | 0, 2, 3               |
+| 5   | Student feedback        | Show what the student missed and how they asked          | Feedback screen after every interview                                                           | 0, 2 (controller log) |
+| 6   | Demo & pitch            | A demo that cannot fail                                  | Tagged build, 2 backup videos, rehearsed, submitted by 09:30                                    | 1–5                   |
+| 7   | Extras                  | Teacher creator, avatar, more                            | Only after M3, on a branch                                                                      | 1–5                   |
 
 ## Milestones
 
-| Tag | When | Must be true |
-| --- | --- | --- |
-| M0 Hello patient | Tonight, by ~03:00 | Repo + contracts v1; a hard-coded patient answers by voice in the browser; `server_vad` 0.8; latency at the ear and usage logged |
-| Sat AM | Sat 09:00–11:00 | 09:00 case-1 facts frozen; 10:00 project registered; 10:00–10:30 gating spike (controller latency → option B or C); 11:00 mentor check of case 1; headsets |
-| M1 One real patient | Sat 12:00 | Case 1 by voice with facts gated by the controller; negatives rule; controller log + transcripts saved |
-| M2 Variety + feedback | Sat 18:00 | Case 1 with 2 personas + case 2; emotion state; ledger + extractor; feedback screen v1 from the log; 20 scored bot runs; staging URL live; demo build tagged; backup video #1 |
-| M3 Measured | Sat 24:00 | Case 3; 100 text + 20 voice bot runs; LLM judge + 50 labelled turns with κ; dashboard; backup video #2; core frozen |
-| Extras | Sun 00:00–06:00 | Avatar or creator only if M3 is done, on a branch; overnight eval run |
-| Sun AM | Sun 06:00–09:30 | 5–10 human interviews, blind listening test, three timed rehearsals, submitted by 09:30 |
+| Tag                   | When               | Must be true                                                                                                                                                                  |
+| --------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M0 Hello patient      | Tonight, by ~03:00 | Repo + contracts v1; a hard-coded patient answers by voice in the browser; `server_vad` 0.8; latency at the ear and usage logged                                              |
+| Sat AM                | Sat 09:00–11:00    | 09:00 case-1 facts frozen; 10:00 project registered; 10:00–10:30 gating spike (controller latency → option B or C); 11:00 mentor check of case 1; headsets                    |
+| M1 One real patient   | Sat 12:00          | Case 1 by voice with facts gated by the controller; negatives rule; controller log + transcripts saved                                                                        |
+| M2 Variety + feedback | Sat 18:00          | Case 1 with 2 personas + case 2; emotion state; ledger + extractor; feedback screen v1 from the log; 20 scored bot runs; staging URL live; demo build tagged; backup video #1 |
+| M3 Measured           | Sat 24:00          | Case 3; 100 text + 20 voice bot runs; LLM judge + 50 labelled turns with κ; dashboard; backup video #2; core frozen                                                           |
+| Extras                | Sun 00:00–06:00    | Avatar or creator only if M3 is done, on a branch; overnight eval run                                                                                                         |
+| Sun AM                | Sun 06:00–09:30    | 5–10 human interviews, blind listening test, three timed rehearsals, submitted by 09:30                                                                                       |
 
 Submission deadline Sun 10:00; pitches start 10:15. Sleep in shifts so someone always has a working demo.
 
@@ -46,13 +46,13 @@ Submission deadline Sun 10:00; pitches start 10:15. Sleep in shifts so someone a
 
 Written down as files: [cases/README.md](../cases/README.md) + `cases/chest_pain_driver.json` (case file, validated by `backend/app/cases.py`), [eval/questions.json](../eval/questions.json) (question bank), [logs/example.jsonl](../logs/example.jsonl) + the log table in [m0-plan.md](m0-plan.md) (transcript + controller log), [eval/example_metrics.json](../eval/example_metrics.json) (metrics). The controller runs inside the backend (sideband), or behind `POST /api/session/{id}/events` (relay), instead of a separate controller API; unlocked facts reach the model as private notes, not as re-sent instructions (keeps the prompt cache).
 
-| Contract | Written by | Read by | Contents |
-| --- | --- | --- | --- |
-| Case file (JSON) | 3 | 2, 4, 5 | Demographics, chief complaint, opening lines; facts (id, category, truth, `vague`, `full`, `variants` downplayed / denied, `triggers`, `good_question`, red flag); negatives; concerns and expectations; one sensitive fact unlocked by empathy; exam rule; per persona: HEXACO levels, humour, CEFR level, conversational style, voice, pace, interruption policy, emotional arc, volunteered facts, 6–8 example patient lines |
-| Controller API (JSON) | 2 | 1, 4 | Request: session, question text, timestamps. Response: instructions = persona + vague answers + unlocked facts + emotion line + ledger. Log entry: which question unlocked which fact |
-| Question bank (JSON) | 4 | 4, 5 | ~80 questions with paraphrases, each tagged with the facts it should unlock, plus leading and false-premise questions |
-| Transcript + controller log (JSON lines) | 1 (live), 4 (bot runs) | 4, 5 | One line per turn: session, turn, speaker, text (patient text trimmed to what was played), unlocked facts, end-of-speech and first-audio-at-ear timestamps, tokens and cost, question ID (bot runs) |
-| Metrics file (JSON) | 4 | 1 (dashboard), 6 | Per run: case, persona, latency p50 / p95 at the ear, false barge-ins, leaks, recall, invented symptoms, contradictions, jargon rate, style distance to PriMock57, judge κ |
+| Contract                                 | Written by             | Read by          | Contents                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------------------- | ---------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Case file (JSON)                         | 3                      | 2, 4, 5          | Demographics, chief complaint, opening lines; facts (id, category, truth, `vague`, `full`, `variants` downplayed / denied, `triggers`, `good_question`, red flag); negatives; concerns and expectations; one sensitive fact unlocked by empathy; exam rule; per persona: HEXACO levels, humour, CEFR level, conversational style, voice, pace, interruption policy, emotional arc, volunteered facts, 6–8 example patient lines |
+| Controller API (JSON)                    | 2                      | 1, 4             | Request: session, question text, timestamps. Response: instructions = persona + vague answers + unlocked facts + emotion line + ledger. Log entry: which question unlocked which fact                                                                                                                                                                                                                                           |
+| Question bank (JSON)                     | 4                      | 4, 5             | ~80 questions with paraphrases, each tagged with the facts it should unlock, plus leading and false-premise questions                                                                                                                                                                                                                                                                                                           |
+| Transcript + controller log (JSON lines) | 1 (live), 4 (bot runs) | 4, 5             | One line per turn: session, turn, speaker, text (patient text trimmed to what was played), unlocked facts, end-of-speech and first-audio-at-ear timestamps, tokens and cost, question ID (bot runs)                                                                                                                                                                                                                             |
+| Metrics file (JSON)                      | 4                      | 1 (dashboard), 6 | Per run: case, persona, latency p50 / p95 at the ear, false barge-ins, leaks, recall, invented symptoms, contradictions, jargon rate, style distance to PriMock57, judge κ                                                                                                                                                                                                                                                      |
 
 ## Not building
 
@@ -65,12 +65,12 @@ Written down as files: [cases/README.md](../cases/README.md) + `cases/chest_pain
 
 ## 0 · Setup (tonight)
 
-- [ ] **M0** · Request the OpenAI key on Discord (team name, all members, one contact person)
+- [x] **M0** · Request the OpenAI key on Discord (team name, all members, one contact person)
 - [ ] **M0** · If the key hasn't arrived: decide whether to prototype on a teammate's own key with a small spend limit
 - [x] **M0** · Repo folders: `frontend/`, `backend/`, `cases/`, `eval/`, `docs/`; README with run commands (`deploy/` comes with the server deploy at M1)
 - [x] **M0** · API key only in the backend `.env`, never committed (`.gitignore`; checked that the built frontend holds no key)
 - [x] **M0** · Contracts as example files: `cases/chest_pain_driver.json` + `cases/README.md`, `eval/questions.json`, `logs/example.jsonl`, `eval/example_metrics.json`
-- [ ] **Sat AM** · Register the project before 10:00
+- [x] **Sat AM** · Register the project before 10:00
 - [ ] **Sat AM** · Ask the mentors the open questions, including pitch length and format and what the submission needs
 - [ ] **Sat AM** · Get two USB headsets
 - [ ] **M1** · Server deploy copied from MontessoriSP: `deploy/` (bootstrap, deploy.sh, restricted deploy key, systemd, nginx), GitHub Actions workflow, secrets
@@ -78,10 +78,10 @@ Written down as files: [cases/README.md](../cases/README.md) + `cases/chest_pain
 
 ## 1 · Voice & web app
 
-- [ ] **M0** · Backend creates the call (unified interface, `POST /v1/realtime/calls`, no browser key); browser connects over WebRTC (`gpt-realtime-2.1-mini`) · *built, needs a live test*
-- [ ] **M0** · `server_vad` with threshold 0.8; log tokens and cost per session from the first call · *built, needs a live test*
-- [ ] **M0** · Latency at the ear: local mic level "student stopped speaking" → first patient audio audible; p50 / p95 · *built, needs a live test*
-- [ ] **M1** · Controller: `create_response: false`; on each finished question the controller unlocks facts and sends notes + `response.create` over the sideband (relay as fallback, watchdog against silence) · *built, needs a live test*
+- [ ] **M0** · Backend creates the call (unified interface, `POST /v1/realtime/calls`, no browser key); browser connects over WebRTC (`gpt-realtime-2.1-mini`) · _built, needs a live test_
+- [ ] **M0** · `server_vad` with threshold 0.8; log tokens and cost per session from the first call · _built, needs a live test_
+- [ ] **M0** · Latency at the ear: local mic level "student stopped speaking" → first patient audio audible; p50 / p95 · _built, needs a live test_
+- [ ] **M1** · Controller: `create_response: false`; on each finished question the controller unlocks facts and sends notes + `response.create` over the sideband (relay as fallback, watchdog against silence) · _built, needs a live test_
 - [x] **M1** · English pinned for the student transcription (`TRANSCRIBE_LANGUAGE=en`)
 - [x] **M1** · Barge-in: automatic over WebRTC (the server truncates unplayed audio); cancelled replies are logged per turn
 - [x] **M1** · Live transcript on screen in conversation order; every turn written to the log (browser `turn` + server `controller` records)
@@ -95,7 +95,7 @@ Written down as files: [cases/README.md](../cases/README.md) + `cases/chest_pain
 ## 2 · Patient engine
 
 - [x] **M0** · First patient prompt (the chest-tightness case from the Avelios slides), built from the case file rather than hard-coded
-- [ ] **M1** · Disclosure controller: instructions always hold persona, opening line and every fact's vague answer; triggers, on-topic words and topic-aware follow-ups unlock the full answer (or the persona's variant); unlocked facts stay unlocked; deterministic (no randomness to seed) · *built and tested against the question bank, needs a live test*
+- [ ] **M1** · Disclosure controller: instructions always hold persona, opening line and every fact's vague answer; triggers, on-topic words and topic-aware follow-ups unlock the full answer (or the persona's variant); unlocked facts stay unlocked; deterministic (no randomness to seed) · _built and tested against the question bank, needs a live test_
 - [ ] **Sat AM** · Gating spike (10:00–10:30): measure the controller's added latency from the venue (both modes in the picker; `stt_ms` in the controller log); ≤ 400 ms → option B, otherwise option C (tool-gated `recall(topic)`) · steps in [m1-controller.md](m1-controller.md)
 - [x] **M1** · Rules in the instructions: never invent a number; negatives and anything not in the case → "no" or "I don't know"; never agree to a leading question; never mention AI or give medical advice
 - [ ] **M1** · Speak-like-a-patient pack in the fixed instructions: CEFR level, conversational style, 1–3 short sentences, fillers and hesitation are in; the 6–8 example lines are placeholders until H1 picks real PriMock57 lines
@@ -111,7 +111,7 @@ Written down as files: [cases/README.md](../cases/README.md) + `cases/chest_pain
 
 - [x] **M0** · Draft case 1 (chest tightness from the slides): facts with vague / full tiers, topics, triggers, good questions, red flags, negatives (`cases/chest_pain_driver.json`)
 - [ ] **Sat AM** · Freeze case-1 facts, negatives, concerns and expectations by 09:00; mentor check by 11:00
-- [ ] **M1** · Two contrasting HEXACO personas for case 1 (downplayer: low Honesty + low Emotionality; anxious: high Emotionality + high Honesty) with variants and volunteered facts · *the anxious persona is a dev draft so the picker has two; H1 rewrites it*
+- [ ] **M1** · Two contrasting HEXACO personas for case 1 (downplayer: low Honesty + low Emotionality; anxious: high Emotionality + high Honesty) with variants and volunteered facts · _the anxious persona is a dev draft so the picker has two; H1 rewrites it_
 - [ ] **M1** · Pick 6–8 real patient lines per persona from the PriMock57 transcripts (fillers, vague timing, hedges)
 - [ ] **M2** · Case 2 with two personas
 - [ ] **M2** · Lay phrases checked against the CHV list ("heart attack", not "myocardial infarction")
@@ -121,7 +121,7 @@ Written down as files: [cases/README.md](../cases/README.md) + `cases/chest_pain
 
 ## 4 · Evaluation & scoring
 
-- [ ] **M1** · Question bank: ~80 questions with 2–3 paraphrases, each tagged with the facts it should unlock · *v1 has 83 questions in 9 scripts (`eval/questions.json`), no paraphrase groups yet; `pytest` checks every tag against the controller, so extend it there*
+- [ ] **M1** · Question bank: ~80 questions with 2–3 paraphrases, each tagged with the facts it should unlock · _v1 has 83 questions in 9 scripts (`eval/questions.json`), no paraphrase groups yet; `pytest` checks every tag against the controller, so extend it there_
 - [ ] **M2** · Exact checks from the controller log: leaks (0 by construction, still measured), recall, numbers vs. the case
 - [ ] **M2** · Invented symptoms: the patient agrees to something on the negatives list (leading-question bot style)
 - [ ] **M2** · Five scripted bot styles: thorough, sloppy, topic-jumper, adversarial, leading questions; plus an LLM student with 3 styles (sloppy, jargon-heavy, interrupting)

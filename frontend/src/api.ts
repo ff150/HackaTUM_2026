@@ -11,7 +11,8 @@ export type AppConfig = {
   case_errors: Record<string, string>;
   has_key: boolean;
   access_code_required: boolean;
-  watchdog_ms: number;
+  vad_threshold: number;
+  vad_prefix_ms: number;
   vad_silence_ms: number;
   max_session_minutes: number;
   idle_stop_minutes: number;
@@ -23,13 +24,26 @@ export type AppConfig = {
 };
 
 export type SessionInfo = {
-  answer: string;
   sessionId: string;
-  callId: string;
   mode: Mode;
   transcribeModel: string;
-  transport: string;
+  budget: BudgetSnapshot;
 };
+
+export type BudgetSnapshot = {
+  phase: "prototype" | "pitch";
+  spent_usd: number;
+  pending_usd: number;
+  limit_usd: number;
+  pitch_reserve_usd: number;
+  warning: boolean;
+  cutoff: boolean;
+  can_start: boolean;
+};
+
+export type VoiceEvent = { type: string; [key: string]: unknown };
+
+export class BudgetCutoff extends Error {}
 
 async function errorText(r: Response): Promise<string> {
   const body = await r.text();
@@ -53,36 +67,38 @@ export async function getConfig(): Promise<AppConfig> {
   return r.json();
 }
 
-const SESSION_TIMEOUT_MS = 45_000; // the backend may retry OpenAI a few times (transcription fallback)
-
 export async function createSession(
-  sdp: string,
   params: { case: string; persona: string; mode: Mode },
   accessCode = "",
 ): Promise<SessionInfo> {
   const q = new URLSearchParams(params);
-  const headers: Record<string, string> = { "Content-Type": "application/sdp" };
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (accessCode) headers["X-Access-Code"] = accessCode;
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), SESSION_TIMEOUT_MS);
-  let r: Response;
-  try {
-    r = await fetch(`/api/session?${q}`, { method: "POST", body: sdp, headers, signal: abort.signal });
-  } catch (err) {
-    throw new Error(abort.signal.aborted ? "Session setup timed out; check the network and try again." : String(err));
-  } finally {
-    clearTimeout(timer);
-  }
+  const r = await fetch(`/api/session?${q}`, { method: "POST", headers, signal: AbortSignal.timeout(15_000) });
   if (r.status === 401) throw new Error("Wrong or missing access code.");
+  if (r.status === 402) throw new BudgetCutoff(await errorText(r));
   if (!r.ok) throw new Error(`Session failed (${r.status}): ${await errorText(r)}`);
-  return {
-    answer: await r.text(),
-    sessionId: r.headers.get("X-Session-Id") ?? "",
-    callId: r.headers.get("X-Call-Id") ?? "",
-    mode: (r.headers.get("X-Mode") as Mode) ?? params.mode,
-    transcribeModel: r.headers.get("X-Transcribe-Model") ?? "",
-    transport: r.headers.get("X-Transport") ?? "",
-  };
+  return r.json();
+}
+
+export async function getBudget(): Promise<BudgetSnapshot> {
+  const r = await fetch("/api/budget", { cache: "no-store", signal: AbortSignal.timeout(2000) });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+export async function submitQuestion(sessionId: string, turnId: string, audio: Blob, signal: AbortSignal): Promise<{
+  events: VoiceEvent[];
+  audio: string | null;
+  budget: BudgetSnapshot;
+  error: string | null;
+}> {
+  const r = await fetch(`/api/session/${sessionId}/turn/${turnId}`, {
+    method: "POST", headers: { "Content-Type": "audio/wav" }, body: audio, signal,
+  });
+  if (r.status === 402) throw new BudgetCutoff(await errorText(r));
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
 }
 
 export async function endSession(sessionId: string): Promise<void> {

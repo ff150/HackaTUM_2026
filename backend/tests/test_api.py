@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 
-from .conftest import SDP_ANSWER, SDP_OFFER, FakeOpenAI, with_
+from .conftest import SDP_OFFER, with_
 
 
 def client_for(settings, fake):
@@ -17,7 +17,7 @@ def read_log(settings, sid):
 
 
 def start(client, **params):
-    return client.post("/api/session", params=params, content=SDP_OFFER, headers={"Content-Type": "application/sdp"})
+    return client.post("/api/session", params=params, json={})
 
 
 def test_health_and_config(settings, fake_openai):
@@ -28,93 +28,11 @@ def test_health_and_config(settings, fake_openai):
     case = next(x for x in cfg["cases"] if x["id"] == "chest_pain_driver")
     assert [p["id"] for p in case["personas"]] == ["downplayer", "anxious"]
     assert cfg["pricing"]["realtime"]["text_in_cached"] == 0.06
+    assert (cfg["vad_threshold"], cfg["vad_prefix_ms"], cfg["vad_silence_ms"]) == (0.8, 300, 500)
     assert cfg["has_key"] is True and "sk-test" not in json.dumps(cfg)
     assert client_for(with_(settings, openai_api_key=""), fake_openai).get("/api/config").json()["has_key"] is False
     # The browser must never receive case facts.
     assert "Twenty a day" not in json.dumps(cfg)
-
-
-def test_session_prompt_mode(settings, fake_openai):
-    c = client_for(settings, fake_openai)
-    r = start(c, mode="prompt")
-    assert r.status_code == 200, r.text
-    assert r.text == SDP_ANSWER
-    assert r.headers["content-type"].startswith("application/sdp")
-    assert r.headers["x-call-id"] == "rtc_abc123"
-    assert r.headers["x-mode"] == "prompt"
-    sid = r.headers["x-session-id"]
-    sent = fake_openai.requests[0]
-    assert sent["sdp"] == SDP_OFFER.rstrip("\r\n")
-    cfg = sent["session"]
-    assert cfg["model"] == "gpt-realtime-2.1-mini"
-    td = cfg["audio"]["input"]["turn_detection"]
-    assert td == {"type": "server_vad", "threshold": 0.8, "prefix_padding_ms": 300, "silence_duration_ms": 500, "create_response": True, "interrupt_response": True}
-    assert cfg["audio"]["input"]["transcription"] == {"model": "gpt-realtime-whisper", "language": "en"}
-    assert cfg["audio"]["output"]["voice"] == "cedar"
-    assert "Twenty a day" in cfg["instructions"]  # option A baseline: everything in the prompt
-    started = read_log(settings, sid)[0]
-    assert started["kind"] == "session_started" and started["call_id"] == "rtc_abc123"
-
-
-def test_controller_mode_turns_off_auto_response(settings, fake_openai):
-    c = client_for(settings, fake_openai)
-    r = start(c, mode="controller")
-    assert r.status_code == 200, r.text
-    cfg = fake_openai.requests[0]["session"]
-    assert cfg["audio"]["input"]["turn_detection"]["create_response"] is False
-    assert "Twenty a day" not in cfg["instructions"]
-
-
-def test_persona_voice_and_voice_override(settings, fake_openai):
-    c = client_for(settings, fake_openai)
-    assert start(c, persona="anxious", mode="prompt").status_code == 200
-    assert fake_openai.requests[-1]["session"]["audio"]["output"]["voice"] == "ash"
-    c2 = client_for(with_(settings, voice="marin"), fake_openai)
-    assert start(c2, persona="anxious", mode="prompt").status_code == 200
-    assert fake_openai.requests[-1]["session"]["audio"]["output"]["voice"] == "marin"
-
-
-def test_transcription_fallback_on_no_access(settings):
-    class NoAccess(FakeOpenAI):
-        def handler(self, request):
-            import httpx
-            r = super().handler(request)
-            if self.requests[-1]["session"]["audio"]["input"]["transcription"]["model"] == "gpt-realtime-whisper":
-                return httpx.Response(404, json={"error": {"message": "The model `gpt-realtime-whisper` does not exist or you do not have access to it."}})
-            return r
-
-    fake = NoAccess()
-    r = start(client_for(settings, fake), mode="prompt")
-    assert r.status_code == 200 and r.headers["x-transcribe-model"] == "gpt-transcribe"
-
-
-def test_transcription_model_fallback(settings):
-    fake = FakeOpenAI(reject_models=("gpt-realtime-whisper", "gpt-transcribe"))
-    r = start(client_for(settings, fake), mode="prompt")
-    assert r.status_code == 200, r.text
-    assert [q["session"]["audio"]["input"]["transcription"]["model"] for q in fake.requests] == [
-        "gpt-realtime-whisper", "gpt-transcribe", "gpt-4o-mini-transcribe"]
-    assert r.headers["x-transcribe-model"] == "gpt-4o-mini-transcribe"
-
-
-def test_language_field_fallback(settings):
-    fake = FakeOpenAI(reject_language=True)
-    r = start(client_for(settings, fake), mode="prompt")
-    assert r.status_code == 200, r.text
-    assert "language" not in fake.requests[-1]["session"]["audio"]["input"]["transcription"]
-
-
-def test_all_transcription_models_rejected_is_an_error(settings):
-    fake = FakeOpenAI(reject_models=("gpt-realtime-whisper", "gpt-transcribe", "gpt-4o-mini-transcribe"))
-    r = start(client_for(settings, fake), mode="prompt")
-    assert r.status_code == 502
-    assert "rejected" in r.json()["detail"]
-
-
-def test_upstream_auth_error_is_reported(settings):
-    r = start(client_for(settings, FakeOpenAI(status=401)), mode="prompt")
-    assert r.status_code == 502
-    assert "401" in r.json()["detail"]
 
 
 def test_missing_key(settings, fake_openai):
@@ -127,10 +45,17 @@ def test_bad_inputs(settings, fake_openai):
     assert start(c, mode="magic").status_code == 400
     assert start(c, case="nope").status_code == 404
     assert start(c, persona="nobody").status_code == 404
-    assert c.post("/api/session", content="hello", headers={"Content-Type": "application/sdp"}).status_code == 400
-    # text/plain would let any website open calls on our key without a CORS preflight
-    assert c.post("/api/session", content=SDP_OFFER, headers={"Content-Type": "text/plain"}).status_code == 415
-    assert c.post("/api/session", content="v=" + "x" * 70_000, headers={"Content-Type": "application/sdp"}).status_code == 413
+    # The old direct WebRTC route cannot allocate a billable connection.
+    assert c.post("/api/session", content=SDP_OFFER, headers={"Content-Type": "application/sdp"}).status_code == 415
+    assert c.post("/api/session", content="hello", headers={"Content-Type": "text/plain"}).status_code == 415
+    assert fake_openai.requests == []
+
+
+def test_paid_session_requires_metered_model_in_config(settings, fake_openai):
+    c = client_for(with_(settings, transcribe_models=("gpt-realtime-whisper",)), fake_openai)
+    r = start(c)
+    assert r.status_code == 503
+    assert "TRANSCRIBE_MODELS" in r.json()["detail"]
     assert fake_openai.requests == []
 
 
@@ -161,8 +86,8 @@ def test_access_code(settings, fake_openai):
     c = client_for(with_(settings, access_code="letmein"), fake_openai)
     assert c.get("/api/config").json()["access_code_required"] is True
     assert start(c, mode="prompt").status_code == 401
-    r = c.post("/api/session", params={"mode": "prompt"}, content=SDP_OFFER,
-               headers={"Content-Type": "application/sdp", "X-Access-Code": "letmein"})
+    r = c.post("/api/session", params={"mode": "prompt"}, json={},
+               headers={"X-Access-Code": "letmein"})
     assert r.status_code == 200
 
 
@@ -172,32 +97,14 @@ def test_public_server_refuses_sessions_without_an_access_code(settings, fake_op
     assert r.status_code == 503 and "ACCESS_CODE" in r.json()["detail"]
     assert fake_openai.requests == []
     c2 = client_for(with_(settings, require_access_code=True, access_code="x"), fake_openai)
-    ok = c2.post("/api/session", params={"mode": "prompt"}, content=SDP_OFFER,
-                 headers={"Content-Type": "application/sdp", "X-Access-Code": "x"})
+    ok = c2.post("/api/session", params={"mode": "prompt"}, json={},
+                 headers={"X-Access-Code": "x"})
     assert ok.status_code == 200
-
-
-def test_upstream_error_hides_the_key(settings):
-    class Leaky(FakeOpenAI):
-        def handler(self, request):
-            import httpx
-            return httpx.Response(401, json={"error": {"message": "Incorrect API key provided: sk-proj-****abcd."}})
-
-    r = start(client_for(settings, Leaky()), mode="prompt")
-    assert r.status_code == 502
-    assert "abcd" not in r.json()["detail"]
-
-
-def test_noise_reduction_is_optional(settings, fake_openai):
-    start(client_for(settings, fake_openai), mode="prompt")
-    assert "noise_reduction" not in fake_openai.requests[-1]["session"]["audio"]["input"]
-    start(client_for(with_(settings, noise_reduction="near_field"), fake_openai), mode="prompt")
-    assert fake_openai.requests[-1]["session"]["audio"]["input"]["noise_reduction"] == {"type": "near_field"}
 
 
 def test_browser_log(settings, fake_openai):
     c = client_for(settings, fake_openai)
-    sid = start(c, mode="prompt").headers["x-session-id"]
+    sid = start(c, mode="prompt").json()["sessionId"]
     ok = c.post("/api/log", json={"session_id": sid, "kind": "turn", "turn": 1, "student_text": "Do you smoke?", "BadKey": 1})
     assert ok.status_code == 200
     rec = read_log(settings, sid)[-1]
@@ -218,45 +125,9 @@ def test_browser_log(settings, fake_openai):
     assert "bad\n" not in read_log(settings, sid)[-1]
 
 
-def relay(c, sid, *events):
-    return c.post(f"/api/session/{sid}/events", json={"events": list(events)})
-
-
-def test_relay_runs_the_controller(settings, fake_openai):
-    c = client_for(settings, fake_openai)
-    r = start(c, mode="controller")
-    assert r.headers["x-transport"] == "relay"
-    sid = r.headers["x-session-id"]
-    assert relay(c, sid, {"type": "input_audio_buffer.committed", "item_id": "u1"}).json() == {"client_events": []}
-    out = relay(c, sid, {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "transcript": "Does it spread anywhere?"}).json()
-    assert [e["type"] for e in out["client_events"]] == ["conversation.item.create", "response.create"]
-    ctrl = [x for x in read_log(settings, sid) if x["kind"] == "controller"]
-    assert ctrl[0]["unlocked_now"][0]["fact"] == "radiation"
-    assert c.post(f"/api/session/{sid}/end").status_code == 200
-    assert read_log(settings, sid)[-1]["unlocked"] == ["radiation"]
-
-
-def test_relay_refuses_bad_requests(settings, fake_openai):
-    c = client_for(settings, fake_openai)
-    prompt_sid = start(c, mode="prompt").headers["x-session-id"]
-    assert relay(c, prompt_sid, {"type": "x"}).status_code == 404  # no controller in baseline mode
-    sid = start(c, mode="controller").headers["x-session-id"]
-    assert c.post(f"/api/session/{sid}/events", json={"nope": 1}).status_code == 400
-    assert relay(c, sid, *[{"type": "x"}] * 21).status_code == 400
-    assert relay(c, sid, "not-an-event", {"no_type": 1}).json() == {"client_events": []}
-
-
-def test_relay_is_off_when_the_server_uses_the_sideband(settings, fake_openai):
-    c = client_for(with_(settings, controller_transport="sideband"), fake_openai)
-    r = start(c, mode="controller")
-    assert r.headers["x-transport"] == "sideband"
-    assert relay(c, r.headers["x-session-id"], {"type": "x"}).status_code == 409
-    c.post(f"/api/session/{r.headers['x-session-id']}/end")  # cancels the sideband task
-
-
 def test_end_session(settings, fake_openai):
     c = client_for(settings, fake_openai)
-    sid = start(c, mode="prompt").headers["x-session-id"]
+    sid = start(c, mode="prompt").json()["sessionId"]
     assert c.post(f"/api/session/{sid}/end").status_code == 200
     assert read_log(settings, sid)[-1]["kind"] == "session_ended"
     assert c.post(f"/api/session/{sid}/end").status_code == 404

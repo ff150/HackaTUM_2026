@@ -138,7 +138,7 @@ export class Conversation {
         if (turn) {
           turn.status = r.status ?? "unknown";
           turn.usage = r.usage ?? null;
-          turn.usd = r.usage ? this.cost(r.usage) : null;
+          turn.usd = typeof e.usd === "number" ? e.usd : r.usage ? this.cost(r.usage) : null;
           turn.t.response_done = t;
           turn.done = true;
           if (turn.status !== "completed" && turn.patient_item) {

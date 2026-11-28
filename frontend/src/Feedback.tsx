@@ -3,7 +3,7 @@
 // 2. the rule-based report (instant): score /100, strengths, diagnosis, what was missed, the
 //    answer key, communication, the transcript with the facts each question unlocked
 // 3. the AI coach panel (optional, separate call, never changes the score)
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { getCoach, getFeedback, type CoachReport, type FeedbackFact, type FeedbackReport, type Verdict } from "./api";
 
 type Props = {
@@ -143,9 +143,9 @@ export default function Feedback({ sessionId, accessCode, llmEnabled }: Props) {
 
   if (!report) {
     return (
-      <section className="feedback">
-        <h2>What is your diagnosis?</h2>
-        <p className="muted">List up to three, most likely first. The first one counts most.</p>
+      <section className="card feedback">
+        <h2>What do you think it is?</h2>
+        <p className="muted">List up to three diagnoses, most likely first. The first one counts most.</p>
         <form
           className="fb-dx-form"
           onSubmit={(e) => {
@@ -154,26 +154,27 @@ export default function Feedback({ sessionId, accessCode, llmEnabled }: Props) {
           }}
         >
           {guesses.map((g, i) => (
-            <label key={i}>
-              {i + 1}.
+            <label key={i} className="fb-dx-row">
+              <span className="fb-rank">{i + 1}</span>
               <input
                 value={g}
                 maxLength={200}
+                autoFocus={i === 0}
                 placeholder={i === 0 ? "Most likely diagnosis" : "Alternative (optional)"}
                 onChange={(e) => setGuesses((xs) => xs.map((x, j) => (j === i ? e.target.value : x)))}
               />
             </label>
           ))}
           <div className="buttons">
-            <button type="submit" disabled={loading || !guesses.some((g) => g.trim())}>
+            <button className="btn btn-primary" type="submit" disabled={loading || !guesses.some((g) => g.trim())}>
               {loading ? "Scoring…" : "Show my feedback"}
             </button>
-            <button type="button" disabled={loading} onClick={() => void submit(true)}>
+            <button className="btn btn-ghost" type="button" disabled={loading} onClick={() => void submit(true)}>
               Skip the diagnosis
             </button>
           </div>
         </form>
-        {error && <p className="error">{error}</p>}
+        {error && <p className="alert error">{error}</p>}
       </section>
     );
   }
@@ -183,26 +184,38 @@ export default function Feedback({ sessionId, accessCode, llmEnabled }: Props) {
   for (const f of r.facts) byCategory.set(f.category_label, [...(byCategory.get(f.category_label) ?? []), f]);
   const labelOf = new Map(r.facts.map((f) => [f.id, f.label] as const));
 
+  const pct = r.score.max ? Math.round((r.score.total / r.score.max) * 100) : 0;
+
   return (
-    <section className="feedback">
-      <h2>
-        Your score: {r.score.total} / {r.score.max}
-      </h2>
-      <div className="fb-bars">
-        <Bar label="History" points={r.score.history} max={r.history.max} />
-        <Bar label="Diagnosis" points={r.score.diagnosis} max={r.diagnosis.max} />
-        <Bar label="Communication" points={r.score.communication} max={r.communication.max} />
+    <section className="card feedback">
+      <div className="fb-hero">
+        <div className="score-ring" style={{ "--pct": pct } as CSSProperties} role="img" aria-label={`Score ${r.score.total} of ${r.score.max}`}>
+          <span>
+            <b>{r.score.total}</b>
+            <small>/ {r.score.max}</small>
+          </span>
+        </div>
+        <div className="fb-hero-text">
+          <h2>Your feedback</h2>
+          <div className="fb-bars">
+            <Bar label="History" points={r.score.history} max={r.history.max} />
+            <Bar label="Diagnosis" points={r.score.diagnosis} max={r.diagnosis.max} />
+            <Bar label="Communication" points={r.score.communication} max={r.communication.max} />
+          </div>
+        </div>
       </div>
       {r.facts_source === "replayed" && (
-        <p className="muted">This session ran without the controller, so the facts found are estimated from your questions.</p>
+        <p className="muted small">This session ran without the controller, so the facts found are estimated from your questions.</p>
       )}
 
-      <h3>What went well</h3>
-      <ul className="fb-list good">
-        {r.strengths.map((s, i) => (
-          <li key={i}>{s}</li>
-        ))}
-      </ul>
+      <div className="fb-good">
+        <h3>What went well</h3>
+        <ul className="fb-list good">
+          {r.strengths.map((s, i) => (
+            <li key={i}>{s}</li>
+          ))}
+        </ul>
+      </div>
 
       <h3>Diagnosis</h3>
       <p>

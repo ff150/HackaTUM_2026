@@ -3,6 +3,7 @@ import { beaconEnd, endSession, getBudget, getConfig, makeLogger, type AppConfig
 import { responseCost, transcriptionCost } from "./cost";
 import { isExamRequest } from "./exam";
 import Feedback from "./Feedback";
+import { ChartIcon, HangUpIcon, MicIcon, PhoneIcon, StethoscopeIcon } from "./icons";
 import { EarLatency, percentile, type LatencySample } from "./latency";
 import MicCheck, { MIC_CONSTRAINTS } from "./MicCheck";
 import { makeIsNoise } from "./noise";
@@ -10,6 +11,8 @@ import { connect, type RealtimeConnection } from "./realtime";
 import { Conversation, type Line, type TurnRecord } from "./turns";
 
 type Status = "idle" | "connecting" | "live" | "ended" | "error";
+/** Who has the floor right now, for the call screen. */
+type Voice = "idle" | "student" | "thinking" | "patient";
 
 // Everything that belongs to one session. A new Start builds a new one, so nothing
 // (meter, ids, transcript) leaks from the previous session.
@@ -30,12 +33,39 @@ const MODE_LABELS: Record<Mode, string> = {
   controller: "Controller (M1): facts unlocked per question",
 };
 
+const STATUS_LABELS: Record<Status, string> = {
+  idle: "Ready",
+  connecting: "Connecting",
+  live: "In consultation",
+  ended: "Consultation ended",
+  error: "Stopped",
+};
+
+const STYLE_LABELS: Record<string, string> = {
+  plain: "calm",
+  reserved: "quiet",
+  verbose: "chatty",
+  upset: "worried",
+  tangent: "drifts off topic",
+  pleasing: "eager to please",
+};
+
 const ACCESS_CODE_KEY = "vip.accessCode";
 const MIC_KEY = "vip.micDeviceId";
 const BUDGET_STOP = "Interview ended because the budget cannot cover another question.";
 const fmtUsd = (usd: number) => `$${usd.toFixed(2)}`;
 
 const fmtMs = (ms: number | null | undefined) => (ms == null ? "–" : `${ms} ms`);
+const fmtSec = (ms: number | null | undefined) => (ms == null ? "–" : `${(ms / 1000).toFixed(1)} s`);
+const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .slice(0, 2)
+    .join("");
+const titleCase = (s: string) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
 function loadPref(key: string): string {
   try {
@@ -55,6 +85,7 @@ function savePref(key: string, value: string) {
 
 export default function App() {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const chatRef = useRef<HTMLDivElement>(null);
   const live = useRef<Live | null>(null);
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [configError, setConfigError] = useState("");
@@ -74,6 +105,8 @@ export default function App() {
   const isNoise = useMemo(() => makeIsNoise(config?.noise), [config]);
   const [seen, setSeen] = useState<Record<string, number>>({});
   const [budget, setBudget] = useState<BudgetSnapshot | null>(null);
+  const [voice, setVoice] = useState<Voice>("idle");
+  const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
     getConfig()
@@ -99,6 +132,22 @@ export default function App() {
     return () => window.removeEventListener("pagehide", onPageHide);
   }, []);
 
+  // The patient's reply plays in the <audio> element: that is when he "speaks".
+  useEffect(() => {
+    const a = audioRef.current;
+    if (!a) return;
+    const onPlaying = () => setVoice("patient");
+    const onStopped = () => setVoice((v) => (v === "patient" ? "idle" : v));
+    a.addEventListener("playing", onPlaying);
+    a.addEventListener("ended", onStopped);
+    a.addEventListener("pause", onStopped);
+    return () => {
+      a.removeEventListener("playing", onPlaying);
+      a.removeEventListener("ended", onStopped);
+      a.removeEventListener("pause", onStopped);
+    };
+  }, []);
+
   useEffect(() => {
     if (!config) return;
     let active = true;
@@ -118,7 +167,14 @@ export default function App() {
     };
   }, [config]);
 
+  // keep the newest message in view
+  useEffect(() => {
+    const el = chatRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lines]);
+
   const currentCase = config?.cases.find((c) => c.id === caseId);
+  const currentPersona = currentCase?.personas.find((p) => p.id === personaId) ?? currentCase?.personas[0];
   const vad = { threshold: config?.vad_threshold, prefixMs: config?.vad_prefix_ms, silenceMs: config?.vad_silence_ms };
 
   function addCost(usd: number | null, hadUsage: boolean) {
@@ -154,9 +210,11 @@ export default function App() {
       case "input_audio_buffer.speech_started":
         L.meter.speechStarted();
         L.lastSpeech = performance.now();
+        setVoice("student");
         break;
       case "input_audio_buffer.speech_stopped":
         L.meter.speechStopped();
+        setVoice("thinking");
         break;
       case "conversation.item.input_audio_transcription.completed": {
         const prices = config.pricing.transcribe[L.conn.session.transcribeModel];
@@ -166,8 +224,12 @@ export default function App() {
           setExam(true);
           void L.log("exam_request", { item_id: e.item_id, text: e.transcript });
         }
+        if (e.ignored) setVoice("idle"); // noise: the patient won't answer it
         break;
       }
+      case "conversation.item.input_audio_transcription.failed":
+        setVoice("idle");
+        break;
       case "conversation.item.truncated":
         void L.log("turn_truncated", { item_id: e.item_id, audio_end_ms: e.audio_end_ms });
         break;
@@ -178,6 +240,7 @@ export default function App() {
         console.error("realtime error", e);
         setError(e.error?.message ?? JSON.stringify(e.error));
         void L.log("error", { error: e.error });
+        setVoice("idle");
         break;
     }
     emit(L, L.conv.handle(e));
@@ -195,6 +258,8 @@ export default function App() {
     setSession(null);
     setFeedbackSession(null);
     setSeen({});
+    setVoice("idle");
+    setElapsed(0);
 
     const t0 = performance.now();
     let ready = false;
@@ -270,6 +335,7 @@ export default function App() {
     setSeen({ ...L.seen });
     // Cost caps: a forgotten tab in a loud room would keep answering background chatter.
     const now = performance.now();
+    setElapsed(Math.floor((now - L.startedAt) / 1000));
     if (now - L.startedAt > config.max_session_minutes * 60_000) {
       fail(`Stopped after ${config.max_session_minutes} minutes (session limit).`);
     } else if (now - L.lastSpeech > config.idle_stop_minutes * 60_000) {
@@ -290,6 +356,7 @@ export default function App() {
     setLines([...L.conv.lines]);
     setSeen({ ...L.seen });
     setStatus(final);
+    setVoice("idle");
     await L.log.drain(); // the last turn records before session_ended
     await endSession(L.conn.session.sessionId);
     setFeedbackSession(L.conn.session.sessionId);
@@ -299,208 +366,353 @@ export default function App() {
   const estimated = lat.filter((s) => s.source !== "mic").length;
   const busy = status === "connecting" || status === "live";
   const caseErrors = Object.entries(config?.case_errors ?? {});
+  const patientName = currentPersona?.name ?? "the patient";
+  const firstName = patientName.split(" ")[0];
+  const patientInitials = initials(patientName);
+  const startBlocked = !config
+    ? "Loading…"
+    : !config.has_key
+      ? "No OpenAI key on the server yet"
+      : budget?.can_start === false
+        ? "The budget can't cover another consultation"
+        : !caseId
+          ? "Pick a case"
+          : "";
+
+  const voiceText =
+    status === "connecting"
+      ? "Connecting… stay quiet while the microphone gets ready."
+      : voice === "student"
+        ? "Listening to you…"
+        : voice === "thinking"
+          ? `${firstName} is thinking…`
+          : voice === "patient"
+            ? `${firstName} is speaking`
+            : lines.length === 0
+              ? `Say hello to ${firstName} when you're ready.`
+              : "Your turn: ask your next question.";
+
+  const showFeedback = session && feedbackSession === session.sessionId && (status === "ended" || status === "error") && lines.length > 0;
 
   return (
-    <main>
-      <header>
-        <h1>VIP – Virtual Interview Patient</h1>
-        <span className={`status ${status}`}>{status}</span>
+    <div className={`app${busy ? " is-live" : ""}`}>
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-mark">
+            <StethoscopeIcon size={22} />
+          </span>
+          <div className="brand-text">
+            <b>VIP</b>
+            <span>Virtual Interview Patient</span>
+          </div>
+        </div>
+        <span className={`status ${status}`}>
+          <span className="status-dot" />
+          {STATUS_LABELS[status]}
+        </span>
       </header>
 
-      {configError && <p className="error">{configError}</p>}
-      {caseErrors.length > 0 && (
-        <details className="error">
-          <summary>
-            {caseErrors.length} case {caseErrors.length === 1 ? "file is" : "files are"} invalid and hidden from the list
-          </summary>
-          {caseErrors.map(([file, msg]) => (
-            <pre key={file}>
-              {file}: {msg}
-            </pre>
-          ))}
-        </details>
-      )}
+      <main>
+        {configError && <p className="alert error">{configError}</p>}
+        {caseErrors.length > 0 && (
+          <details className="alert error">
+            <summary>
+              {caseErrors.length} case {caseErrors.length === 1 ? "file is" : "files are"} invalid and hidden from the list
+            </summary>
+            {caseErrors.map(([file, msg]) => (
+              <pre key={file}>
+                {file}: {msg}
+              </pre>
+            ))}
+          </details>
+        )}
 
-      <section className="controls">
-        <label>
-          Case
-          <select
-            value={caseId}
-            disabled={busy}
-            onChange={(e) => {
-              setCaseId(e.target.value);
-              setPersonaId(config?.cases.find((c) => c.id === e.target.value)?.personas[0]?.id ?? "");
-            }}
-          >
-            {config?.cases.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Patient
-          <select value={personaId} disabled={busy} onChange={(e) => setPersonaId(e.target.value)}>
-            {currentCase?.personas.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}, {p.age} – {p.id}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Mode
-          <select value={mode} disabled={busy} onChange={(e) => setMode(e.target.value as Mode)}>
-            {config?.modes.map((m) => (
-              <option key={m} value={m}>
-                {MODE_LABELS[m] ?? m}
-              </option>
-            ))}
-          </select>
-        </label>
-        {config?.access_code_required && (
-          <label>
-            Access code
-            <input
-              type="password"
-              value={accessCode}
+        {!busy ? (
+          <section className="card setup">
+            <div className="setup-intro">
+              <h1>{status === "ended" || status === "error" ? "Start another consultation" : "Take a history"}</h1>
+              <p className="muted">
+                Pick a patient, put on your headphones and talk to them like in clinic. Take your time; there's no one watching.
+              </p>
+            </div>
+
+            <label className="field">
+              <span>Case</span>
+              <select
+                value={caseId}
+                onChange={(e) => {
+                  setCaseId(e.target.value);
+                  setPersonaId(config?.cases.find((c) => c.id === e.target.value)?.personas[0]?.id ?? "");
+                }}
+              >
+                {config?.cases.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="field">
+              <span>Patient</span>
+              <div className="persona-grid" role="radiogroup" aria-label="Patient">
+                {currentCase?.personas.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={p.id === currentPersona?.id}
+                    className={`persona${p.id === currentPersona?.id ? " selected" : ""}`}
+                    onClick={() => setPersonaId(p.id)}
+                  >
+                    <span className="avatar">{initials(p.name)}</span>
+                    <span className="persona-text">
+                      <b>
+                        {p.name}, {p.age}
+                      </b>
+                      <span className="muted">
+                        {titleCase(p.id)} · {STYLE_LABELS[p.style] ?? p.style}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="setup-row">
+              {config && config.modes.length > 1 && (
+                <label className="field">
+                  <span>Mode</span>
+                  <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+                    {config.modes.map((m) => (
+                      <option key={m} value={m}>
+                        {MODE_LABELS[m] ?? m}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {config?.access_code_required && (
+                <label className="field">
+                  <span>Access code</span>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={accessCode}
+                    onChange={(e) => {
+                      setAccessCode(e.target.value);
+                      savePref(ACCESS_CODE_KEY, e.target.value);
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+
+            <div className="setup-actions">
+              <button className="btn btn-call" onClick={start} disabled={!!startBlocked} title={startBlocked || undefined}>
+                <PhoneIcon size={20} />
+                Start consultation
+              </button>
+              <p className="muted small">
+                {startBlocked && startBlocked !== "Loading…"
+                  ? startBlocked
+                  : "Use headphones, otherwise the patient hears himself. Greet the patient to begin."}
+              </p>
+            </div>
+            {config && !config.has_key && (
+              <p className="alert info">
+                No OpenAI API key on the server yet, so the patient can't talk. You can still check your microphone below. To
+                talk: put the key in <code>backend/.env</code> (<code>OPENAI_API_KEY=</code>) and restart the backend.
+              </p>
+            )}
+          </section>
+        ) : (
+          <section className={`card call voice-${voice}`} aria-live="polite">
+            <div className="call-patient">
+              <div className="call-avatar">
+                <span className="ring" />
+                <span className="ring ring-2" />
+                <span className="avatar xl">{patientInitials}</span>
+              </div>
+              <div className="call-who">
+                <h1>{patientName}</h1>
+                <p className="muted">
+                  {currentPersona ? `${currentPersona.age} · ` : ""}
+                  {currentCase?.title}
+                </p>
+              </div>
+            </div>
+            <div className="call-state">
+              <span className={`call-indicator ${voice}`}>
+                {voice === "student" ? <MicIcon size={16} /> : <span className="eq"><i /><i /><i /></span>}
+              </span>
+              <span>{voiceText}</span>
+            </div>
+            <div className="call-meta">
+              <span className="call-timer">{status === "live" ? fmtClock(elapsed) : "--:--"}</span>
+              <span className="muted">
+                reply time {fmtSec(ms.at(-1))} · typical {fmtSec(percentile(ms, 50))}
+              </span>
+            </div>
+            <div className="call-actions">
+              <button className="btn btn-hangup" onClick={() => void stop()}>
+                <HangUpIcon size={22} />
+                End consultation
+              </button>
+            </div>
+          </section>
+        )}
+
+        {budget?.cutoff ? (
+          <p className="alert error" role="alert">
+            The {fmtUsd(budget.limit_usd)} budget cannot cover another interview turn.
+          </p>
+        ) : (
+          budget?.warning && (
+            <p className="alert warn" role="status">
+              Prototype spend has reached the $16 warning threshold.
+            </p>
+          )
+        )}
+        {exam && (
+          <p className="alert info">
+            This simulation covers history-taking only. The patient agrees to the examination; carry on with your questions.
+          </p>
+        )}
+        {error && !(budget?.cutoff && error === BUDGET_STOP) && <p className="alert error">{error}</p>}
+
+        {showFeedback && session && (
+          <Feedback
+            sessionId={session.sessionId}
+            accessCode={config?.access_code_required ? accessCode : ""}
+            llmEnabled={!!config?.feedback_llm}
+          />
+        )}
+
+        {(busy || lines.length > 0) && (
+          <section className="card chat">
+            <div className="card-head">
+              <h2>Conversation</h2>
+              {lines.length > 0 && <span className="muted small">{lines.length} messages</span>}
+            </div>
+            <div className="chat-scroll" ref={chatRef}>
+              {lines.length === 0 && <p className="empty">The conversation appears here as you talk.</p>}
+              {lines.map((l) => {
+                // controller mode: the patient doesn't answer these (room noise, "okay", "thank you")
+                const ignored = session?.mode === "controller" && l.who === "student" && l.status === "done" && isNoise(l.text);
+                return (
+                  <div key={l.id} className={`msg ${l.who} ${l.status}${ignored ? " ignored" : ""}`}>
+                    {l.who === "patient" && <span className="avatar sm">{patientInitials}</span>}
+                    <div className="bubble">
+                      {l.text || (
+                        <span className="typing" aria-label="…">
+                          <i />
+                          <i />
+                          <i />
+                        </span>
+                      )}
+                      {ignored && <span className="tag">ignored as noise</span>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {!busy && (
+          <details className="card panel">
+            <summary>
+              <MicIcon size={18} /> Microphone &amp; headphones check
+            </summary>
+            <MicCheck
+              vad={vad}
+              deviceId={micDeviceId}
               disabled={busy}
-              onChange={(e) => {
-                setAccessCode(e.target.value);
-                savePref(ACCESS_CODE_KEY, e.target.value);
+              onDeviceChange={(id) => {
+                setMicDeviceId(id);
+                savePref(MIC_KEY, id);
               }}
             />
-          </label>
+          </details>
         )}
-        <div className="buttons">
-          <button
-            onClick={start}
-            disabled={!config || !caseId || busy || !config.has_key || budget?.can_start === false}
-            title={config && !config.has_key ? "No OpenAI key on the server yet" : undefined}
-          >
-            Start
-          </button>
-          <button onClick={() => void stop()} disabled={!busy}>
-            End
-          </button>
-        </div>
-      </section>
-      {currentCase && currentCase.sources.length > 0 && (
-        <p className="sources">
-          Case data from:{" "}
-          {currentCase.sources.map((s, i) => (
-            <span key={s.name}>
-              {i > 0 && " · "}
-              {s.url ? (
-                <a href={s.url} target="_blank" rel="noreferrer">
-                  {s.name}
-                </a>
-              ) : (
-                s.name
-              )}{" "}
-              ({s.licence})
-            </span>
-          ))}
-        </p>
-      )}
-      {config && !config.has_key ? (
-        <p className="banner">
-          No OpenAI API key on the server yet, so the patient can't talk. You can check the microphone and headphones below.
-          To talk: put the key in <code>backend/.env</code> (<code>OPENAI_API_KEY=</code>) and restart the backend.
-        </p>
-      ) : status === "connecting" ? (
-        <p className="hint">Stay quiet while the microphone gets ready.</p>
-      ) : (
-        <p className="hint">Use headphones, otherwise the patient hears itself. Then greet the patient.</p>
-      )}
 
-      <MicCheck
-        vad={vad}
-        deviceId={micDeviceId}
-        disabled={busy}
-        onDeviceChange={(id) => {
-          setMicDeviceId(id);
-          savePref(MIC_KEY, id);
-        }}
-      />
-
-      <section className="metrics">
-        <div>
-          <b>Reply latency at the ear</b> last {fmtMs(ms.at(-1))} · p50 {fmtMs(percentile(ms, 50))} · p95{" "}
-          {fmtMs(percentile(ms, 95))} · n={ms.length}
-          {estimated > 0 && <span className="muted"> ({estimated} estimated from VAD)</span>}
-        </div>
-        <div>
-          <b>Session cost</b> ≈ ${cost.usd.toFixed(3)}
-          {cost.unpriced > 0 && <span className="muted"> + {cost.unpriced} unpriced usage blocks</span>}
-        </div>
-        {budget && (
-          <div>
-            <b>{budget.phase === "prototype" ? "Prototype spend" : "Pitch spend"}</b>{" "}
-            {fmtUsd(budget.spent_usd)} / {fmtUsd(budget.limit_usd)}
-            {budget.pending_usd > 0 && <span className="muted"> · ${budget.pending_usd.toFixed(3)} pending</span>}
-            {budget.phase === "prototype" && <span className="muted"> · {fmtUsd(budget.pitch_reserve_usd)} reserved for the pitch</span>}
+        <details className="card panel">
+          <summary>
+            <ChartIcon size={18} /> Session stats
+          </summary>
+          <div className="stats">
+            <div className="stat">
+              <span className="muted small">Reply time at the ear</span>
+              <b>
+                {fmtMs(percentile(ms, 50))} <span className="muted small">p50</span>
+              </b>
+              <span className="muted small">
+                last {fmtMs(ms.at(-1))} · p95 {fmtMs(percentile(ms, 95))} · n={ms.length}
+                {estimated > 0 && ` (${estimated} estimated)`}
+              </span>
+            </div>
+            <div className="stat">
+              <span className="muted small">This session</span>
+              <b>≈ ${cost.usd.toFixed(3)}</b>
+              {cost.unpriced > 0 && <span className="muted small">+ {cost.unpriced} unpriced usage blocks</span>}
+            </div>
+            {budget && (
+              <div className="stat">
+                <span className="muted small">{budget.phase === "prototype" ? "Prototype spend" : "Pitch spend"}</span>
+                <b>
+                  {fmtUsd(budget.spent_usd)} / {fmtUsd(budget.limit_usd)}
+                </b>
+                <span className="muted small">
+                  {budget.pending_usd > 0 && `$${budget.pending_usd.toFixed(3)} pending · `}
+                  {budget.phase === "prototype" && `${fmtUsd(budget.pitch_reserve_usd)} reserved for the pitch`}
+                </span>
+              </div>
+            )}
           </div>
-        )}
-      </section>
+          <ul className="session-facts muted small">
+            <li>Session: {session?.sessionId ?? "–"}</li>
+            <li>Mode: {session?.mode ?? "–"}</li>
+            <li>Transcription: {session?.transcribeModel || "–"}</li>
+            <li>Model: {config?.pricing.realtime_model ?? "–"}</li>
+          </ul>
+          {Object.keys(seen).length > 0 && (
+            <>
+              <p className="muted small">Event types received:</p>
+              <ul className="events">
+                {Object.entries(seen)
+                  .sort()
+                  .map(([type, n]) => (
+                    <li key={type}>
+                      {type} × {n}
+                    </li>
+                  ))}
+              </ul>
+            </>
+          )}
+        </details>
 
-      {budget?.cutoff ? (
-        <p className="error" role="alert">The {fmtUsd(budget.limit_usd)} budget cannot cover another interview turn.</p>
-      ) : budget?.warning && (
-        <p className="banner" role="status">Prototype spend has reached the $16 warning threshold.</p>
-      )}
-      {exam && (
-        <div className="banner">
-          This simulation covers history-taking only. The patient agrees to the examination; carry on with your questions.
-        </div>
-      )}
-      {error && !(budget?.cutoff && error === BUDGET_STOP) && <p className="error">{error}</p>}
-
-      <section className="transcript">
-        {lines.length === 0 && <p className="muted">The transcript appears here.</p>}
-        {lines.map((l) => {
-          // controller mode: the patient doesn't answer these (room noise, "okay", "thank you")
-          const ignored = session?.mode === "controller" && l.who === "student" && l.status === "done" && isNoise(l.text);
-          return (
-            <p key={l.id} className={`line ${l.who} ${l.status}${ignored ? " ignored" : ""}`}>
-              <b>{l.who === "student" ? "You" : "Patient"}:</b> {l.text || "…"}
-              {ignored && <span className="tag">ignored as noise</span>}
-            </p>
-          );
-        })}
-      </section>
-
-      {/* after the interview (ended, or stopped by a cap): diagnosis, then the feedback screen */}
-      {session && feedbackSession === session.sessionId && (status === "ended" || status === "error") && lines.length > 0 && (
-        <Feedback
-          sessionId={session.sessionId}
-          accessCode={config?.access_code_required ? accessCode : ""}
-          llmEnabled={!!config?.feedback_llm}
-        />
-      )}
-
-      <details>
-        <summary>Session details</summary>
-        <ul>
-          <li>Session: {session?.sessionId ?? "–"}</li>
-          <li>Mode: {session?.mode ?? "–"}</li>
-          <li>Transcription: {session?.transcribeModel || "–"}</li>
-          <li>Model: {config?.pricing.realtime_model ?? "–"}</li>
-        </ul>
-        <p>Event types received (first check that these names match what the code handles):</p>
-        <ul className="events">
-          {Object.entries(seen)
-            .sort()
-            .map(([type, n]) => (
-              <li key={type}>
-                {type} × {n}
-              </li>
+        {currentCase && currentCase.sources.length > 0 && (
+          <footer className="sources">
+            Case data from:{" "}
+            {currentCase.sources.map((s, i) => (
+              <span key={s.name}>
+                {i > 0 && " · "}
+                {s.url ? (
+                  <a href={s.url} target="_blank" rel="noreferrer">
+                    {s.name}
+                  </a>
+                ) : (
+                  s.name
+                )}{" "}
+                ({s.licence})
+              </span>
             ))}
-        </ul>
-      </details>
+          </footer>
+        )}
+      </main>
 
       <audio ref={audioRef} autoPlay />
-    </main>
+    </div>
   );
 }

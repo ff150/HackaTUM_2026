@@ -2,7 +2,7 @@
 
 import asyncio
 
-from app.consistency import check_answer, numbers_differ, pick_scripts, run_all, run_script, TurnCheck
+from app.consistency import check_answer, number_values, numbers_differ, pick_scripts, run_all, run_script, TurnCheck
 
 
 def flags(case, answer, question="Do you smoke?", before=(), now=(), negative=""):
@@ -10,7 +10,7 @@ def flags(case, answer, question="Do you smoke?", before=(), now=(), negative=""
 
 
 def test_checkAnswer_lockedFactNumbers_flagLeak(case):
-    assert "leak:smoking:thirty" in flags(case, "Now and then. Twenty a day, thirty years.")
+    assert "leak:smoking:thirty,twenty" in flags(case, "Now and then. Twenty a day, thirty years.")
 
 
 def test_checkAnswer_unlockedFactWithoutItsWords_flagsMissing(case):
@@ -87,3 +87,42 @@ def test_runAll_budgetReached_stopsAsking(settings, case):
         {"id": "s", "persona": "downplayer", "turns": [{"q": "Any fever?", "unlocks": []}] * 5}]}, "chest_pain_driver", "")
     report = asyncio.run(run_all(settings, scripts, 1, 0.01, costly, "gpt-4.1-mini"))
     assert report["stopped_by_budget"] and report["answers"] < 5 and report["model"] == "gpt-4.1-mini"
+
+
+def test_checkAnswer_oneOrdinaryWordOfAnotherFact_noLeak(case):
+    persona = case.persona("downplayer")
+    greeting = "Morning. Honestly, it's probably nothing. My wife made me come. My chest's been a bit tight."
+    assert check_answer(case, persona, "Hi, I'm a medical student. What brings you in today?", greeting, set(), []) == []
+    pressure = "Just a bit of tightness, like a mild pressure from time to time. It comes and goes."
+    assert not [f for f in check_answer(case, persona, "What does it feel like?", pressure, set(), ["chest_tightness"])
+                if f.startswith("leak")]
+
+
+# --- found in the first real run ------------------------------------------------------------------
+
+def test_numberValues_wordsAndDigits_areTheSame():
+    assert number_values("Twenty-two years.") == number_values("About 22 years.") == {22}
+    assert number_values("He was sixty-one.") == {61} and number_values("the one in the middle") == set()
+
+
+def test_numbersDiffer_leftOutIsFineChangedIsNot():
+    def run(answer):
+        return [TurnCheck("s", 1, 1, "q", answer, [], [], 0)]
+    assert numbers_differ([run("Twenty a day, for thirty years."), run("About 20 a day, for years.")]) == []
+    assert len(numbers_differ([run("I stop for a minute or five."), run("I stop for a minute or two.")])) == 1
+
+
+def test_checkAnswer_diabetesForDiabetic_notMissing(case):
+    answer = "No one's ever told me I'm diabetic, and I've never had it checked."
+    assert flags(case, answer, "Do you have diabetes?", now=["cholesterol_diabetes"]) == []
+    assert flags(case, "I've never been told I've got diabetes.", "Do you have diabetes?", now=["cholesterol_diabetes"]) == []
+
+
+def test_checkAnswer_oneOfTwoUnlockedFactsTold_notMissing(case):
+    answer = "Mostly the stairs at the depot. Cold mornings make it worse."
+    assert flags(case, answer, "What makes the pain worse?", now=["chest_tightness", "exertional"]) == []
+
+
+def test_checkAnswer_patientTalksAboutHowHeAnswers_flagsMetaTalk(case):
+    answer = "Sure. I'll keep it simple and just answer what I take. Ramipril for my blood pressure."
+    assert "meta_talk" in flags(case, answer, "Do you take any regular medication?", now=["bp_tablets"])

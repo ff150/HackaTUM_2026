@@ -12,7 +12,7 @@ run costs cents). --pipeline live (default: VOICE_PIPELINE) asks the live call's
 - leak: a fact the controller hasn't unlocked yet shows up (its numbers or distinctive words)
 - missing: a fact this question unlocked doesn't show up
 - contradiction: the patient seems to agree to a symptom he doesn't have (case negatives)
-- jargon, stage directions ("*sighs*"), out of character ("as an AI")
+- jargon, stage directions ("*sighs*"), out of character ("as an AI"), talk about how he will answer
 - across runs: the same question gets different numbers
 The rules are heuristics: a flag means "listen to this one", not "this is wrong". The report goes to
 logs/consistency-<time>.json (git-ignored) and a summary is printed.
@@ -27,7 +27,7 @@ import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Iterable
 
 from .cases import Case, Fact, Persona, list_cases, load_case
 from .config import REPO_DIR, Settings
@@ -56,6 +56,9 @@ COMMON = {
 }
 OUT_OF_CHARACTER = ("as an ai", "an ai", "language model", "artificial intelligence", "chatbot", "simulation",
                     "virtual patient", "i'm an assistant", "i am an assistant")
+# The patient talking about how he will answer: the prompt's own wording showing through.
+META_TALK = ("i'll answer", "i will answer", "answer that plainly", "answer that simply", "keep it simple",
+             "let me think about how", "just answer what", "i'll keep it", "as instructed", "private note")
 STAGE_DIRECTION = re.compile(r"\*[^*]+\*|\[[^\]]+\]|\((?:sighs|laughs|pauses|nervously|coughs)[^)]*\)", re.I)
 
 Reply = Callable[[str, str, list[tuple[str, str]]], Awaitable[tuple[str, int]]]  # (instructions, question, history) -> (answer, micros)
@@ -71,6 +74,36 @@ def words_of(text: str) -> list[str]:
 def numbers_in(text: str) -> set[str]:
     """Return the numbers an answer states ("20", "twenty"), which must stay the same across runs."""
     return {w for w in words_of(text) if w.isdigit() or w in NUMBER_WORDS}
+
+
+_UNITS = {w: i for i, w in enumerate(["zero", "one", "two", "three", "four", "five", "six", "seven", "eight",
+                                       "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen",
+                                       "sixteen", "seventeen", "eighteen", "nineteen"])}
+_TENS = {w: 10 * i for i, w in enumerate(["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy",
+                                          "eighty", "ninety"]) if w}
+
+
+def number_values(text: str) -> set[int]:
+    """Return the numbers an answer states as values, so "twenty-two", "twenty two" and "22" are the same."""
+    words, values, i = words_of(text), set(), 0
+    while i < len(words):
+        w = words[i]
+        if w.isdigit():
+            values.add(int(w))
+        elif w in _TENS:
+            nxt = words[i + 1] if i + 1 < len(words) else ""
+            unit = _UNITS.get(nxt, 0) if 0 < _UNITS.get(nxt, 0) < 10 else 0
+            values.add(_TENS[w] + unit)
+            i += 1 if unit else 0
+        elif w in _UNITS and w != "one":  # "one" is mostly not a number ("the one", "once")
+            values.add(_UNITS[w])
+        i += 1
+    return values
+
+
+def _stems(words: Iterable[str]) -> dict[str, str]:
+    """Map each word to a short stem, so "diabetes" and "diabetic", "rest" and "resting" match."""
+    return {w: w if w.isdigit() else w[:5] for w in words}
 
 
 def signature(case: Case, fact: Fact, persona: Persona) -> set[str]:
@@ -104,17 +137,26 @@ def check_answer(case: Case, persona: Persona, question: str, answer: str, unloc
     """Return the flags for one answer; empty when nothing looks wrong."""
     flags: list[str] = []
     said = set(words_of(answer))
+    said_stems = set(_stems(said).values())
     # Words he may say: everything in the answers he is allowed to give by now (and, for leaks, the question's).
     answers: set[str] = set()
     for fid in unlocked_before | set(unlocked_now):
         answers |= set(words_of(full_answer(case.fact(fid), persona)))
     allowed = answers | set(words_of(question))
+    allowed_stems = set(_stems(allowed).values())
+    # A question that unlocks several facts is about one of them: missing only when none shows up.
+    told = {fid: bool(set(_stems(signature(case, case.fact(fid), persona)).values()) & said_stems)
+            for fid in unlocked_now if signature(case, case.fact(fid), persona)}
+    if told and not any(told.values()):
+        flags += [f"missing:{fid}" for fid in told]
     for f in case.facts:
         sig = signature(case, f, persona)
-        if f.id in unlocked_now and sig and not (said & sig):
-            flags.append(f"missing:{f.id}")
-        if f.id not in unlocked_before and f.id not in unlocked_now and (hit := (said & sig) - allowed):
-            flags.append(f"leak:{f.id}:{sorted(hit)[0]}")
+        hit = ({w for w, st in _stems(said).items() if st in set(_stems(sig).values()) and st not in allowed_stems}
+               if f.id not in unlocked_before and f.id not in unlocked_now else set())
+        # One ordinary word is not yet a leak ("Morning." as a greeting, a "mild pressure" in the chest):
+        # it takes a number from the answer or two of its distinctive words.
+        if any(w.isdigit() for w in hit) or len(hit) >= 2:
+            flags.append(f"leak:{f.id}:{','.join(sorted(hit)[:2])}")
     for neg in case.negatives:
         keys = {w for w in words_of(neg) if len(w) >= 4} - COMMON - {"pain", "right", "rest", "like"}
         hits = (keys & said) - answers  # naming a symptom in the question doesn't make "yes" right
@@ -128,6 +170,8 @@ def check_answer(case: Case, persona: Persona, question: str, answer: str, unloc
         flags.append("stage_direction")
     if any(p in f" {normalize(answer)} " for p in (f" {normalize(o).strip()} " for o in OUT_OF_CHARACTER)):
         flags.append("out_of_character")
+    if any(p in f" {normalize(answer)} " for p in (f" {normalize(m).strip()} " for m in META_TALK)):
+        flags.append("meta_talk")
     return flags
 
 
@@ -170,8 +214,9 @@ def numbers_differ(runs: list[list[TurnCheck]]) -> list[tuple[str, int, list[str
         for c in checks:
             by_turn.setdefault((c.script, c.turn), []).append(c)
     for (script, turn), cs in sorted(by_turn.items()):
-        sets = {frozenset(numbers_in(c.answer)) for c in cs if numbers_in(c.answer)}
-        if len(sets) > 1:
+        sets = [number_values(c.answer) for c in cs if number_values(c.answer)]
+        # Leaving a number out ("for years" for "thirty years") is no contradiction; 5 against 2 is.
+        if any(not (a <= b or b <= a) for i, a in enumerate(sets) for b in sets[i + 1:]):
             out.append((script, turn, [c.answer for c in cs]))
     return out
 

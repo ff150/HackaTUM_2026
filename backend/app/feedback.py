@@ -65,6 +65,7 @@ _FOCUSED = re.compile(rf"^(?:where|when|which|who|whose|{_HOW_FOCUSED})")
 _SENTENCE_SPLIT = re.compile(r"(?<=[.?!])\s+")
 
 OPEN_SHARE_TARGET = 0.4  # 40% open questions (of open + closed) earns the full 6 points
+ASK_MORE_BELOW = 8  # fewer questions than this adds an "ask more" tip (doesn't change points)
 
 # Words patients usually don't use. A short starter list; the CHV list can replace it later.
 JARGON = [
@@ -279,19 +280,20 @@ def score_communication(case: Case, student_texts: list[str], patient_texts: lis
     items = [
         {"id": "open_questions", "label": "Open questions", "points": open_pts, "max": 6,
          "detail": f"{n_open} open, {n_closed} closed, {n_focused} focused ({round(open_share * 100)}% open; aim for {round(OPEN_SHARE_TARGET * 100)}%+)",
-         "examples": [q for qs in per_turn for k, q in qs if k == "open"][:2]},
+         "examples": [q for qs in per_turn for k, q in qs if k == "open"][:2],
+         "needs_work": oc == 0 or open_share < OPEN_SHARE_TARGET},
         {"id": "one_at_a_time", "label": "One question at a time", "points": chain_pts, "max": 4,
          "detail": f"{len(chained)} of {len(asking)} turns asked two or more questions at once",
-         "examples": chained[:2]},
+         "examples": chained[:2], "needs_work": bool(chained)},
         {"id": "lay_language", "label": "Lay language", "points": jargon_pts, "max": 4,
          "detail": "no medical terms" if not jargon else "medical terms used: " + ", ".join(j["term"] for j in jargon),
-         "examples": [j["quote"] for j in jargon[:2]]},
+         "examples": [j["quote"] for j in jargon[:2]], "needs_work": bool(jargon)},
         {"id": "empathy", "label": "Empathy", "points": empathy_pts, "max": 3,
          "detail": "showed understanding" if empathy else "no empathic remark found",
-         "examples": [empathy[1]] if empathy else []},
+         "examples": [empathy[1]] if empathy else [], "needs_work": not empathy},
         {"id": "summary", "label": "Summary and closing", "points": summary_pts, "max": 3,
          "detail": "summarised or invited questions" if summary else "no summary or 'anything else?' at the end",
-         "examples": [summary[1]] if summary else []},
+         "examples": [summary[1]] if summary else [], "needs_work": not summary},
     ]
     return {
         "points": min(COMMUNICATION_POINTS, sum(i["points"] for i in items)),
@@ -344,10 +346,13 @@ def _improvements(facts: list[dict[str, Any]], comm: dict[str, Any]) -> list[dic
     missed.sort(key=lambda f: (not f["red_flag"],))  # red flags first, case order otherwise
     out = [
         {"text": ("Red flag missed: " if f["red_flag"] else "Missed: ") + f["label"], "question": f["good_question"]}
-        for f in missed[:5]
+        for f in missed[:4]
     ]
+    asked = comm["stats"]["questions"]
+    if asked < ASK_MORE_BELOW:
+        out.append({"text": f"Ask more: you asked {asked} question{'s' if asked != 1 else ''}. A full history usually takes 15 or more.", "question": ""})
     for item in comm["items"]:
-        if item["points"] < item["max"] and item["id"] in ("one_at_a_time", "lay_language", "empathy", "summary", "open_questions"):
+        if item.get("needs_work"):
             tip = {
                 "open_questions": "Start topics with open questions: 'Tell me more about…', 'What is it like?'",
                 "one_at_a_time": "Ask one question at a time, then wait for the answer.",
@@ -356,7 +361,7 @@ def _improvements(facts: list[dict[str, Any]], comm: dict[str, Any]) -> list[dic
                 "summary": "Close with a short summary and 'Is there anything else?'",
             }[item["id"]]
             out.append({"text": tip, "question": ""})
-    return out[:7]
+    return out[:8]
 
 
 def build_feedback(case: Case, persona: Persona, records: list[dict[str, Any]], guesses: list[str]) -> dict[str, Any]:

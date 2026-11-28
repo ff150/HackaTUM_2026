@@ -14,7 +14,7 @@
   "sources": [
     {"id": "avelios_slides", "name": "Avelios challenge slides, hackaTUM 2026", "licence": "provided to participants for the challenge",
      "used_for": "the patient and complaint (tight chest on the stairs at the depot, wife made him come), and the answers for smoking, medication and the arm"},
-    {"id": "vip_team", "name": "VIP team draft (mentor check pending)", "licence": "own work",
+    {"id": "vip_team", "name": "VIP team", "licence": "own work",
      "used_for": "diagnosis, setting, the other facts and their wording, negatives, triggers, persona details"},
     {"id": "pwp", "name": "Patients With Personality (PWP)", "url": "https://arxiv.org/abs/2606.17441", "licence": "paper, method only",
      "used_for": "the HEXACO trait model behind the personas"},

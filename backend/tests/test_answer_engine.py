@@ -33,6 +33,11 @@ PERSONAS = ("stoic", "chatty", "brave_face")
 SPEECH = b"\x01\x00" * 24_000  # exactly one second of 24 kHz 16-bit mono
 
 
+def test_spoken_bank_answer_preserves_the_information_and_skips_hesitations():
+    assert answer_engine.bank_spoken_text("Hmm... Let me think, dear... about five days ago, I'd say.") == "About five days ago, I'd say."
+    assert answer_engine.bank_spoken_text("Well into the afternoon, I felt fine.") == "Well into the afternoon, I felt fine."
+
+
 class FakeEngine:
     def __init__(self, answers: dict[str, EngineAnswer | None] | None = None, banks: set[str] | None = None):
         self.answers = answers or {}

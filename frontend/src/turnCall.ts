@@ -1,6 +1,6 @@
 import { BudgetCutoff, createSession, endSession, submitQuestion, type BudgetSnapshot, type SessionInfo, type SessionParams, type VoiceEvent } from "./api";
 import { captureQuestions } from "./questionCapture";
-import type { FillerScheduler } from "./filler";
+import { FillerScheduler, recordedFillerVoice } from "./filler";
 import type { VadOptions } from "./questionVad";
 
 // Turn pipeline: the browser records each question (browser VAD), the server transcribes it and
@@ -24,14 +24,14 @@ export async function connectTurn(opts: {
   onCutoff: () => void;
   onError: (message: string) => void;
   onPlayback: () => void;
-  /** Optional: speaks a short filler if the reply takes longer than ~2 s (see filler.ts). */
-  filler?: FillerScheduler;
 }): Promise<TurnConnection> {
   const ctx = new AudioContext({ sampleRate: 16_000 });
   const controller = new AbortController();
   let session: SessionInfo | undefined;
   let stopCapture: (() => void) | undefined;
   let replyUrl: string | undefined;
+  let filler: FillerScheduler | undefined;
+  let lastTurnId: string | undefined;
   let submitting = false;
   const { audioEl } = opts;
 
@@ -43,11 +43,17 @@ export async function connectTurn(opts: {
     replyUrl = undefined;
   }
 
+  function onPlaying() {
+    if (!replyUrl) return;
+    filler?.end();
+    opts.onPlayback();
+  }
+
   function close() {
     controller.abort();
-    opts.filler?.end();
+    filler?.end();
     stopCapture?.();
-    audioEl.removeEventListener("playing", opts.onPlayback);
+    audioEl.removeEventListener("playing", onPlaying);
     clearAudio();
     void ctx.close();
   }
@@ -56,26 +62,30 @@ export async function connectTurn(opts: {
     await ctx.resume();
     const interview = await createSession(opts.params, opts.accessCode);
     session = interview;
+    const voice = recordedFillerVoice(interview.voice);
+    if (voice) filler = new FillerScheduler({ voice, phrases: ["Hmm..."] });
     stopCapture = await captureQuestions(ctx.createMediaStreamSource(opts.mic), {
       ...opts.vad,
       onReady: opts.onReady,
       shouldCapture: () => !submitting,
       onSpeaking(speaking) {
-        if (!speaking) return;
-        opts.filler?.end();
+        if (!speaking || submitting || controller.signal.aborted) return;
+        filler?.end();
         clearAudio();
         opts.onEvent({ type: "input_audio_buffer.speech_started" });
       },
       onError: () => opts.onError("Question capture stopped. Restart the interview to try again."),
       async onQuestion(clip) {
+        if (submitting || controller.signal.aborted || clip.turnId === lastTurnId) return;
         submitting = true;
+        lastTurnId = clip.turnId;
         const item_id = clip.turnId;
         opts.onEvent({ type: "input_audio_buffer.speech_stopped", item_id });
         opts.onEvent({ type: "input_audio_buffer.committed", item_id });
-        opts.filler?.begin();
+        if (!replyUrl) filler?.begin();
         try {
           const turn = await submitQuestion(interview.sessionId, clip.turnId, clip.audio, controller.signal);
-          opts.filler?.end(); // the answer is here: a filler never holds it up
+          filler?.end(); // Stop before publishing the answer or starting its audio.
           if (controller.signal.aborted) return;
           turn.events.forEach(opts.onEvent);
           opts.onBudget(turn.budget);
@@ -89,7 +99,7 @@ export async function connectTurn(opts: {
             if (replyUrl) audioEl.controls = true;
           });
         } catch (err) {
-          opts.filler?.end();
+          filler?.end();
           if (controller.signal.aborted) return;
           if (err instanceof BudgetCutoff) opts.onCutoff();
           else opts.onError(err instanceof Error ? err.message : String(err));
@@ -98,7 +108,7 @@ export async function connectTurn(opts: {
         }
       },
     });
-    audioEl.addEventListener("playing", opts.onPlayback);
+    audioEl.addEventListener("playing", onPlaying);
     return { session, close };
   } catch (err) {
     close();

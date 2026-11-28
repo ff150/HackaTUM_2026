@@ -38,7 +38,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from websockets.exceptions import WebSocketException
 
 from . import pricing
-from .answer_engine import AnswerEngine, bank_patient_id, bank_verdict, build_engine, load_fact_tags, speaking_instructions
+from .answer_engine import AnswerEngine, bank_patient_id, bank_spoken_text, bank_verdict, build_engine, load_fact_tags, speaking_instructions
 from .budget import Budget, MICROS
 from .cases import load_case, persona_options, persona_with_traits, scan_cases
 from .config import MODES, Settings
@@ -322,7 +322,8 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             )
         sessions.add(session)
         return {"sessionId": sid, "mode": mode, "pipeline": "turn", "case": the_case.id, "persona": the_persona.id,
-                "random": picked, "transcribeModel": TRANSCRIBE_MODEL, "budget": snapshot}
+                "random": picked, "transcribeModel": TRANSCRIBE_MODEL, "voice": s.voice or the_persona.voice,
+                "budget": snapshot}
 
     async def start_live(request: Request, the_case: Any, the_persona: Any, mode: str, picked: bool,
                          override: dict[str, Any]) -> Response:
@@ -421,10 +422,11 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         if budget.reserve_charge(charge, pricing.tts_reservation(s.tts_model)) != "accepted":
             return None  # the Realtime reply was reserved with the turn
         t1 = time.perf_counter()
+        spoken_text = bank_spoken_text(hit.reply_text)
         try:
             async with httpx.AsyncClient(timeout=20, transport=app.state.http_transport) as client:
                 async with asyncio.timeout(22):
-                    audio, seconds = await speak(client, s, hit.reply_text, s.voice or session.persona.voice,
+                    audio, seconds = await speak(client, s, spoken_text, s.voice or session.persona.voice,
                                                  speaking_instructions(session.persona))
         except (httpx.HTTPError, OSError, TimeoutError, ValueError) as e:
             # A send may have reached OpenAI even if its result was lost: keep the hold, unless it was refused.
@@ -434,24 +436,24 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             session.log.write("turn_error", item_id=turn_id, step="speech", error=f"{type(e).__name__}: {str(e)[:300]}")
             return None
         micros = pricing.tts_micros(s.tts_model, seconds)
-        budget.settle(charge, micros, {"type": "tts", "model": s.tts_model, "tts_seconds": float(seconds), "chars": len(hit.reply_text)})
+        budget.settle(charge, micros, {"type": "tts", "model": s.tts_model, "tts_seconds": float(seconds), "chars": len(spoken_text)})
         timing["tts_ms"] = round((time.perf_counter() - t1) * 1000)
         rid, iid = f"resp_bank_{turn_id[:8]}", f"item_bank_{turn_id[:8]}"
         events = [
             {"type": "response.created", "response": {"id": rid, "status": "in_progress"}},
             {"type": "response.output_item.added", "response_id": rid, "item": {"type": "message", "role": "assistant", "id": iid}},
-            {"type": "response.output_audio_transcript.done", "response_id": rid, "item_id": iid, "transcript": hit.reply_text},
+            {"type": "response.output_audio_transcript.done", "response_id": rid, "item_id": iid, "transcript": spoken_text},
             {"type": "response.done", "response": {"id": rid, "status": "completed"}, "usd": micros / MICROS,
              "source": "vector_db", "matched_entry_id": hit.entry_id,
              "timing": {"engine_ms": timing["engine_ms"], "tts_ms": timing["tts_ms"], "audio_ms": round(float(seconds) * 1000)}},
         ]
         timing.update(source="vector_db", matched_entry_id=hit.entry_id, confidence=hit.confidence, audio_ms=round(float(seconds) * 1000))
         session.log.write("reply_usage", response_id=rid, usage={"type": "tts", "seconds": float(seconds)}, usd=micros / MICROS, source="server")
-        session.log.write("utterance", who="patient", item_id=iid, response_id=rid, text=hit.reply_text, pipeline="turn",
+        session.log.write("utterance", who="patient", item_id=iid, response_id=rid, text=spoken_text, pipeline="turn",
                           source="vector_db", entry_id=hit.entry_id)
         if verdict == "credit" and tag and session.controller:
             session.controller.credit(tag.fact, f"bank answer '{hit.entry_id}'", turn_id, question)
-        session.history.append((question, hit.reply_text))
+        session.history.append((question, spoken_text))
         session.history = session.history[-8:]
         if session.controller:
             for event in events:

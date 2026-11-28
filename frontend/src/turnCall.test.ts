@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSession, submitQuestion } from "./api";
 import { replyMeta } from "./App";
-import { FILLER_DELAY_MS, FillerScheduler } from "./filler";
+import { FILLER_DELAY_MS, recordedFillerVoice } from "./filler";
 import { EarLatency, type LatencySample } from "./latency";
 import { captureQuestions } from "./questionCapture";
 import { connectTurn } from "./turnCall";
@@ -13,6 +13,10 @@ vi.mock("./api", async (importOriginal) => ({
   submitQuestion: vi.fn(),
 }));
 vi.mock("./questionCapture", () => ({ captureQuestions: vi.fn() }));
+vi.mock("./filler", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./filler")>(),
+  recordedFillerVoice: vi.fn(),
+}));
 
 const SILENCE_MS = 500;
 const CLIP = { turnId: "question-1", audio: new Blob(["audio"]), durationMs: 620, endedBy: "silence" } as const;
@@ -63,7 +67,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function setup() {
+async function setup(hasClip = true) {
   let micLevel = 0;
   vi.stubGlobal("AudioContext", class {
     async resume() {}
@@ -76,14 +80,14 @@ async function setup() {
 
   const request = deferredReply();
   vi.mocked(submitQuestion).mockReturnValue(request.promise);
-  vi.mocked(createSession).mockResolvedValue({ sessionId: "test-session", pipeline: "turn", mode: "controller", transcribeModel: "gpt-transcribe" });
+  vi.mocked(createSession).mockResolvedValue({ sessionId: "test-session", pipeline: "turn", mode: "controller", transcribeModel: "gpt-transcribe", voice: "cedar" });
   const stopCapture = vi.fn();
   vi.mocked(captureQuestions).mockResolvedValue(stopCapture);
 
   const audio = new TestAudio();
   const stopFiller = vi.fn();
   const speak = vi.fn(() => ({ stop: stopFiller }));
-  const filler = new FillerScheduler({ voice: { speak }, phrases: ["Hmm..."] });
+  vi.mocked(recordedFillerVoice).mockReturnValue(hasClip ? { speak } : null);
   const conv = new Conversation(() => performance.now(), () => null);
   const samples: LatencySample[] = [];
   const mic = {} as MediaStream;
@@ -98,7 +102,7 @@ async function setup() {
   const connection = await connectTurn({
     mic, audioEl: audio as unknown as HTMLAudioElement, vad: {}, accessCode: "",
     params: { case: "test-case", persona: "test-patient", mode: "controller" },
-    filler, onReady: vi.fn(), onBudget: vi.fn(), onCutoff: vi.fn(), onError,
+    onReady: vi.fn(), onBudget: vi.fn(), onCutoff: vi.fn(), onError,
     onPlayback: () => meter.playbackStarted(),
     onEvent(event) {
       if (event.type === "input_audio_buffer.speech_started") meter.speechStarted();
@@ -111,6 +115,7 @@ async function setup() {
 
   return {
     audio, speak, stopFiller, stopCapture, samples, conv, request, onError,
+    repeatQuestion: () => capture.onQuestion(CLIP),
     beginQuestion() {
       capture.onSpeaking(true);
       micLevel = 0.1;
@@ -143,6 +148,7 @@ describe("turn-by-turn reply latency and filler", () => {
 
   it("plays one filler on a slow reply, then shows latency to the actual patient audio", async () => {
     const session = await setup();
+    expect(recordedFillerVoice).toHaveBeenCalledExactlyOnceWith("cedar");
     const turn = session.beginQuestion();
     vi.advanceTimersByTime(FILLER_DELAY_MS - 1);
     expect(session.speak).not.toHaveBeenCalled();
@@ -166,6 +172,33 @@ describe("turn-by-turn reply latency and filler", () => {
       title: expect.stringContaining("heard 3.3 s after you stopped"),
     });
     expect(session.conv.lines.map((line) => line.text)).toEqual(["How does it feel?", "It feels tight."]);
+    session.close();
+  });
+
+  it("keeps a slow turn quiet when the patient has no matching recording", async () => {
+    const session = await setup(false);
+    const turn = session.beginQuestion();
+    vi.advanceTimersByTime(FILLER_DELAY_MS + 1000);
+    expect(session.speak).not.toHaveBeenCalled();
+    session.request.resolve(REPLY);
+    await turn;
+    expect(session.audio.play).toHaveBeenCalledOnce();
+    session.close();
+  });
+
+  it("ignores duplicate captures both while waiting and after the answer starts playing", async () => {
+    const session = await setup();
+    const turn = session.beginQuestion();
+    await session.repeatQuestion();
+    vi.advanceTimersByTime(FILLER_DELAY_MS);
+    session.request.resolve(REPLY);
+    await turn;
+    session.audio.dispatchEvent(new Event("playing"));
+    await session.repeatQuestion();
+    vi.advanceTimersByTime(FILLER_DELAY_MS + 1000);
+    expect(submitQuestion).toHaveBeenCalledOnce();
+    expect(session.speak).toHaveBeenCalledOnce();
+    expect(session.audio.play).toHaveBeenCalledOnce();
     session.close();
   });
 

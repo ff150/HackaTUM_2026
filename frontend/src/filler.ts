@@ -2,8 +2,7 @@
 //
 // Pipeline-agnostic: call begin() when the student's question is sent off and end() the moment
 // the real answer is available (or the student speaks again). The scheduler only decides *when*
-// to say a filler and *which*; a FillerVoice decides how it sounds, so a recorded clip or the
-// reply pipeline can replace the default browser voice without touching this logic.
+// to say a filler and *which*; a FillerVoice plays audio recorded in the patient's voice.
 
 /** Say something short. stop() must cut it off at once and be safe to call after it ended. */
 export interface FillerVoice {
@@ -80,8 +79,8 @@ export class FillerScheduler {
     this.end();
     const gen = this.generation;
     this.timer = this.setTimer(() => {
-      this.timer = null;
       if (gen !== this.generation) return;
+      this.timer = null;
       this.playing = this.o.voice.speak(this.picker.next());
     }, this.delayMs);
   }
@@ -97,16 +96,19 @@ export class FillerScheduler {
   }
 }
 
-/** Default voice: the browser's speech synthesis, quiet and a bit slow so it reads as hesitation. */
-export function browserFillerVoice(): FillerVoice | null {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+const voiceClips = import.meta.glob<string>("./filler-audio/*.wav", { eager: true, query: "?url", import: "default" });
+
+/** Only use an existing clip for the voice the server selected for this interview. */
+export function recordedFillerVoice(voice?: string): FillerVoice | null {
+  const src = voiceClips[`./filler-audio/${voice}.wav`];
+  if (!src || typeof Audio === "undefined") return null;
+  const audio = new Audio(src);
+  audio.preload = "auto";
   return {
-    speak(text) {
-      const u = new SpeechSynthesisUtterance(text);
-      u.rate = 0.85;
-      u.volume = 0.7;
-      window.speechSynthesis.speak(u);
-      return { stop: () => window.speechSynthesis.cancel() };
+    speak() {
+      audio.currentTime = 0;
+      void audio.play().catch(() => undefined);
+      return { stop: () => audio.pause() };
     },
   };
 }

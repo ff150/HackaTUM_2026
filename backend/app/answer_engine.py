@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,6 +31,7 @@ log = logging.getLogger("vip")
 ENGINE_DIR = BACKEND_DIR / "vector-retrival"
 FACT_MAP_DIR = ENGINE_DIR / "data" / "fact_maps"
 TIERS = ("vague", "full")
+_LEADING_HESITATIONS = re.compile(r"^(?:(?:hm+|um+|uh+|er+|well|let me (?:think|see))(?:,\s*dear)?[,.…]+\s*)+", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -183,3 +185,11 @@ def speaking_instructions(persona) -> str:
     return (f"You are {persona.name}, a {persona.age}-year-old {persona.sex} patient at a GP appointment, "
             f"answering the doctor's question. {persona.speaking_style} Speak naturally and briefly, "
             "like a real patient in conversation, never like an assistant.")
+
+
+def bank_spoken_text(text: str) -> str:
+    """A separate clip may have already supplied the hesitation while this answer was pending."""
+    answer = _LEADING_HESITATIONS.sub("", text)
+    if answer and answer != text:
+        return answer[0].upper() + answer[1:]
+    return text

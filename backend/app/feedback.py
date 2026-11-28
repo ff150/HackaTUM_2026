@@ -399,6 +399,43 @@ def _improvements(facts: list[dict[str, Any]], comm: dict[str, Any]) -> list[dic
     return out[:8]
 
 
+def mood_timeline(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Show how the patient felt during the interview (mood.py) and what the student did to move it.
+    Not part of the score: in the exam he only heard it, here he sees why."""
+    logged = sorted((r for r in records if r.get("kind") in UNLOCK_KINDS and r.get("mood")),
+                    key=lambda r: r.get("ts", 0))
+    if not logged:
+        return {"available": False}
+    changes = []
+    by_criterion: dict[str, dict[str, int]] = {}
+    for r in logged:
+        m = r["mood"]
+        if not m["signals"] and m["before"] == m["after"]:
+            continue
+        for sig in m["signals"]:
+            effect = sig["anxiety"] + sig["irritation"]
+            if effect:
+                counts = by_criterion.setdefault(sig["criterion"], {"calming": 0, "upsetting": 0})
+                counts["calming" if effect < 0 else "upsetting"] += 1
+        changes.append({
+            "turn": m["turn"],
+            "question": r.get("question", ""),
+            "before": m["before"],
+            "after": m["after"],
+            "signals": [{"kind": s["kind"], "quote": s["quote"], "criterion": s["criterion"]} for s in m["signals"]],
+        })
+    afters = [r["mood"]["after"] for r in logged]
+    return {
+        "available": True,
+        "start": logged[0]["mood"]["before"],
+        "end": afters[-1],
+        "peak": {"anxiety": max(a["anxiety"] for a in afters), "irritation": max(a["irritation"] for a in afters)},
+        "opened": any(a["opened"] for a in afters),
+        "changes": changes,
+        "by_criterion": by_criterion,
+    }
+
+
 def build_feedback(case: Case, persona: Persona, records: list[dict[str, Any]], guesses: list[str]) -> dict[str, Any]:
     start = next((r for r in records if r.get("kind") == "session_started"), {})
     turns = transcript_turns(records)
@@ -483,4 +520,6 @@ def build_feedback(case: Case, persona: Persona, records: list[dict[str, Any]], 
         ],
         # how long, how fast, how much (metrics.py): shown under the score
         "stats": session_stats(records),
+        # how the patient felt and why (mood.py); not scored
+        "mood": mood_timeline(records),
     }

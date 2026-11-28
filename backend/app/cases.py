@@ -45,6 +45,14 @@ DEFAULT_EMPATHY = [
     "i hear you", "no wonder", "anyone would", "take your time",
 ]
 
+# Phrases that frighten the patient when the student says them without taking them back
+# (mood.py). Whole words, so "heart" never matches "heartburn". A case can replace the list.
+DEFAULT_ALARM = [
+    "heart attack", "heart problem*", "heart disease", "your heart", "cardiac", "serious", "dangerous",
+    "emergency", "ambulance", "hospital", "ecg", "stent", "bypass", "surgery", "operation",
+    "cancer", "tumour", "tumor", "stroke", "die", "dying", "death", "fatal",
+]
+
 
 # Words meaning the student changed the subject: a follow-up like "how many" in the same
 # question then does not carry over the previous question's topic
@@ -156,6 +164,7 @@ class Case(_Strict):
     facts: list[Fact] = Field(min_length=1)
     follow_ups: list[str] = Field(default_factory=lambda: list(DEFAULT_FOLLOW_UPS))
     empathy_phrases: list[str] = Field(default_factory=lambda: list(DEFAULT_EMPATHY))
+    alarm_phrases: list[str] = Field(default_factory=lambda: list(DEFAULT_ALARM))
     small_talk: list[str] = Field(default_factory=lambda: list(DEFAULT_SMALL_TALK))
 
     @model_validator(mode="after")

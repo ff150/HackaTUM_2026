@@ -84,3 +84,8 @@ def fake_openai() -> FakeOpenAI:
 
 def with_(settings: Settings, **kw) -> Settings:
     return replace(settings, **kw)
+
+
+def without_mood_notes(events: list[dict]) -> list[dict]:
+    """Drop the patient's private mood notes (mood.py), for tests that check the controller's other events."""
+    return [e for e in events if "How you feel now:" not in json.dumps(e)]

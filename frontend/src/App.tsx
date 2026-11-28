@@ -7,6 +7,7 @@ import Feedback from "./Feedback";
 import { ChartIcon, DiceIcon, HangUpIcon, MicIcon, PhoneIcon, StethoscopeIcon } from "./icons";
 import { EarLatency, percentile, type LatencySample } from "./latency";
 import MicCheck, { MIC_CONSTRAINTS } from "./MicCheck";
+import MoodMeter from "./MoodMeter";
 import { makeIsNoise } from "./noise";
 import { connectLive, type LiveConnection } from "./liveCall";
 import { connectTurn, type TurnConnection } from "./turnCall";
@@ -75,6 +76,7 @@ const ACCESS_CODE_KEY = "vip.accessCode";
 const PIPELINE_KEY = "vip.pipeline";
 const LAST_CASE_KEY = "vip.lastCase"; // the random patient avoids the case just played
 const SHOW_TRANSCRIPT_KEY = "vip.showTranscript"; // "1": show the transcript during the call (default: hidden)
+const SHOW_MOOD_KEY = "vip.showMood"; // "1": show the patient's mood during the call (default: hidden, as in an exam)
 const MIC_KEY = "vip.micDeviceId";
 const BUDGET_STOP = "Interview ended because the budget cannot cover another question.";
 const fmtUsd = (usd: number) => `$${usd.toFixed(2)}`;
@@ -169,6 +171,12 @@ export default function App() {
   const toggleTranscript = (on: boolean) => {
     setShowTranscript(on);
     savePref(SHOW_TRANSCRIPT_KEY, on ? "1" : "");
+  };
+  // Hidden by default too: the student should feel the mood in the voice, not read it off a bar.
+  const [showMood, setShowMood] = useState(() => loadPref(SHOW_MOOD_KEY) === "1");
+  const toggleMood = (on: boolean) => {
+    setShowMood(on);
+    savePref(SHOW_MOOD_KEY, on ? "1" : "");
   };
   const [elapsed, setElapsed] = useState(0);
 
@@ -759,6 +767,13 @@ export default function App() {
                   <option value="show">Shown during the call</option>
                 </select>
               </label>
+              <label className="field">
+                <span>Patient mood</span>
+                <select value={showMood ? "show" : "hide"} onChange={(e) => toggleMood(e.target.value === "show")}>
+                  <option value="hide">Hidden (exam)</option>
+                  <option value="show">Shown during the call (teacher view)</option>
+                </select>
+              </label>
               {config?.access_code_required && (
                 <label className="field">
                   <span>Access code</span>
@@ -871,6 +886,8 @@ export default function App() {
             llmEnabled={!!config?.feedback_llm}
           />
         )}
+
+        {busy && showMood && session && <MoodMeter sessionId={session.sessionId} onHide={() => toggleMood(false)} />}
 
         {busy && !showTranscript && (
           <section className="card chat">

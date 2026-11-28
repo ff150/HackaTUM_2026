@@ -123,7 +123,8 @@ class TurnPipeline:
         controller = session.controller
         model = self.s.fallback_model
         # built after the controller saw the question, so the patient may tell exactly what is unlocked
-        instructions = build_instructions(session.case, session.persona, session.mode, controller.unlocked if controller else None)
+        instructions = build_instructions(session.case, session.persona, session.mode, controller.unlocked if controller else None,
+                                          mood_section=controller.mood.mood_section() if controller else "")
         t0 = time.perf_counter()
         async with self._client(15) as client:
             async with asyncio.timeout(16):
@@ -139,10 +140,12 @@ class TurnPipeline:
 
     async def _speak(self, session: Session, turn: str, text: str, timing: dict[str, Any]) -> tuple[str, Any, int]:
         t0 = time.perf_counter()
+        style = speaking_instructions(session.persona)
+        if session.controller:  # the mood after this question: the answer should sound like it (mood.py)
+            style += " " + session.controller.mood.voice_line()
         async with self._client(20) as client:
             async with asyncio.timeout(22):
-                audio, seconds = await speak(client, self.s, text, self.s.voice or session.persona.voice,
-                                             speaking_instructions(session.persona))
+                audio, seconds = await speak(client, self.s, text, self.s.voice or session.persona.voice, style)
         micros = pricing.tts_micros(self.s.tts_model, seconds)
         self.budget.settle(turn + ":tts", micros, {"type": "tts", "model": self.s.tts_model, "tts_seconds": float(seconds), "chars": len(text)})
         timing["tts_ms"] = round((time.perf_counter() - t0) * 1000)
@@ -175,7 +178,9 @@ class TurnPipeline:
         started = {"stt"}
         try:
             if controller:
-                controller.handle({"type": "input_audio_buffer.speech_stopped"})
+                # The whole recording counts as the question's speech (the student's pace, mood.py).
+                controller.handle({"type": "input_audio_buffer.speech_stopped",
+                                   "audio_start_ms": 0, "audio_end_ms": round(float(seconds) * 1000)})
             heard = await self._transcribe(session, turn, turn_id, audio, seconds, timing, t_received)
             question = heard["text"]
             ignored = bool(controller and is_noise(question))

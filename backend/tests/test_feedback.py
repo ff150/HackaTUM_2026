@@ -275,3 +275,37 @@ def test_server_copy_fills_in_what_the_browser_lost(case, tmp_path):
         ("How many a day?", "Twenty a day. Thirty years."),
     ]
     assert turns[1]["source"] == "server" and turns[1]["student_items"] == ["u3"]
+
+
+def mood(n, before, after, signals=()):
+    return {"turn": n, "before": {"anxiety": before[0], "irritation": before[1], "opened": before[2]},
+            "after": {"anxiety": after[0], "irritation": after[1], "opened": after[2]},
+            "signals": [{"kind": k, "source": "text", "anxiety": a, "irritation": i, "quote": q, "criterion": c}
+                        for k, a, i, q, c in signals]}
+
+
+def test_moodTimeline_controllerLog_listsChangesAndCriteria(case, tmp_path):
+    alarm = ("alarm", 1, 0, "heart attack", "empathy")
+    jargon = ("jargon", 0, 1, "angina", "verbal expression")
+    kind = ("empathy", -1, -1, "that sounds", "empathy")
+    log = write_session(tmp_path, [
+        ("controller", {**controller(1, "What brings you in?", [])[1], "mood": mood(1, (0, 0, False), (0, 0, False))}),
+        ("controller", {**controller(2, "Could this be a heart attack?", [])[1],
+                        "mood": mood(2, (0, 0, False), (1, 0, False), [alarm])}),
+        ("controller", {**controller(3, "Have you had angina?", [])[1],
+                        "mood": mood(3, (1, 0, False), (1, 1, False), [jargon])}),
+        ("controller", {**controller(4, "That sounds worrying.", ["concern"])[1],
+                        "mood": mood(4, (1, 1, False), (0, 0, True), [kind, ("opened", 0, 0, "concern", "empathy")])}),
+    ])
+    records = [json.loads(line) for line in log.path.read_text(encoding="utf-8").splitlines()]
+    m = build_feedback(case, case.persona("downplayer"), records, [])["mood"]
+    assert m["available"] and m["opened"] and m["peak"] == {"anxiety": 1, "irritation": 1}
+    assert [c["turn"] for c in m["changes"]] == [2, 3, 4]  # turn 1 moved nothing
+    assert m["changes"][0]["question"] == "Could this be a heart attack?"
+    assert m["by_criterion"] == {"empathy": {"calming": 1, "upsetting": 1}, "verbal expression": {"calming": 0, "upsetting": 1}}
+
+
+def test_moodTimeline_noMoodInLog_isUnavailable(case, tmp_path):
+    log = write_session(tmp_path, [controller(1, "What brings you in?", [])])
+    records = [json.loads(line) for line in log.path.read_text(encoding="utf-8").splitlines()]
+    assert build_feedback(case, case.persona("downplayer"), records, [])["mood"] == {"available": False}

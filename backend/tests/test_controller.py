@@ -7,6 +7,8 @@ from app.config import REPO_DIR
 from app.controller import ControllerSession, Disclosure, PhraseSet, is_noise, normalize
 from app.prompt import full_answer
 
+from .conftest import without_mood_notes
+
 QUESTIONS = json.loads((REPO_DIR / "eval" / "questions.json").read_text(encoding="utf-8"))
 
 
@@ -144,7 +146,7 @@ def test_responds_only_after_the_transcript(case):
     assert cs.handle({"type": "input_audio_buffer.committed", "item_id": "u1"}) == []
     clock.t = 0.4
     out = cs.handle({"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "transcript": "Do you smoke?"})
-    assert [e["type"] for e in out] == ["response.create"]  # nothing unlocked: no note
+    assert [e["type"] for e in without_mood_notes(out)] == ["response.create"]  # nothing unlocked: no note
     kind, rec = logs[-1]
     assert kind == "controller" and rec["stt_ms"] == 400 and rec["turn"] == 1
 
@@ -236,7 +238,7 @@ def test_noise_next_to_a_real_question(case):
     cs.handle({"type": "input_audio_buffer.committed", "item_id": "u2"})
     cs.handle({"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "transcript": "Okay."})
     out = cs.handle({"type": "conversation.item.input_audio_transcription.completed", "item_id": "u2", "transcript": "Do you smoke?"})
-    assert [e["type"] for e in out] == ["conversation.item.delete", "response.create"]
+    assert [e["type"] for e in without_mood_notes(out)] == ["conversation.item.delete", "response.create"]
     assert logs[-1][0] == "controller" and logs[-1][1]["question"] == "Do you smoke?"
 
 
@@ -308,7 +310,7 @@ def test_failed_transcription_still_gets_an_answer(case):
     cs, logs, _ = session(case)
     cs.handle({"type": "input_audio_buffer.committed", "item_id": "u1"})
     out = cs.handle({"type": "conversation.item.input_audio_transcription.failed", "item_id": "u1", "error": {}})
-    assert [e["type"] for e in out] == ["response.create"]
+    assert [e["type"] for e in without_mood_notes(out)] == ["response.create"]
     assert logs[-1][1]["transcription_failed"] is True
 
 
@@ -340,7 +342,7 @@ def test_watchdog_reply_still_unlocks_what_was_asked(case):
     cs.pending[0].text = "How many cigarettes a day?"  # transcript known, controller slow
     cs.speaking = True  # (pretend we were still waiting)
     out = cs.handle({"type": "response.created", "response": {"id": "w1", "metadata": {"source": "watchdog"}}})
-    assert [e["type"] for e in out] == ["conversation.item.create"]
+    assert [e["type"] for e in without_mood_notes(out)] == ["conversation.item.create"]
     assert "smoking" in cs.unlocked
     assert logs[-1][0] == "controller_bypassed" and logs[-1][1]["source"] == "watchdog"
 
@@ -350,7 +352,7 @@ def test_late_transcript_of_a_bypassed_turn_still_unlocks(case):
     cs.handle({"type": "input_audio_buffer.committed", "item_id": "u1"})
     cs.handle({"type": "response.created", "response": {"id": "w1", "metadata": {"source": "watchdog"}}})
     out = cs.handle({"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "transcript": "Does it spread anywhere?"})
-    assert [e["type"] for e in out] == ["conversation.item.create"]
+    assert [e["type"] for e in without_mood_notes(out)] == ["conversation.item.create"]
     assert logs[-1][0] == "controller_late_transcript"
 
 
@@ -379,7 +381,7 @@ def test_lost_transcript_times_out(case):
     assert cs.tick() == []
     clock.t = 3.0
     out = cs.tick()
-    assert [e["type"] for e in out] == ["response.create"]
+    assert [e["type"] for e in without_mood_notes(out)] == ["response.create"]
     assert ("transcript_timeout", {"item_id": "u1"}) in logs
 
 
@@ -387,7 +389,7 @@ def test_after_reconnect_releases_held_events(case):
     cs, _, _ = session(case)
     cs.handle({"type": "response.created", "response": {"id": "r1", "metadata": {"source": "controller"}}})
     ask(cs, "u2", "Does it spread anywhere?")  # held behind r1
-    assert [e["type"] for e in cs.after_reconnect()] == ["conversation.item.create", "response.create"]
+    assert [e["type"] for e in without_mood_notes(cs.after_reconnect())] == ["conversation.item.create", "response.create"]
     assert cs.response_active is False
 
 

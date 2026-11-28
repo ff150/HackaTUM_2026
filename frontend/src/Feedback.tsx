@@ -4,7 +4,8 @@
 //    answer key, communication, the transcript with the facts each question unlocked
 // 3. the AI coach panel (optional, separate call, never changes the score)
 import { useEffect, useState, type CSSProperties } from "react";
-import { getCoach, getFeedback, type CoachReport, type FeedbackFact, type FeedbackReport, type SessionStats, type Verdict } from "./api";
+import { getCoach, getFeedback, type CoachReport, type FeedbackFact, type FeedbackMood, type FeedbackReport, type SessionStats, type Verdict } from "./api";
+import { criterionLabel, describeChange, describeSignals } from "./mood";
 
 type Props = {
   sessionId: string;
@@ -13,6 +14,40 @@ type Props = {
 };
 
 const VERDICT_LABEL: Record<Verdict, string> = { correct: "correct", close: "close", wrong: "not it" };
+
+/** Show how the patient felt and which questions moved the mood; not scored, the student only heard it during the call. */
+function MoodSection({ mood, name }: { mood: Extract<FeedbackMood, { available: true }>; name: string }) {
+  const criteria = Object.entries(mood.by_criterion);
+  return (
+    <>
+      <h3>How {name} felt</h3>
+      <p className="muted">
+        Not part of the score. Peak anxiety {mood.peak.anxiety}/4, peak irritation {mood.peak.irritation}/4
+        {mood.opened ? `, and ${name} opened up about the real worry.` : `; ${name} never opened up about the real worry.`}
+      </p>
+      {criteria.length > 0 && (
+        <p className="muted small">
+          {criteria
+            .map(([c, n]) => `${criterionLabel(c)}: ${n.calming} calming, ${n.upsetting} upsetting`)
+            .join(" · ")}
+        </p>
+      )}
+      {mood.changes.length === 0 ? (
+        <p className="muted">Nothing you said changed how {name} felt.</p>
+      ) : (
+        <ul className="fb-list">
+          {mood.changes.map((c) => (
+            <li key={c.turn}>
+              <b>Question {c.turn}:</b> {describeChange(c.before, c.after)}{" "}
+              <span className="muted">· {describeSignals(c.signals)}</span>
+              {c.question && <div className="fb-quote">“{c.question}”</div>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
 
 function Bar({ label, points, max }: { label: string; points: number; max: number }) {
   const pct = max ? Math.round((points / max) * 100) : 0;
@@ -326,6 +361,8 @@ export default function Feedback({ sessionId, accessCode, llmEnabled }: Props) {
         {r.communication.stats.student_talk_share != null &&
           ` · you spoke ${Math.round(r.communication.stats.student_talk_share * 100)}% of the words`}
       </p>
+
+      {r.mood?.available && <MoodSection mood={r.mood} name={r.persona.name.split(" ")[0]} />}
 
       {llmEnabled && r.llm_available && (
         <>

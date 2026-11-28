@@ -254,6 +254,7 @@ class _Pending:
     failed: bool = False
     t_stopped: float | None = None
     t_transcript: float | None = None
+    speech_seconds: float = 0.0  # how long the student spoke; 0 when unknown (mood.py: pace)
 
 
 @dataclass
@@ -285,9 +286,17 @@ class ControllerSession:
     cut_off: bool = False  # the last reply was stopped by voice activity before it finished
     resumes_in_a_row: int = 0
     _t_stopped: float | None = None
+    mood: Any = field(init=False)  # mood.MoodEngine: how the way the student talks changes his delivery
+    _speech_start_ms: int = -1
+    _t_started: float = 0.0
+    _speech_seconds: float = 0.0
+    _heard_ms: int = 0  # how much of the last reply played before the student cut in (mood.py)
 
     def __post_init__(self) -> None:
+        from .mood import MoodEngine  # here, not at the top: mood.py builds on this module's PhraseSet
+
         self.disclosure = Disclosure(self.case, self.persona)
+        self.mood = MoodEngine(self.case, self.persona)
 
     @property
     def unlocked(self) -> list[str]:
@@ -311,13 +320,18 @@ class ControllerSession:
         now = self.clock()
         if t == "input_audio_buffer.speech_started":
             self.speaking = True
+            self._speech_start_ms = event.get("audio_start_ms", -1)
+            self._t_started = now
         elif t == "input_audio_buffer.speech_stopped":
             self.speaking = False
             self._t_stopped = now
+            self._speech_seconds = self._measure_speech(event, now)
         elif t == "input_audio_buffer.committed":
             item = event.get("item_id")
             if item and not any(p.item_id == item for p in self.pending):
-                self.pending.append(_Pending(item, t_committed=now, t_stopped=self._t_stopped))
+                self.pending.append(_Pending(item, t_committed=now, t_stopped=self._t_stopped,
+                                             speech_seconds=self._speech_seconds))
+                self._speech_seconds = 0.0
             self.speaking = False
         elif t in ("conversation.item.input_audio_transcription.completed", "conversation.item.input_audio_transcription.failed"):
             item = event.get("item_id")
@@ -331,6 +345,7 @@ class ControllerSession:
         elif t == "response.created":
             self.response_active = True
             self.cut_off = False  # a new reply replaces the one that was cut off
+            self._heard_ms = 0
             meta = (event.get("response") or {}).get("metadata") or {}
             ours = meta.get("source") == "controller" if meta else self.awaiting_created > 0
             if ours:
@@ -346,6 +361,7 @@ class ControllerSession:
                 return out
         elif t == "conversation.item.truncated":
             self.cut_off = True  # stopped while playing; the model keeps only what was heard
+            self._heard_ms = int(event.get("audio_end_ms") or 0)
         elif t == "response.output_audio_transcript.done":
             self.last_patient_reply = event.get("transcript") or ""
         elif t == "error":
@@ -399,6 +415,28 @@ class ControllerSession:
             for u in unlocks
         ]
 
+    def _measure_speech(self, stopped: dict[str, Any], now: float) -> float:
+        """Return how long the student spoke: from the audio offsets when the event has them, else the clock."""
+        start = stopped.get("audio_start_ms", self._speech_start_ms)
+        end = stopped.get("audio_end_ms", -1)
+        if isinstance(start, int) and isinstance(end, int) and 0 <= start < end:
+            return (end - start) / 1000
+        return now - self._t_started if self._t_started else 0.0
+
+    def _update_mood(self, question: str, unlocks: list[Unlock], speech_seconds: float = 0.0,
+                     heard_ms: int = 0) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """Move the mood by this question; on a change, tell the live model with a private note."""
+        change = self.mood.update(question, self.turn, [self.case.fact(u.fact) for u in unlocks],
+                                  self.last_patient_reply, speech_seconds, heard_ms)
+        notes: list[dict[str, Any]] = []
+        if change.changed and self.delivery == "item":
+            notes.append({
+                "type": "conversation.item.create",
+                "item": {"type": "message", "role": "system",
+                         "content": [{"type": "input_text", "text": self.mood.mood_note()}]},
+            })
+        return notes, change.as_log()
+
     def _bypass(self, source: str) -> list[dict[str, Any]]:
         """Someone else (the browser watchdog) started a reply. Don't answer the same turn
         twice, but still unlock what was asked so later turns know it."""
@@ -424,6 +462,7 @@ class ControllerSession:
         self.turn += 1
         decision = self.disclosure.process(question, self.turn, self.previous_question, self.last_patient_reply)
         self.previous_question = question
+        mood_notes, mood = self._update_mood(question, decision.unlocked_now)
         self.log(
             kind,
             turn=self.turn,
@@ -431,16 +470,18 @@ class ControllerSession:
             question=question,
             unlocked_now=[{"fact": u.fact, "via": u.via} for u in decision.unlocked_now],
             held=decision.held,
+            mood=mood,
             **extra,
         )
-        return self._notes(decision.unlocked_now)
+        return [*self._notes(decision.unlocked_now), *mood_notes]
 
     def _response(self, reason: str = "") -> dict[str, Any]:
         response: dict[str, Any] = {"metadata": {"source": "controller", "turn": str(self.turn)}}
         if reason:
             response["metadata"]["reason"] = reason
         if self.delivery == "instructions":
-            response["instructions"] = build_instructions(self.case, self.persona, "controller", self.unlocked)
+            response["instructions"] = build_instructions(self.case, self.persona, "controller", self.unlocked,
+                                                          mood_section=self.mood.mood_section())
         self.awaiting_created += 1
         return {"type": "response.create", "response": response}
 
@@ -466,6 +507,7 @@ class ControllerSession:
         noise = [p for p in self.pending if not p.failed and is_noise(p.text or "")]
         asked = [p for p in self.pending if p not in noise]
         deletes = self._skip_noise(noise)
+        heard_ms, self._heard_ms = self._heard_ms, 0  # a cough that cut him off is no interruption
         if not asked:
             self.pending.clear()
             if not self.cut_off or self.resumes_in_a_row >= MAX_RESUMES_IN_A_ROW:
@@ -485,7 +527,9 @@ class ControllerSession:
         self.turn += 1
         t0 = time.perf_counter()
         decision = self.disclosure.process(question, self.turn, self.previous_question, self.last_patient_reply)
-        out = [*self._notes(decision.unlocked_now), self._response()]
+        mood_notes, mood = self._update_mood(question, decision.unlocked_now, sum(p.speech_seconds for p in asked),
+                                             heard_ms)
+        out = [*self._notes(decision.unlocked_now), *mood_notes, self._response()]
 
         last = asked[-1]
         stt_ms = None
@@ -502,6 +546,7 @@ class ControllerSession:
             context=decision.context,
             unlocked_total=self.unlocked,
             empathy_shown=self.disclosure.empathy_shown,
+            mood=mood,
             stt_ms=stt_ms,
             decision_ms=round((time.perf_counter() - t0) * 1000, 2),
             delivery=self.delivery,

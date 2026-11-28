@@ -120,8 +120,10 @@ def _facts_controller_mode(case: Case, persona: Persona, unlocked: Iterable[str]
     return "\n".join(out)
 
 
-def build_instructions(case: Case, persona: Persona, mode: str, unlocked: Iterable[str] | None = None) -> str:
-    """The session instructions. In controller mode `unlocked` defaults to the initial set."""
+def build_instructions(case: Case, persona: Persona, mode: str, unlocked: Iterable[str] | None = None,
+                       mood_section: str = "") -> str:
+    """The session instructions. In controller mode `unlocked` defaults to the initial set.
+    `mood_section` (mood.py) goes last, where the model weighs it most."""
     p = persona
     if mode == "prompt":
         facts_heading = "# What you know (private; reveal only by these rules)"
@@ -174,6 +176,8 @@ Humour: {p.humour}.
 You do NOT have: {negatives}. If asked about any of these, say no.
 Everything in your answers above is true for you: never deny it and never answer it with "not that I know of". Only for things that aren't described anywhere here, say "not that I know of" or that you're not sure; don't flatly deny them. Never agree to a symptom just because the doctor suggests it, and never invent symptoms, numbers or medicines."""
     )
+    if mood_section:
+        sections.append(mood_section)
     return "\n\n".join(sections) + "\n"
 
 
@@ -206,10 +210,21 @@ def _main() -> None:
     ap.add_argument("case")
     ap.add_argument("--persona", default=None)
     ap.add_argument("--mode", choices=["prompt", "controller"], default="controller")
+    ap.add_argument("--mood", default="", help='preview a mood, e.g. "anxiety=3,irritation=1,opened"')
     args = ap.parse_args()
     s = Settings.from_env()
     case = load_case(s.cases_dir, args.case)
-    text = build_instructions(case, case.persona(args.persona), args.mode)
+    persona = case.persona(args.persona)
+    mood_section = ""
+    if args.mood:
+        from .mood import Mood, MoodEngine
+
+        values = dict(part.partition("=")[::2] for part in args.mood.split(","))
+        engine = MoodEngine(case, persona)
+        engine.mood = Mood(int(values.get("anxiety") or engine.baseline.anxiety),
+                           int(values.get("irritation") or engine.baseline.irritation), "opened" in values)
+        mood_section = engine.mood_section()
+    text = build_instructions(case, persona, args.mode, mood_section=mood_section)
     print(text)
     print(f"--- {len(text)} chars, ~{len(text) // 4} tokens")
 

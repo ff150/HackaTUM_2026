@@ -300,6 +300,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         slog = SessionLog(s.log_dir, sid)
         session = Session(sid, the_case, the_persona, mode, slog, transcribe_model=TRANSCRIBE_MODEL)
         session.info["pipeline"] = "turn"
+        session.info["custom_wording"] = bool(set(override) - {"voice"})
         slog.write(
             "session_started",
             case=the_case.id,

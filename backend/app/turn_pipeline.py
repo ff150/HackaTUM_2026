@@ -16,21 +16,26 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from weakref import WeakValueDictionary
 
 import httpx
 from fastapi import HTTPException
 
 from . import pricing
-from .answer_engine import AnswerEngine, FactTag, bank_patient_id, bank_spoken_text, bank_verdict, speaking_instructions, text_llm
+from .answer_engine import AnswerEngine, FactTag, bank_patient_id, bank_spoken_text, bank_verdict, conversation, speaking_instructions, text_llm
 from .budget import MICROS, Budget
 from .config import Settings
-from .controller import is_noise
+from .controller import answer_question, is_noise, normalize
 from .paid_voice import speak, transcribe, transcription_charge, transcription_reservation
-from .prompt import build_instructions
+from .prompt import build_instructions, full_answer
 from .sessions import Session
+
+from patient_sim.contracts import Turn
+from patient_sim.phase1_context import resolve_question
 
 log = logging.getLogger("vip")
 
@@ -43,7 +48,7 @@ _FAILURES = (httpx.HTTPError, OSError, TimeoutError, ValueError, KeyError, TypeE
 class Answer:
     """The route's result: the words to speak, and where they came from."""
     text: str
-    source: str  # "vector_db" | "llm_fallback"
+    source: str  # "vector_db" | "llm_fallback" | "patient_boundary"
     entry_id: str | None = None
     confidence: float | None = None
     credit: Callable[[], Any] | None = None  # runs once the reply was spoken (a bank answer the controller missed)
@@ -66,6 +71,7 @@ class TurnPipeline:
         self.engine = engine
         self.fact_tags = fact_tags
         self.transport = transport
+        self._learning: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
     def ready(self) -> str | None:
         """Why this server cannot run turns (a configuration problem), or None."""
@@ -93,6 +99,35 @@ class TurnPipeline:
 
     async def _route(self, session: Session, turn: str, turn_id: str, question: str, timing: dict[str, Any],
                      t_search: float, step: list[str], started: set[str]) -> Answer:
+        normalized = normalize(question).strip()
+        if normalized in {"what makes you cry", "what would make you cry", "what usually makes you cry"}:
+            return Answer("Sorry, why do you ask? I'd rather keep that private.", "patient_boundary")
+        controller = session.controller
+        engine = self.engine
+        resolved = resolve_question(question, [Turn(**item) for item in conversation(session.history)])
+        fact = None
+        if engine and controller and resolved == question and not session.info.get("custom_wording"):
+            fact = controller.disclosure.reusable_fact(question)
+        if fact is None or engine is None:
+            return await self._route_uncached(session, turn, turn_id, resolved or question, timing, t_search, step, started)
+
+        patient_id = bank_patient_id(session.case.id, session.persona.id)
+        approved = bank_spoken_text(full_answer(fact, session.persona)).strip()
+        point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, repr((patient_id, fact.id, fact.truth, approved, normalized))))
+        async with self._learning.setdefault(point_id, asyncio.Lock()):
+            cached = await asyncio.to_thread(engine.generated_answer, point_id)
+            if cached and cached == approved:
+                timing["search_ms"] = round((time.perf_counter() - t_search) * 1000, 2)
+                return Answer(cached, "vector_db", point_id)
+            answer = await self._route_uncached(session, turn, turn_id, question, timing, t_search, step, started, approved)
+            if answer.source == "llm_fallback" and answer.text == approved:
+                saved = await asyncio.to_thread(engine.remember_generated, patient_id, point_id, question, answer.text)
+                if saved:
+                    session.log.write("engine_saved", item_id=turn_id, entry_id=point_id, fact=fact.id)
+            return answer
+
+    async def _route_uncached(self, session: Session, turn: str, turn_id: str, question: str, timing: dict[str, Any],
+                              t_search: float, step: list[str], started: set[str], approved: str | None = None) -> Answer:
         controller = session.controller
         patient_id = bank_patient_id(session.case.id, session.persona.id)
         if self.engine is not None and self.engine.has_bank(patient_id):
@@ -114,17 +149,27 @@ class TurnPipeline:
                 session.log.write("engine_skip", item_id=turn_id, question=question, entry_id=hit.entry_id,
                                   fact=tag.fact if tag else None, tier=tag.tier if tag else None)
         timing["search_ms"] = round((time.perf_counter() - t_search) * 1000, 2)
-        return await self._text_answer(session, turn, turn_id, question, timing, step, started)
+        return await self._text_answer(session, turn, turn_id, question, timing, step, started, approved)
 
     async def _text_answer(self, session: Session, turn: str, turn_id: str, question: str, timing: dict[str, Any],
-                           step: list[str], started: set[str]) -> Answer:
+                           step: list[str], started: set[str], approved: str | None) -> Answer:
         step[:] = ["fallback"]
         started.add("fallback")
         controller = session.controller
         model = self.s.fallback_model
         # built after the controller saw the question, so the patient may tell exactly what is unlocked
-        instructions = build_instructions(session.case, session.persona, session.mode, controller.unlocked if controller else None,
-                                          mood_section=controller.mood.mood_section() if controller else "")
+        instructions = build_instructions(session.case, session.persona, session.mode, controller.unlocked if controller else None)
+        instructions += ("\nWhen asked something unrelated to your care, sound briefly puzzled and give a short, "
+                         "harmless answer or ask why it matters. Politely decline intrusive personal questions. "
+                         "Health worries and social or medical history relevant to your care are fair questions. "
+                         "Keep your medical history grounded in the case. For follow-ups, use the most recent "
+                         "relevant question and answer to identify the subject. Stay on that subject and ask "
+                         "what the doctor means if the reference is unclear.\n")
+        if approved:
+            instructions += ("\nIf this approved wording answers the question as asked, reply with it exactly, "
+                             f"without adding a preface or extra detail. Otherwise answer normally.\n{approved}\n")
+        if controller:
+            instructions += f"\n{controller.mood.mood_section()}\n"
         t0 = time.perf_counter()
         async with self._client(15) as client:
             async with asyncio.timeout(16):
@@ -196,6 +241,7 @@ class TurnPipeline:
                 controller.handle({"type": "input_audio_buffer.committed", "item_id": turn_id})
                 controller.handle(transcript_event)
             if question and not ignored and not session.ended:
+                question = controller.disclosure.answer_question(question) if controller else answer_question(question)
                 step[:] = ["route"]
                 answer = await self._route(session, turn, turn_id, question, timing, t_search, step, started)
                 step[:] = ["speech"]

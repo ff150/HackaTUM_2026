@@ -69,5 +69,18 @@ def ingest(client: QdrantClient, enc: Encoders, patient_id: str, entries: list[d
     client.upsert(COLLECTION, points)
 
 
+def store_generated(client: QdrantClient, enc: Encoders, patient_id: str, point_id: str,
+                    question: str, answer: str) -> None:
+    """Keep generated entries outside the authored bank so ingest cannot replace them."""
+    ensure_collection(client)
+    (dense, sparse), = enc.encode_docs([question])
+    client.upsert(COLLECTION, [m.PointStruct(
+        id=point_id,
+        vector={"dense": dense, "bm25": sparse},
+        payload={"patient_id": f"generated/{patient_id}", "entry_id": point_id,
+                 "canonical_question": question, "pre_generated_answer": answer},
+    )], wait=True)
+
+
 def slots_from_payload(p: dict) -> QuerySlots:
     return QuerySlots(**{k: p[k] for k in QuerySlots.model_fields if k in p})

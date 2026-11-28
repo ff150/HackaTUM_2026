@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from .cases import Case, Fact, Persona
+from .cases import DEFAULT_EMPATHY, Case, Fact, Persona
 from .prompt import build_instructions, initially_unlocked, resume_note, unlock_note
 
 _POSSESSIVE = re.compile(r"'s\b")
@@ -72,6 +72,33 @@ class PhraseSet:
             if rx.search(normalized_text):
                 return phrase
         return None
+
+
+_DEFAULT_EMPATHY_PHRASES = PhraseSet(DEFAULT_EMPATHY)
+_LEAD_IN_BREAK = re.compile(r"[,.;:!…]+")
+_ACKNOWLEDGMENT = re.compile(r"(?:oh|ah|ok|okay|right|well|sure|um|uh|hmm|mm|i see|got it)(?:\s+|$)", re.I)
+_SOUNDS_EMPATHIC = re.compile(r"(?:(?:oh|ah|okay|ok)\s+)?(?:that\s+)?sounds\s+(?:(?:really|very)\s+)?(?:worrying|difficult|hard|stressful)\s+", re.I)
+_QUESTION_START = re.compile(r"(?:do|does|did|is|are|was|were|can|could|would|when|where|why|what|how|which|have|has)\b", re.I)
+
+
+def answer_question(transcript: str, empathy: PhraseSet = _DEFAULT_EMPATHY_PHRASES) -> str:
+    """Remove opening acknowledgments and empathy before matching a question."""
+    question = transcript.strip()
+    while boundary := _LEAD_IN_BREAK.search(question):
+        lead = question[:boundary.start()].strip()
+        rest = question[boundary.end():].strip()
+        if not rest or "?" in lead:
+            break
+        while acknowledgment := _ACKNOWLEDGMENT.match(lead):
+            lead = lead[acknowledgment.end():]
+        if lead and not any(rx.match(normalize(lead).strip()) for _, rx in empathy.items):
+            break
+        question = rest
+    if lead_in := _SOUNDS_EMPATHIC.match(question) or _ACKNOWLEDGMENT.match(question):
+        rest = question[lead_in.end():]
+        if _QUESTION_START.match(rest):
+            return rest
+    return question
 
 
 # A question made only of these words has no subject of its own ("How many a day?",
@@ -146,15 +173,38 @@ class Disclosure:
             and all(w in self._function_words or w.isdigit() for w in words)
         )
 
-    def process(self, question: str, turn: int, previous_question: str = "", last_patient_reply: str = "") -> Decision:
+    def answer_question(self, transcript: str) -> str:
+        return answer_question(transcript, self._empathy)
+
+    def reusable_fact(self, question: str) -> Fact | None:
+        """A single, explicit case fact whose full answer this student may hear."""
         q = normalize(question)
-        clauses = [normalize(c) for c in _CLAUSE_SPLIT.split(question or "") if c and c.strip()]
+        clauses = [c for c in _CLAUSE_SPLIT.split(question) if c.strip()]
+        if (len(clauses) != 1 or len(q) > 160 or self.is_bare_follow_up(q) or self._small_talk.first_match(q)
+                or self._empathy.first_match(q) or re.search(r"\b(?:not|never|no|without)\b", q) or "n't " in q):
+            return None
+        topics = self._topics_in(q)
+        matches = [f for f in self.case.facts if not self._not_with[f.id].first_match(q) and (
+            (f.good_question and q == normalize(f.good_question))
+            or self._match(f, q, [q], [topics], topics, {}, "none")
+        )]
+        if len(matches) != 1:
+            return None
+        fact = matches[0]
+        if fact.id in self.unlocked and (not fact.needs_empathy or self.empathy_shown):
+            return fact
+        return None
+
+    def process(self, question: str, turn: int, previous_question: str = "", last_patient_reply: str = "") -> Decision:
+        empathy_now = bool(self._empathy.first_match(normalize(question)))
+        asked = self.answer_question(question)
+        q = normalize(asked)
+        clauses = [normalize(c) for c in _CLAUSE_SPLIT.split(asked) if c.strip()]
         clause_topics = [self._topics_in(c) for c in clauses]
         topics_now: dict[str, str] = {}
         for ct in clause_topics:
             topics_now.update({k: v for k, v in ct.items() if k not in topics_now})
 
-        empathy_now = bool(self._empathy.first_match(q))
         self.empathy_shown = self.empathy_shown or empathy_now
 
         # A bare follow-up continues the topic of the previous question or the patient's last
@@ -162,7 +212,7 @@ class Disclosure:
         context: dict[str, str] = {}
         context_from = "none"
         if not topics_now and self.is_bare_follow_up(q):
-            context = self._topics_in(normalize(previous_question))
+            context = self._topics_in(normalize(self.answer_question(previous_question)))
             for k, v in self._topics_in(normalize(last_patient_reply)).items():
                 context.setdefault(k, v)
             if context:

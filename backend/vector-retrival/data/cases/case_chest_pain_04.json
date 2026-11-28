@@ -1,0 +1,285 @@
+{
+ "patient_id": "case_chest_pain_04",
+ "entries": [
+  {
+   "entry_id": "qa_chief",
+   "canonical_question": "What brings you in today?",
+   "pre_generated_answer": "I've had a sharp pain in my chest.",
+   "alt_questions": [
+    "What is the problem today?",
+    "What made you come in?",
+    "How can I help you today?"
+   ]
+  },
+  {
+   "entry_id": "qa_onset",
+   "canonical_question": "When did the chest pain start?",
+   "pre_generated_answer": "It started about two hours ago while I was mowing the lawn.",
+   "alt_questions": [
+    "When did the chest pain begin?",
+    "When did you first notice the chest pain?",
+    "When did the chest pain come on?"
+   ]
+  },
+  {
+   "entry_id": "qa_duration",
+   "canonical_question": "How long has the chest pain lasted?",
+   "pre_generated_answer": "It has been going on for about two hours without letting up.",
+   "alt_questions": [
+    "How long have you had the chest pain?",
+    "How long has the chest pain been going on?",
+    "For how long have you had chest pain?"
+   ]
+  },
+  {
+   "entry_id": "qa_sharp",
+   "canonical_question": "Is the chest pain sharp?",
+   "pre_generated_answer": "Yes, it feels sharp, like a stabbing.",
+   "alt_questions": [
+    "Is the chest pain stabbing?",
+    "Would you call the chest pain sharp?"
+   ]
+  },
+  {
+   "entry_id": "qa_pressure",
+   "canonical_question": "Does the chest pain feel like pressure?",
+   "pre_generated_answer": "No, it's not a pressure. It is more of a stabbing pain.",
+   "alt_questions": [
+    "Is the chest pain a pressure?",
+    "Is the chest pain squeezing?",
+    "Does the chest pain feel tight?"
+   ]
+  },
+  {
+   "entry_id": "qa_severity",
+   "canonical_question": "How bad is the chest pain on a scale of one to ten?",
+   "pre_generated_answer": "About a seven out of ten right now.",
+   "alt_questions": [
+    "How severe is the chest pain on a scale of one to ten?",
+    "How intense is the chest pain out of ten?"
+   ]
+  },
+  {
+   "entry_id": "qa_rad_left",
+   "canonical_question": "Does the chest pain spread to your left arm?",
+   "pre_generated_answer": "No, it stays in my chest.",
+   "alt_questions": [
+    "Does the chest pain travel to your left arm?",
+    "Does the chest pain move into your left arm?",
+    "Does the chest pain go down your left arm?"
+   ]
+  },
+  {
+   "entry_id": "qa_rad_right",
+   "canonical_question": "Does the chest pain spread to your right arm?",
+   "pre_generated_answer": "No, it stays in my chest.",
+   "alt_questions": [
+    "Does the chest pain travel to your right arm?",
+    "Does the chest pain go down your right arm?"
+   ]
+  },
+  {
+   "entry_id": "qa_rad_jaw",
+   "canonical_question": "Does the chest pain spread to your jaw?",
+   "pre_generated_answer": "No, I don't feel it in my jaw.",
+   "alt_questions": [
+    "Does the chest pain travel to your jaw?",
+    "Does the chest pain move into your jaw?"
+   ]
+  },
+  {
+   "entry_id": "qa_worse",
+   "canonical_question": "Does anything make the chest pain worse?",
+   "pre_generated_answer": "Taking a deep breath makes it noticeably sharper.",
+   "alt_questions": [
+    "Is there anything that makes the chest pain worse?",
+    "What makes the chest pain worse?"
+   ]
+  },
+  {
+   "entry_id": "qa_better",
+   "canonical_question": "Does anything make the chest pain better?",
+   "pre_generated_answer": "Sitting still and leaning forward helps a little.",
+   "alt_questions": [
+    "Is there anything that makes the chest pain better?",
+    "What makes the chest pain better?",
+    "What relieves the chest pain?"
+   ]
+  },
+  {
+   "entry_id": "qa_breath_pain",
+   "canonical_question": "Is the chest pain worse when you take a deep breath?",
+   "pre_generated_answer": "Yes, a deep breath makes it sharper.",
+   "alt_questions": [
+    "Does the chest pain get worse when you breathe in deeply?",
+    "Does a deep breath make the chest pain worse?"
+   ]
+  },
+  {
+   "entry_id": "qa_dyspnea",
+   "canonical_question": "Are you short of breath?",
+   "pre_generated_answer": "A little, yes, mostly when I walk.",
+   "alt_questions": [
+    "Do you have shortness of breath?",
+    "Do you feel short of breath?",
+    "Are you having difficulty breathing?"
+   ]
+  },
+  {
+   "entry_id": "qa_nausea",
+   "canonical_question": "Do you have nausea?",
+   "pre_generated_answer": "No, I don't feel sick to my stomach.",
+   "alt_questions": [
+    "Do you feel sick?",
+    "Do you feel nauseous?",
+    "Have you felt sick to your stomach?"
+   ]
+  },
+  {
+   "entry_id": "qa_vomit",
+   "canonical_question": "Have you been vomiting?",
+   "pre_generated_answer": "No, I haven't thrown up.",
+   "alt_questions": [
+    "Have you been throwing up?",
+    "Have you vomited?"
+   ]
+  },
+  {
+   "entry_id": "qa_sweat",
+   "canonical_question": "Are you sweating?",
+   "pre_generated_answer": "A bit, I felt clammy when it started.",
+   "alt_questions": [
+    "Have you been sweating?",
+    "Do you feel sweaty?"
+   ]
+  },
+  {
+   "entry_id": "qa_fever",
+   "canonical_question": "Do you have a fever?",
+   "pre_generated_answer": "No, I haven't had a fever.",
+   "alt_questions": [
+    "Have you had a fever?",
+    "Do you have a temperature?"
+   ]
+  },
+  {
+   "entry_id": "qa_cough",
+   "canonical_question": "Do you have a cough?",
+   "pre_generated_answer": "A dry cough for the last couple of days.",
+   "alt_questions": [
+    "Have you been coughing?",
+    "Do you have any cough?"
+   ]
+  },
+  {
+   "entry_id": "qa_palp",
+   "canonical_question": "Do you have palpitations?",
+   "pre_generated_answer": "No, my heart doesn't feel like it's racing.",
+   "alt_questions": [
+    "Does your heart feel like it is racing?",
+    "Have you noticed palpitations?"
+   ]
+  },
+  {
+   "entry_id": "qa_dizzy",
+   "canonical_question": "Do you feel dizzy?",
+   "pre_generated_answer": "No, not dizzy.",
+   "alt_questions": [
+    "Do you feel lightheaded?",
+    "Have you been dizzy?"
+   ]
+  },
+  {
+   "entry_id": "qa_smoke",
+   "canonical_question": "Do you smoke?",
+   "pre_generated_answer": "I smoke about ten cigarettes a day.",
+   "alt_questions": [
+    "Do you smoke cigarettes?",
+    "Are you a smoker?"
+   ]
+  },
+  {
+   "entry_id": "qa_alcohol",
+   "canonical_question": "Do you drink alcohol?",
+   "pre_generated_answer": "A couple of beers on the weekend.",
+   "alt_questions": [
+    "Do you drink any alcohol?",
+    "How much alcohol do you drink?"
+   ]
+  },
+  {
+   "entry_id": "qa_family",
+   "canonical_question": "Does anyone in your family have heart disease?",
+   "pre_generated_answer": "My father had a heart attack when he was 58.",
+   "alt_questions": [
+    "Does heart disease run in your family?",
+    "Does your father have heart disease?",
+    "Is there heart disease in your family?"
+   ]
+  },
+  {
+   "entry_id": "qa_htn",
+   "canonical_question": "Do you have hypertension?",
+   "pre_generated_answer": "Yes, my doctor told me my blood pressure is high.",
+   "alt_questions": [
+    "Do you have high blood pressure?",
+    "Have you been told you have hypertension?"
+   ]
+  },
+  {
+   "entry_id": "qa_diabetes",
+   "canonical_question": "Do you have diabetes?",
+   "pre_generated_answer": "No, no diabetes.",
+   "alt_questions": [
+    "Have you been diagnosed with diabetes?",
+    "Do you have sugar diabetes?"
+   ]
+  },
+  {
+   "entry_id": "qa_asthma",
+   "canonical_question": "Do you have asthma?",
+   "pre_generated_answer": "No, I've never had asthma.",
+   "alt_questions": [
+    "Have you been diagnosed with asthma?"
+   ]
+  },
+  {
+   "entry_id": "qa_meds",
+   "canonical_question": "Are you taking any medication?",
+   "pre_generated_answer": "Just a blood pressure pill in the morning.",
+   "alt_questions": [
+    "Do you take any medications?",
+    "What medications are you taking?",
+    "Are you on any medicines?"
+   ]
+  },
+  {
+   "entry_id": "qa_aspirin",
+   "canonical_question": "Are you taking aspirin?",
+   "pre_generated_answer": "No, I haven't taken any aspirin.",
+   "alt_questions": [
+    "Do you take aspirin?",
+    "Have you taken aspirin?"
+   ]
+  },
+  {
+   "entry_id": "qa_allergy",
+   "canonical_question": "Do you have any allergies?",
+   "pre_generated_answer": "No known allergies.",
+   "alt_questions": [
+    "Are you allergic to anything?",
+    "Do you have any known allergies?"
+   ]
+  },
+  {
+   "entry_id": "qa_past_pain",
+   "canonical_question": "Have you ever had this chest pain before?",
+   "pre_generated_answer": "No, this is the first time.",
+   "alt_questions": [
+    "Have you had this chest pain before?",
+    "Has this chest pain happened before?",
+    "Have you ever had chest pain like this?"
+   ]
+  }
+ ]
+}

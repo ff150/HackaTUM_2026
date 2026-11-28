@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+models/
+review_out/
+.qdrant_data/

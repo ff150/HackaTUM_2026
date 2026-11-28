@@ -1,0 +1,47 @@
+{
+  "patient_id": "case_abdominal_pain_07",
+  "scenes": [
+    {"title": "1. Natural interview flow, with follow-ups that need coreference", "turns": [
+      {"q": "What brings you in today?", "expect": "qa_chief"},
+      {"q": "When did it start?", "expect": "qa_onset"},
+      {"q": "How long has that been going on?", "expect": "qa_duration"},
+      {"q": "Where exactly do you feel it?", "expect": null},
+      {"q": "Is it sharp?", "expect": "qa_sharp"},
+      {"q": "Does it get worse when you move or cough?", "expect": null},
+      {"q": "Do you feel sick?", "expect": "qa_nausea"},
+      {"q": "Have you thrown up?", "expect": "qa_vomit"},
+      {"q": "Have you lost your appetite?", "expect": "qa_appetite"}
+    ]},
+    {"title": "2. Paraphrases of bank questions (should hit)", "turns": [
+      {"q": "How bad is the stomach pain from one to ten?", "expect": "qa_severity"},
+      {"q": "Does anything relieve the belly pain?", "expect": "qa_better"},
+      {"q": "Does the stomach pain go into your back?", "expect": "qa_back"},
+      {"q": "Have you taken any acetaminophen?", "expect": "qa_paracetamol"},
+      {"q": "Are you allergic to anything?", "expect": "qa_allergy"},
+      {"q": "When did you last have your period?", "expect": "qa_period"}
+    ]},
+    {"title": "3. Near-miss traps (a hit here would be a clinical error; must MISS)", "turns": [
+      {"q": "Is the abdominal pain not sharp?", "expect": null},
+      {"q": "Do you not have nausea?", "expect": null},
+      {"q": "Don't you have a fever?", "expect": null},
+      {"q": "Does the abdominal pain spread to your left shoulder?", "expect": null},
+      {"q": "Does your mother have Crohn's disease?", "expect": null},
+      {"q": "Does your aunt smoke?", "expect": null},
+      {"q": "Did you have surgery as a child?", "expect": null},
+      {"q": "Have you taken ibuprofen?", "expect": null},
+      {"q": "Are you allergic to aspirin?", "expect": null},
+      {"q": "Do you have a headache?", "expect": null},
+      {"q": "When did the vomiting start?", "expect": null}
+    ]},
+    {"title": "4. Multi-intent, acronyms and unresolved references (must MISS)", "turns": [
+      {"q": "When did the pain start and does anything make it better?", "expect": null},
+      {"q": "Do you smoke and do you drink alcohol?", "expect": null},
+      {"q": "Any history of PE?", "expect": null},
+      {"q": "Do you have MS?", "expect": null}
+    ]},
+    {"title": "5. Pronoun with nothing to refer to (must MISS: needs clarification)", "fresh_session": true, "turns": [
+      {"q": "When did it start?", "expect": null},
+      {"q": "What about the other one?", "expect": null}
+    ]}
+  ]
+}

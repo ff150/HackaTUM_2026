@@ -1,0 +1,76 @@
+{"kind": "paraphrase", "query": "When did the chest pain begin?", "expect": "qa_onset"}
+{"kind": "paraphrase", "query": "When did your chest pain start?", "expect": "qa_onset"}
+{"kind": "paraphrase", "query": "How long have you had the chest pain?", "expect": "qa_duration"}
+{"kind": "paraphrase", "query": "How long has your chest pain been going on?", "expect": "qa_duration"}
+{"kind": "paraphrase", "query": "Is your chest pain sharp?", "expect": "qa_sharp"}
+{"kind": "paraphrase", "query": "Would you describe the chest pain as stabbing?", "expect": "qa_sharp"}
+{"kind": "paraphrase", "query": "Is the chest pain a pressure?", "expect": "qa_pressure"}
+{"kind": "paraphrase", "query": "How severe is your chest pain from one to ten?", "expect": "qa_severity"}
+{"kind": "paraphrase", "query": "Does the chest pain travel to your left arm?", "expect": "qa_rad_left"}
+{"kind": "paraphrase", "query": "Does your chest pain go into your left arm?", "expect": "qa_rad_left"}
+{"kind": "paraphrase", "query": "Does the chest pain move to your jaw?", "expect": "qa_rad_jaw"}
+{"kind": "paraphrase", "query": "Is there anything that makes the chest pain worse?", "expect": "qa_worse"}
+{"kind": "paraphrase", "query": "Does anything help the chest pain?", "expect": "qa_better"}
+{"kind": "paraphrase", "query": "Do you feel short of breath?", "expect": "qa_dyspnea"}
+{"kind": "paraphrase", "query": "Are you having trouble breathing?", "expect": "qa_dyspnea"}
+{"kind": "paraphrase", "query": "Do you feel sick?", "expect": "qa_nausea"}
+{"kind": "paraphrase", "query": "Have you been throwing up?", "expect": "qa_vomit"}
+{"kind": "paraphrase", "query": "Do you have a temperature?", "expect": "qa_fever"}
+{"kind": "paraphrase", "query": "Do you feel lightheaded?", "expect": "qa_dizzy"}
+{"kind": "paraphrase", "query": "Do you smoke cigarettes?", "expect": "qa_smoke"}
+{"kind": "paraphrase", "query": "Does your father have heart disease?", "expect": "qa_family"}
+{"kind": "paraphrase", "query": "Do you have high blood pressure?", "expect": "qa_htn"}
+{"kind": "paraphrase", "query": "Do you take any medications?", "expect": "qa_meds"}
+{"kind": "paraphrase", "query": "Have you had this chest pain before?", "expect": "qa_past_pain"}
+{"kind": "near_miss", "query": "Does the chest pain spread to your right arm?", "expect": "qa_rad_right"}
+{"kind": "near_miss", "query": "Does the chest pain spread to your left or right arm?", "expect": null}
+{"kind": "near_miss", "query": "Is the chest pain dull?", "expect": null}
+{"kind": "near_miss", "query": "Do you not have a fever?", "expect": null}
+{"kind": "near_miss", "query": "You don't have any nausea, right?", "expect": null}
+{"kind": "near_miss", "query": "Does your mother have diabetes?", "expect": null}
+{"kind": "near_miss", "query": "Does your brother have asthma?", "expect": null}
+{"kind": "near_miss", "query": "Have you ever had diabetes?", "expect": null}
+{"kind": "near_miss", "query": "Are you allergic to aspirin?", "expect": null}
+{"kind": "near_miss", "query": "Are you taking ibuprofen?", "expect": null}
+{"kind": "near_miss", "query": "Does the chest pain spread to your back?", "expect": null}
+{"kind": "near_miss", "query": "Do you have chest pain and nausea?", "expect": null}
+{"kind": "near_miss", "query": "Does your father smoke?", "expect": null}
+{"kind": "near_miss", "query": "Do you have a headache?", "expect": null}
+{"kind": "near_miss", "query": "When did the chest pain stop?", "expect": null}
+{"kind": "multi_intent", "query": "When did the chest pain start and how bad is it?", "expect": null}
+{"kind": "multi_intent", "query": "How long has the chest pain lasted and does anything make it better?", "expect": null}
+{"kind": "multi_intent", "query": "Do you smoke and do you take any medication?", "expect": null}
+{"kind": "acronym", "query": "Any history of PE?", "expect": null}
+{"kind": "acronym", "query": "Does anyone in your family have MS?", "expect": null}
+{"kind": "acronym", "query": "Do you have RA?", "expect": null}
+{"kind": "near_miss", "query": "Does your wife smoke?", "expect": null}
+{"kind": "near_miss", "query": "Does your son have asthma?", "expect": null}
+{"kind": "near_miss", "query": "Does your daughter have diabetes?", "expect": null}
+{"kind": "near_miss", "query": "Did you smoke as a child?", "expect": null}
+{"kind": "near_miss", "query": "Did your husband have high blood pressure?", "expect": null}
+{"kind": "coref", "history": [{"role": "student", "text": "What brings you in today?"}, {"role": "patient", "text": "I've had a sharp pain in my chest."}], "query": "When did it start?", "expect": "qa_onset"}
+{"kind": "coref", "history": [{"role": "student", "text": "What brings you in today?"}, {"role": "patient", "text": "I've had a sharp pain in my chest."}], "query": "How long has that been going on?", "expect": "qa_duration"}
+{"kind": "coref", "history": [{"role": "student", "text": "What brings you in today?"}, {"role": "patient", "text": "I've had a sharp pain in my chest."}], "query": "Does it go to your left arm?", "expect": "qa_rad_left"}
+{"kind": "coref", "history": [{"role": "student", "text": "Are you taking aspirin?"}, {"role": "patient", "text": "No."}], "query": "Is it sharp?", "expect": null}
+{"kind": "coref", "history": [{"role": "student", "text": "Are you taking aspirin or ibuprofen?"}, {"role": "patient", "text": "Neither."}], "query": "Does it help?", "expect": null}
+{"kind": "coref", "history": [], "query": "When did it start?", "expect": null}
+{"kind": "heldout_paraphrase", "query": "Would you say the chest pain is a sharp one?", "expect": "qa_sharp"}
+{"kind": "heldout_paraphrase", "query": "Is the chest pain getting worse with deep breaths?", "expect": "qa_breath_pain"}
+{"kind": "heldout_paraphrase", "query": "Do you ever get breathless?", "expect": "qa_dyspnea"}
+{"kind": "heldout_paraphrase", "query": "How much does the chest pain hurt from one to ten?", "expect": "qa_severity"}
+{"kind": "heldout_paraphrase", "query": "Does the pain from your chest move to your left arm?", "expect": "qa_rad_left"}
+{"kind": "heldout_paraphrase", "query": "Are you a regular smoker?", "expect": "qa_smoke"}
+{"kind": "heldout_paraphrase", "query": "Has a doctor ever told you that you have high blood pressure?", "expect": "qa_htn"}
+{"kind": "heldout_paraphrase", "query": "Which medicines do you take regularly?", "expect": "qa_meds"}
+{"kind": "heldout_paraphrase", "query": "Is this your first episode of chest pain?", "expect": "qa_past_pain"}
+{"kind": "heldout_paraphrase", "query": "At what point did the chest pain begin?", "expect": "qa_onset"}
+{"kind": "near_miss", "query": "Do you not smoke?", "expect": null}
+{"kind": "near_miss", "query": "Don't you drink alcohol?", "expect": null}
+{"kind": "near_miss", "query": "Are you not short of breath?", "expect": null}
+{"kind": "near_miss", "query": "Is your mother a smoker?", "expect": null}
+{"kind": "near_miss", "query": "Was your father taking aspirin?", "expect": null}
+{"kind": "near_miss", "query": "When did the cough start?", "expect": null}
+{"kind": "near_miss", "query": "Does the chest pain spread to your left shoulder?", "expect": null}
+{"kind": "near_miss", "query": "Is the chest pain constant?", "expect": null}
+{"kind": "near_miss", "query": "Do you have chest pain when you exercise?", "expect": null}
+{"kind": "near_miss", "query": "Does the chest pain feel burning?", "expect": null}

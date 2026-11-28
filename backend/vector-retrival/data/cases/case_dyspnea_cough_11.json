@@ -1,0 +1,421 @@
+{
+ "patient_id": "case_dyspnea_cough_11",
+ "entries": [
+  {
+   "entry_id": "chief",
+   "canonical_question": "What brings you in today?",
+   "pre_generated_answer": "I've been getting more and more out of breath, and I can't shake this cough.",
+   "alt_questions": [
+    "What is the problem today?"
+   ]
+  },
+  {
+   "entry_id": "sob_onset",
+   "canonical_question": "When did the shortness of breath start?",
+   "pre_generated_answer": "It crept up over about three months, but it's much worse this last week.",
+   "alt_questions": [
+    "When did you first notice the shortness of breath?"
+   ]
+  },
+  {
+   "entry_id": "sob_progress",
+   "canonical_question": "Is the shortness of breath getting worse?",
+   "pre_generated_answer": "Yes, a few months ago I could walk to the shop, now I stop twice on the way.",
+   "alt_questions": [
+    "Has the shortness of breath been getting worse over time?"
+   ]
+  },
+  {
+   "entry_id": "sob_exertion",
+   "canonical_question": "Does the shortness of breath come on when you walk?",
+   "pre_generated_answer": "Yes, walking up the stairs or a slight hill really gets me.",
+   "alt_questions": [
+    "Are you short of breath when you walk upstairs?"
+   ]
+  },
+  {
+   "entry_id": "sob_rest",
+   "canonical_question": "Are you short of breath at rest?",
+   "pre_generated_answer": "Not usually, only the last two nights when it was bad.",
+   "alt_questions": [
+    "Do you get short of breath when sitting still?"
+   ]
+  },
+  {
+   "entry_id": "sob_flat",
+   "canonical_question": "Is the shortness of breath worse when you lie flat?",
+   "pre_generated_answer": "No, lying flat doesn't change it. I sleep with two pillows out of habit.",
+   "alt_questions": [
+    "Does lying flat make the shortness of breath worse?"
+   ]
+  },
+  {
+   "entry_id": "sob_night",
+   "canonical_question": "Does the shortness of breath wake you at night?",
+   "pre_generated_answer": "No, I haven't woken up gasping.",
+   "alt_questions": [
+    "Do you wake up at night short of breath?"
+   ]
+  },
+  {
+   "entry_id": "sob_sev",
+   "canonical_question": "How bad is the shortness of breath on a scale of one to ten?",
+   "pre_generated_answer": "On a bad day around a seven, on a good day maybe a four.",
+   "alt_questions": [
+    "How severe is the shortness of breath out of ten?"
+   ]
+  },
+  {
+   "entry_id": "sob_worse",
+   "canonical_question": "Does anything make the shortness of breath worse?",
+   "pre_generated_answer": "Cold air, dust and exertion all make it worse.",
+   "alt_questions": [
+    "What makes the shortness of breath worse?"
+   ]
+  },
+  {
+   "entry_id": "sob_better",
+   "canonical_question": "Does anything make the shortness of breath better?",
+   "pre_generated_answer": "Resting and my blue inhaler help a bit.",
+   "alt_questions": [
+    "What makes the shortness of breath better?"
+   ]
+  },
+  {
+   "entry_id": "cough_onset",
+   "canonical_question": "When did the cough start?",
+   "pre_generated_answer": "I've had a smoker's cough for years, but it changed about three weeks ago.",
+   "alt_questions": [
+    "When did the cough begin?"
+   ]
+  },
+  {
+   "entry_id": "cough_dry",
+   "canonical_question": "Is the cough dry?",
+   "pre_generated_answer": "No, it brings up phlegm.",
+   "alt_questions": [
+    "Is it a dry cough?"
+   ]
+  },
+  {
+   "entry_id": "sputum",
+   "canonical_question": "Are you coughing up sputum?",
+   "pre_generated_answer": "Yes, mostly in the mornings.",
+   "alt_questions": [
+    "Do you bring up phlegm when you cough?"
+   ]
+  },
+  {
+   "entry_id": "sputum_colour",
+   "canonical_question": "What color is the sputum?",
+   "pre_generated_answer": "It was clear for years, but lately it's yellow-green.",
+   "alt_questions": [
+    "What colour is the phlegm?"
+   ]
+  },
+  {
+   "entry_id": "blood",
+   "canonical_question": "Are you coughing up blood?",
+   "pre_generated_answer": "No, no blood at all.",
+   "alt_questions": [
+    "Have you noticed blood when you cough?"
+   ]
+  },
+  {
+   "entry_id": "wheeze",
+   "canonical_question": "Do you have wheezing?",
+   "pre_generated_answer": "Yes, a whistling in my chest, especially in the morning.",
+   "alt_questions": [
+    "Do you wheeze?"
+   ]
+  },
+  {
+   "entry_id": "chestpain",
+   "canonical_question": "Do you have chest pain?",
+   "pre_generated_answer": "No chest pain, just tightness when I'm very out of breath.",
+   "alt_questions": [
+    "Have you had any chest pain?"
+   ]
+  },
+  {
+   "entry_id": "fever",
+   "canonical_question": "Do you have a fever?",
+   "pre_generated_answer": "I felt feverish and shivery for two days.",
+   "alt_questions": [
+    "Have you had a fever?"
+   ]
+  },
+  {
+   "entry_id": "nightsweat",
+   "canonical_question": "Do you have night sweats?",
+   "pre_generated_answer": "No, my nights have been fine.",
+   "alt_questions": [
+    "Have you had night sweats?"
+   ]
+  },
+  {
+   "entry_id": "weightloss",
+   "canonical_question": "Have you lost weight?",
+   "pre_generated_answer": "Maybe a few pounds over the last months, I haven't been hungry.",
+   "alt_questions": [
+    "Have you been losing weight?"
+   ]
+  },
+  {
+   "entry_id": "fatigue",
+   "canonical_question": "Do you feel tired?",
+   "pre_generated_answer": "Yes, I'm worn out most of the day.",
+   "alt_questions": [
+    "Have you been feeling exhausted?"
+   ]
+  },
+  {
+   "entry_id": "legswell",
+   "canonical_question": "Do you have swollen ankles?",
+   "pre_generated_answer": "A little swelling at the end of the day, nothing dramatic.",
+   "alt_questions": [
+    "Have you noticed swelling in your legs?"
+   ]
+  },
+  {
+   "entry_id": "palp",
+   "canonical_question": "Do you have palpitations?",
+   "pre_generated_answer": "No, my heart doesn't race.",
+   "alt_questions": [
+    "Have you noticed palpitations?"
+   ]
+  },
+  {
+   "entry_id": "dizzy",
+   "canonical_question": "Do you feel dizzy?",
+   "pre_generated_answer": "No, not dizzy.",
+   "alt_questions": [
+    "Do you feel lightheaded?"
+   ]
+  },
+  {
+   "entry_id": "pmh_copd",
+   "canonical_question": "Do you have COPD?",
+   "pre_generated_answer": "I was told I had chronic bronchitis five years ago, and the inhaler was started then.",
+   "alt_questions": [
+    "Have you been diagnosed with COPD?"
+   ]
+  },
+  {
+   "entry_id": "pmh_asthma",
+   "canonical_question": "Do you have asthma?",
+   "pre_generated_answer": "No, I never had asthma as a child either.",
+   "alt_questions": [
+    "Have you been diagnosed with asthma?"
+   ]
+  },
+  {
+   "entry_id": "pmh_htn",
+   "canonical_question": "Do you have hypertension?",
+   "pre_generated_answer": "Yes, I take a tablet for high blood pressure.",
+   "alt_questions": [
+    "Do you have high blood pressure?"
+   ]
+  },
+  {
+   "entry_id": "pmh_hf",
+   "canonical_question": "Do you have heart failure?",
+   "pre_generated_answer": "No, nobody has ever told me that.",
+   "alt_questions": [
+    "Have you been diagnosed with heart failure?"
+   ]
+  },
+  {
+   "entry_id": "pmh_diabetes",
+   "canonical_question": "Do you have diabetes?",
+   "pre_generated_answer": "No diabetes, my sugar was fine at the last check.",
+   "alt_questions": [
+    "Have you been diagnosed with diabetes?"
+   ]
+  },
+  {
+   "entry_id": "pmh_tb",
+   "canonical_question": "Have you ever had tuberculosis?",
+   "pre_generated_answer": "No, never.",
+   "alt_questions": [
+    "Have you ever been diagnosed with tuberculosis?"
+   ]
+  },
+  {
+   "entry_id": "pmh_pneum",
+   "canonical_question": "Have you ever had pneumonia?",
+   "pre_generated_answer": "Yes, once about eight years ago, I was in hospital for it.",
+   "alt_questions": [
+    "Have you had pneumonia before?"
+   ]
+  },
+  {
+   "entry_id": "pmh_surgery",
+   "canonical_question": "Have you had any surgery before?",
+   "pre_generated_answer": "Only my appendix out as a teenager.",
+   "alt_questions": [
+    "Have you ever had surgery?"
+   ]
+  },
+  {
+   "entry_id": "pmh_hosp",
+   "canonical_question": "Have you been in hospital before?",
+   "pre_generated_answer": "For the pneumonia, and the appendix when I was young.",
+   "alt_questions": [
+    "Have you ever been admitted to hospital?"
+   ]
+  },
+  {
+   "entry_id": "meds",
+   "canonical_question": "Are you taking any medication?",
+   "pre_generated_answer": "A blue inhaler when I need it, and a blood pressure tablet each morning.",
+   "alt_questions": [
+    "What medications are you taking?"
+   ]
+  },
+  {
+   "entry_id": "inhaler",
+   "canonical_question": "Do you use an inhaler?",
+   "pre_generated_answer": "Yes, a blue one that I use when I get breathless.",
+   "alt_questions": [
+    "Do you have an inhaler?"
+   ]
+  },
+  {
+   "entry_id": "inhaler_freq",
+   "canonical_question": "How often do you use your inhaler?",
+   "pre_generated_answer": "Four or five times a day lately, it used to be about twice.",
+   "alt_questions": [
+    "How often do you need your inhaler?"
+   ]
+  },
+  {
+   "entry_id": "lisinopril",
+   "canonical_question": "Are you taking lisinopril?",
+   "pre_generated_answer": "Yes, that's my blood pressure tablet, ten milligrams.",
+   "alt_questions": [
+    "Do you take lisinopril?"
+   ]
+  },
+  {
+   "entry_id": "allergy",
+   "canonical_question": "Do you have any allergies?",
+   "pre_generated_answer": "I'm allergic to penicillin, it gave me a rash.",
+   "alt_questions": [
+    "Are you allergic to anything?"
+   ]
+  },
+  {
+   "entry_id": "allergy_pen",
+   "canonical_question": "Are you allergic to penicillin?",
+   "pre_generated_answer": "Yes, I came out in hives when I was in my thirties.",
+   "alt_questions": [
+    "Is penicillin a problem for you?"
+   ]
+  },
+  {
+   "entry_id": "fam_lung",
+   "canonical_question": "Does anyone in your family have lung disease?",
+   "pre_generated_answer": "My father had emphysema, he smoked too.",
+   "alt_questions": [
+    "Does lung disease run in your family?"
+   ]
+  },
+  {
+   "entry_id": "fam_heart",
+   "canonical_question": "Does anyone in your family have heart disease?",
+   "pre_generated_answer": "My brother had a heart attack at 60.",
+   "alt_questions": [
+    "Does heart disease run in your family?"
+   ]
+  },
+  {
+   "entry_id": "fam_cancer",
+   "canonical_question": "Does anyone in your family have cancer?",
+   "pre_generated_answer": "My mother had breast cancer in her seventies.",
+   "alt_questions": [
+    "Does cancer run in your family?"
+   ]
+  },
+  {
+   "entry_id": "smoke",
+   "canonical_question": "Do you smoke?",
+   "pre_generated_answer": "Yes, I still smoke, about fifteen a day.",
+   "alt_questions": [
+    "Are you a smoker?"
+   ]
+  },
+  {
+   "entry_id": "smoke_amount",
+   "canonical_question": "How many cigarettes do you smoke a day?",
+   "pre_generated_answer": "About fifteen, and I've smoked since I was seventeen.",
+   "alt_questions": [
+    "How much do you smoke?"
+   ]
+  },
+  {
+   "entry_id": "smoke_quit",
+   "canonical_question": "Have you ever tried to quit smoking?",
+   "pre_generated_answer": "Twice, but I started again both times.",
+   "alt_questions": [
+    "Have you tried to stop smoking?"
+   ]
+  },
+  {
+   "entry_id": "alcohol",
+   "canonical_question": "Do you drink alcohol?",
+   "pre_generated_answer": "Two or three pints at the weekend.",
+   "alt_questions": [
+    "How much alcohol do you drink?"
+   ]
+  },
+  {
+   "entry_id": "work",
+   "canonical_question": "What do you do for work?",
+   "pre_generated_answer": "I'm retired now, I was a builder for forty years.",
+   "alt_questions": [
+    "What is your occupation?"
+   ]
+  },
+  {
+   "entry_id": "asbestos",
+   "canonical_question": "Have you been exposed to asbestos?",
+   "pre_generated_answer": "Probably, on old building sites, we didn't wear masks back then.",
+   "alt_questions": [
+    "Have you worked with asbestos?"
+   ]
+  },
+  {
+   "entry_id": "home",
+   "canonical_question": "Who do you live with?",
+   "pre_generated_answer": "No, I live with my wife, in a flat with stairs up to the front door.",
+   "alt_questions": [
+    "Do you live alone?"
+   ]
+  },
+  {
+   "entry_id": "travel",
+   "canonical_question": "Have you travelled recently?",
+   "pre_generated_answer": "No, I haven't left town in over a year.",
+   "alt_questions": [
+    "Have you been abroad recently?"
+   ]
+  },
+  {
+   "entry_id": "sickcontact",
+   "canonical_question": "Have you been around anyone who is sick?",
+   "pre_generated_answer": "My grandson had a cold last week.",
+   "alt_questions": [
+    "Has anyone around you been unwell?"
+   ]
+  },
+  {
+   "entry_id": "function",
+   "canonical_question": "Does it limit your daily activities?",
+   "pre_generated_answer": "Yes, I can't do the garden any more and I avoid the stairs.",
+   "alt_questions": [
+    "How does the breathing problem affect your daily life?"
+   ]
+  }
+ ]
+}

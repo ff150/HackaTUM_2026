@@ -1,0 +1,484 @@
+{
+ "_licence": "Hand-curated seed vocabulary, no UMLS/SNOMED content. Extend from CHV/MeSH (open) only.",
+ "lay_terms": {
+  "short of breath": "dyspnea",
+  "shortness of breath": "dyspnea",
+  "breathless": "dyspnea",
+  "trouble breathing": "dyspnea",
+  "difficulty breathing": "dyspnea",
+  "throwing up": "vomiting",
+  "being sick": "vomiting",
+  "feel sick": "nausea",
+  "heart attack": "myocardial infarction",
+  "high blood pressure": "hypertension",
+  "sugar diabetes": "diabetes",
+  "blood thinner": "anticoagulant",
+  "light headed": "dizziness",
+  "lightheaded": "dizziness",
+  "temperature": "fever",
+  "thrown up": "vomiting",
+  "threw up": "vomiting",
+  "throw up": "vomiting",
+  "been sick": "vomiting",
+  "puffer": "inhaler",
+  "water tablets": "diuretic",
+  "breathlessness": "dyspnea",
+  "out of breath": "dyspnea",
+  "winded": "dyspnea",
+  "gasping for breath": "dyspnea",
+  "wiped out": "tired",
+  "worn out": "tired",
+  "run down": "tired",
+  "drained": "tired",
+  "shivers": "fever",
+  "feverish": "fever",
+  "exhausted": "tired"
+ },
+ "symptom": {
+  "chest_pain": [
+   "chest pain",
+   "chest discomfort",
+   "chest tightness",
+   "pain in your chest",
+   "pain in the chest"
+  ],
+  "dyspnea": [
+   "dyspnea"
+  ],
+  "nausea": [
+   "nausea",
+   "nauseous"
+  ],
+  "vomiting": [
+   "vomiting"
+  ],
+  "fever": [
+   "fever",
+   "chills"
+  ],
+  "dizziness": [
+   "dizziness",
+   "dizzy"
+  ],
+  "cough": [
+   "cough",
+   "coughing"
+  ],
+  "sweating": [
+   "sweating",
+   "sweaty"
+  ],
+  "palpitations": [
+   "palpitations"
+  ],
+  "pain": [
+   "pain",
+   "hurt",
+   "hurts",
+   "ache"
+  ],
+  "abdominal_pain": [
+   "abdominal pain",
+   "stomach pain",
+   "belly pain",
+   "tummy pain",
+   "stomach ache",
+   "pain in your stomach",
+   "pain in your belly"
+  ],
+  "diarrhea": [
+   "diarrhea",
+   "diarrhoea",
+   "loose stools"
+  ],
+  "constipation": [
+   "constipation",
+   "constipated"
+  ],
+  "appetite_loss": [
+   "loss of appetite",
+   "lost your appetite",
+   "poor appetite",
+   "off your food"
+  ],
+  "headache": [
+   "headache",
+   "headaches"
+  ],
+  "wheeze": [
+   "wheeze",
+   "wheezing",
+   "wheezy"
+  ],
+  "sputum": [
+   "sputum",
+   "phlegm",
+   "mucus"
+  ],
+  "haemoptysis": [
+   "coughing up blood",
+   "coughing blood",
+   "blood when you cough",
+   "blood in your sputum",
+   "haemoptysis",
+   "hemoptysis"
+  ],
+  "weight_loss": [
+   "dropped weight",
+   "dropping weight",
+   "losing weight",
+   "lost weight",
+   "weight drop",
+   "weight dropping",
+   "weight loss"
+  ],
+  "leg_swelling": [
+   "ankle swelling",
+   "ankles swell",
+   "ankles swollen",
+   "feet swell",
+   "leg swelling",
+   "legs swollen",
+   "swelling in your ankles",
+   "swelling in your legs",
+   "swollen ankles",
+   "swollen feet",
+   "swollen legs"
+  ],
+  "night_sweats": [
+   "night sweats",
+   "sweating at night"
+  ],
+  "fatigue": [
+   "fatigue",
+   "tiredness",
+   "tired",
+   "exhausted"
+  ]
+ },
+ "anatomy": {
+  "chest": [
+   "chest"
+  ],
+  "arm": [
+   "arm",
+   "arms"
+  ],
+  "jaw": [
+   "jaw"
+  ],
+  "back": [
+   "back"
+  ],
+  "neck": [
+   "neck"
+  ],
+  "leg": [
+   "leg",
+   "legs"
+  ],
+  "abdomen": [
+   "abdomen",
+   "stomach",
+   "belly"
+  ],
+  "head": [
+   "head"
+  ],
+  "shoulder": [
+   "shoulder"
+  ]
+ },
+ "drug": {
+  "aspirin": [
+   "aspirin"
+  ],
+  "ibuprofen": [
+   "ibuprofen"
+  ],
+  "metformin": [
+   "metformin"
+  ],
+  "anticoagulant": [
+   "anticoagulant",
+   "warfarin"
+  ],
+  "nitroglycerin": [
+   "nitroglycerin",
+   "gtn"
+  ],
+  "paracetamol": [
+   "paracetamol",
+   "acetaminophen",
+   "tylenol"
+  ],
+  "penicillin": [
+   "penicillin"
+  ],
+  "contraceptive": [
+   "the pill",
+   "contraceptive",
+   "birth control"
+  ],
+  "inhaler": [
+   "inhaler",
+   "salbutamol",
+   "albuterol",
+   "ventolin"
+  ],
+  "lisinopril": [
+   "lisinopril"
+  ],
+  "amlodipine": [
+   "amlodipine"
+  ]
+ },
+ "condition": {
+  "myocardial_infarction": [
+   "myocardial infarction"
+  ],
+  "hypertension": [
+   "hypertension"
+  ],
+  "diabetes": [
+   "diabetes"
+  ],
+  "asthma": [
+   "asthma"
+  ],
+  "cancer": [
+   "cancer"
+  ],
+  "appendicitis": [
+   "appendicitis"
+  ],
+  "crohns_disease": [
+   "crohn's disease",
+   "crohns disease",
+   "bowel disease"
+  ],
+  "copd": [
+   "copd",
+   "chronic obstructive pulmonary disease",
+   "emphysema",
+   "chronic bronchitis"
+  ],
+  "heart_failure": [
+   "heart failure"
+  ],
+  "tuberculosis": [
+   "tuberculosis"
+  ],
+  "pneumonia": [
+   "pneumonia"
+  ]
+ },
+ "laterality": {
+  "left": [
+   "left"
+  ],
+  "right": [
+   "right"
+  ],
+  "bilateral": [
+   "both",
+   "bilateral"
+  ]
+ },
+ "character": {
+  "sharp": [
+   "sharp",
+   "stabbing"
+  ],
+  "dull": [
+   "dull",
+   "aching"
+  ],
+  "burning": [
+   "burning"
+  ],
+  "crushing": [
+   "crushing",
+   "squeezing",
+   "pressure"
+  ],
+  "dry": [
+   "dry"
+  ],
+  "wet": [
+   "wet",
+   "productive",
+   "chesty"
+  ]
+ },
+ "temporal": {
+  "family": [
+   "aunt",
+   "brother",
+   "child",
+   "children",
+   "cousin",
+   "dad",
+   "daughter",
+   "family",
+   "father",
+   "father-in-law",
+   "granddad",
+   "granddaughter",
+   "grandfather",
+   "grandma",
+   "grandmother",
+   "grandpa",
+   "grandparent",
+   "grandparents",
+   "grandson",
+   "husband",
+   "husband's",
+   "kids",
+   "mom",
+   "mother",
+   "mother-in-law",
+   "mum",
+   "nephew",
+   "niece",
+   "parent",
+   "parents",
+   "partner",
+   "relative",
+   "relatives",
+   "sibling",
+   "siblings",
+   "sister",
+   "son",
+   "spouse",
+   "uncle",
+   "wife",
+   "wife's"
+  ],
+  "past": [
+   "as a child",
+   "as a kid",
+   "before",
+   "ever",
+   "ever had",
+   "growing up",
+   "history of",
+   "in the past",
+   "last week",
+   "last year",
+   "previously",
+   "used to",
+   "years ago"
+  ],
+  "onset": [
+   "when did",
+   "when does",
+   "start",
+   "started",
+   "begin",
+   "began",
+   "first notice",
+   "first noticed"
+  ],
+  "duration": [
+   "how long",
+   "how many hours",
+   "how many days"
+  ]
+ },
+ "intents": {
+  "onset": [
+   "\\bwhen did\\b",
+   "\\bwhen do(es)?\\b.*\\b(start|begin)",
+   "\\bhow long ago\\b",
+   "\\bwhen .* (start|begin|began)"
+  ],
+  "duration": [
+   "\\bhow long\\b(?! ago)",
+   "\\bhow many (hours|days|minutes)\\b"
+  ],
+  "severity": [
+   "\\bhow (bad|severe|strong|intense)\\b",
+   "\\bscale\\b",
+   "\\bout of (10|ten)\\b"
+  ],
+  "character": [
+   "\\bwhat (does|do) .* feel like\\b",
+   "\\bdescribe\\b",
+   "\\bwhat kind of\\b"
+  ],
+  "location": [
+   "\\bwhere\\b",
+   "\\bwhich (side|arm|leg)\\b"
+  ],
+  "radiation": [
+   "\\b(radiat|spread|move|travel)"
+  ],
+  "medication": [
+   "\\b(taking|medication|medicines?|pills?|drugs?)\\b"
+  ],
+  "allergy": [
+   "\\ballerg"
+  ],
+  "smoking": [
+   "\\b(smoke|smoking|cigarette)"
+  ],
+  "family_history": [
+   "\\bfamily\\b",
+   "\\b(father|mother|brother|sister|parents?)\\b"
+  ],
+  "aggravating": [
+   "\\b(worse|worsen|aggravat|trigger|brings? on|provoke)\\w*\\b",
+   "\\bmakes? (it|the .*) (worse|hurt)"
+  ],
+  "relieving": [
+   "\\b(better|relieve|relief|help|improve|ease|soothe|alleviate)\\w*\\b"
+  ]
+ },
+ "negation": {
+  "triggers": [
+   "no",
+   "not",
+   "without",
+   "never",
+   "denies",
+   "isn't",
+   "aren't",
+   "don't",
+   "doesn't",
+   "didn't",
+   "haven't",
+   "hasn't",
+   "wasn't",
+   "weren't",
+   "cannot",
+   "can't",
+   "won't"
+  ],
+  "terminators": [
+   "but",
+   "however",
+   "although",
+   "though",
+   "except"
+  ],
+  "window": 5
+ },
+ "implied_anatomy": {
+  "chest_pain": "chest",
+  "abdominal_pain": "abdomen",
+  "headache": "head"
+ },
+ "temporal_regex": {
+  "offset": [
+   "\\bwhen\\b.*\\b(stop|stopped|end|ended|finish|finished)\\b",
+   "\\b(stopped|ended|finished|went away|go away|resolved)\\b"
+  ]
+ },
+ "subsumed_by": {
+  "cough": [
+   "sputum",
+   "haemoptysis"
+  ]
+ }
+}

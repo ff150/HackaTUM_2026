@@ -1,0 +1,230 @@
+{
+ "patient_id": "case_abdominal_pain_07",
+ "entries": [
+  {
+   "entry_id": "qa_chief",
+   "canonical_question": "What brings you in today?",
+   "pre_generated_answer": "I've had a pain in my belly since last night.",
+   "alt_questions": [
+    "What is the problem today?",
+    "How can I help you today?"
+   ]
+  },
+  {
+   "entry_id": "qa_onset",
+   "canonical_question": "When did the abdominal pain start?",
+   "pre_generated_answer": "It began last night around midnight.",
+   "alt_questions": [
+    "When did the abdominal pain begin?",
+    "When did you first notice the stomach pain?"
+   ]
+  },
+  {
+   "entry_id": "qa_location",
+   "canonical_question": "Where is the abdominal pain?",
+   "pre_generated_answer": "It started around my belly button, but now it's low on the right side.",
+   "alt_questions": [
+    "Where do you feel the stomach pain?",
+    "Can you point to where the belly pain is?"
+   ]
+  },
+  {
+   "entry_id": "qa_duration",
+   "canonical_question": "How long have you had the abdominal pain?",
+   "pre_generated_answer": "About fourteen hours now.",
+   "alt_questions": [
+    "How long has the stomach pain been going on?",
+    "For how long have you had abdominal pain?"
+   ]
+  },
+  {
+   "entry_id": "qa_severity",
+   "canonical_question": "How bad is the abdominal pain on a scale of one to ten?",
+   "pre_generated_answer": "About a seven, and it gets worse when I move.",
+   "alt_questions": [
+    "How severe is the stomach pain out of ten?",
+    "How intense is the belly pain on a scale of one to ten?"
+   ]
+  },
+  {
+   "entry_id": "qa_sharp",
+   "canonical_question": "Is the abdominal pain sharp?",
+   "pre_generated_answer": "It began as a dull ache and has become sharper.",
+   "alt_questions": [
+    "Is the stomach pain stabbing?",
+    "Would you call the abdominal pain sharp?"
+   ]
+  },
+  {
+   "entry_id": "qa_dull",
+   "canonical_question": "Is the abdominal pain dull?",
+   "pre_generated_answer": "It was dull at first, but now it's sharper.",
+   "alt_questions": [
+    "Is the stomach pain a dull ache?",
+    "Would you describe the belly pain as dull?"
+   ]
+  },
+  {
+   "entry_id": "qa_back",
+   "canonical_question": "Does the abdominal pain spread to your back?",
+   "pre_generated_answer": "No, it stays in my belly.",
+   "alt_questions": [
+    "Does the stomach pain travel to your back?",
+    "Does the belly pain go into your back?"
+   ]
+  },
+  {
+   "entry_id": "qa_worse",
+   "canonical_question": "Does anything make the abdominal pain worse?",
+   "pre_generated_answer": "Coughing, walking and bumps in the car make it worse.",
+   "alt_questions": [
+    "What makes the stomach pain worse?",
+    "Is there anything that makes the belly pain worse?"
+   ]
+  },
+  {
+   "entry_id": "qa_better",
+   "canonical_question": "Does anything make the abdominal pain better?",
+   "pre_generated_answer": "Lying still with my knees pulled up helps a little.",
+   "alt_questions": [
+    "What makes the stomach pain better?",
+    "Is there anything that relieves the belly pain?"
+   ]
+  },
+  {
+   "entry_id": "qa_nausea",
+   "canonical_question": "Do you have nausea?",
+   "pre_generated_answer": "Yes, I feel sick to my stomach.",
+   "alt_questions": [
+    "Do you feel sick?",
+    "Do you feel nauseous?"
+   ]
+  },
+  {
+   "entry_id": "qa_vomit",
+   "canonical_question": "Have you been vomiting?",
+   "pre_generated_answer": "I threw up once this morning.",
+   "alt_questions": [
+    "Have you been throwing up?",
+    "Have you vomited?"
+   ]
+  },
+  {
+   "entry_id": "qa_fever",
+   "canonical_question": "Do you have a fever?",
+   "pre_generated_answer": "I felt a bit warm earlier, maybe a low fever.",
+   "alt_questions": [
+    "Have you had a fever?",
+    "Do you have a temperature?"
+   ]
+  },
+  {
+   "entry_id": "qa_appetite",
+   "canonical_question": "Have you lost your appetite?",
+   "pre_generated_answer": "Yes, I haven't wanted to eat since last night.",
+   "alt_questions": [
+    "Do you have a poor appetite?",
+    "Have you gone off your food?"
+   ]
+  },
+  {
+   "entry_id": "qa_diarrhea",
+   "canonical_question": "Do you have diarrhea?",
+   "pre_generated_answer": "No, my bowels have been normal.",
+   "alt_questions": [
+    "Have you had diarrhea?",
+    "Have you had loose stools?"
+   ]
+  },
+  {
+   "entry_id": "qa_constip",
+   "canonical_question": "Are you constipated?",
+   "pre_generated_answer": "No, I went normally yesterday.",
+   "alt_questions": [
+    "Do you have constipation?",
+    "Have you been constipated?"
+   ]
+  },
+  {
+   "entry_id": "qa_period",
+   "canonical_question": "When was your last period?",
+   "pre_generated_answer": "About three weeks ago, and it was normal.",
+   "alt_questions": [
+    "When did you last have your period?",
+    "When was your last menstrual period?"
+   ]
+  },
+  {
+   "entry_id": "qa_meds",
+   "canonical_question": "Are you taking any medication?",
+   "pre_generated_answer": "Just the contraceptive pill, and some paracetamol yesterday.",
+   "alt_questions": [
+    "Do you take any medications?",
+    "What medications are you taking?"
+   ]
+  },
+  {
+   "entry_id": "qa_paracetamol",
+   "canonical_question": "Have you taken paracetamol?",
+   "pre_generated_answer": "Yes, two tablets yesterday evening. It didn't help much.",
+   "alt_questions": [
+    "Did you take paracetamol?",
+    "Have you taken any acetaminophen?"
+   ]
+  },
+  {
+   "entry_id": "qa_allergy",
+   "canonical_question": "Do you have any allergies?",
+   "pre_generated_answer": "I'm allergic to penicillin. It gives me a rash.",
+   "alt_questions": [
+    "Are you allergic to anything?",
+    "Do you have any known allergies?"
+   ]
+  },
+  {
+   "entry_id": "qa_past_pain",
+   "canonical_question": "Have you had this abdominal pain before?",
+   "pre_generated_answer": "No, I've never had anything like this.",
+   "alt_questions": [
+    "Has this stomach pain happened before?",
+    "Have you ever had abdominal pain like this?"
+   ]
+  },
+  {
+   "entry_id": "qa_surgery",
+   "canonical_question": "Have you had any surgery before?",
+   "pre_generated_answer": "No, I've never had an operation.",
+   "alt_questions": [
+    "Have you ever had surgery?",
+    "Have you had any operations in the past?"
+   ]
+  },
+  {
+   "entry_id": "qa_family",
+   "canonical_question": "Does anyone in your family have bowel disease?",
+   "pre_generated_answer": "My aunt has Crohn's disease.",
+   "alt_questions": [
+    "Does bowel disease run in your family?",
+    "Is there bowel disease in your family?"
+   ]
+  },
+  {
+   "entry_id": "qa_smoke",
+   "canonical_question": "Do you smoke?",
+   "pre_generated_answer": "No, I've never smoked.",
+   "alt_questions": [
+    "Do you smoke cigarettes?",
+    "Are you a smoker?"
+   ]
+  },
+  {
+   "entry_id": "qa_alcohol",
+   "canonical_question": "Do you drink alcohol?",
+   "pre_generated_answer": "Only socially, a glass of wine now and then.",
+   "alt_questions": [
+    "Do you drink any alcohol?",
+    "How much alcohol do you drink?"
+   ]
+  }
+ ]
+}

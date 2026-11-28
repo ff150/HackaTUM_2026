@@ -2,6 +2,8 @@
 .env
 *.env
 !.env.example
+# server settings from git (no secrets; those live only in /etc/avelios/secrets.env on the server)
+!deploy/*.env
 
 # Python
 backend/.venv/
@@ -12,6 +14,7 @@ __pycache__/
 # Node
 frontend/node_modules/
 frontend/dist/
+frontend/.vite/
 
 # Session logs (one JSONL per session); the example documents the format
 logs/*

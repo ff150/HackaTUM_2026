@@ -111,6 +111,88 @@ h1 {
 .error {
   color: var(--error);
 }
+.ok {
+  color: var(--accent);
+}
+
+.miccheck {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.miccheck-head {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.miccheck-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: end;
+  margin-top: 10px;
+}
+.miccheck-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.miccheck-controls select,
+.miccheck-controls button {
+  font: inherit;
+  padding: 6px 10px;
+  max-width: 100%;
+}
+.meter {
+  position: relative;
+  height: 14px;
+  margin-top: 12px;
+  border-radius: 7px;
+  background: var(--line);
+  overflow: hidden;
+}
+.meter-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 60ms linear;
+}
+.meter-threshold,
+.meter-peak {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+.meter-threshold {
+  background: var(--fg);
+  opacity: 0.6;
+}
+.meter-peak {
+  background: var(--accent);
+  opacity: 0.6;
+}
+.miccheck-facts {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: grid;
+  gap: 4px;
+  font-size: 0.9rem;
+}
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--line);
+  vertical-align: -1px;
+}
+.dot.on {
+  background: var(--accent);
+}
 
 .transcript {
   margin-top: 16px;

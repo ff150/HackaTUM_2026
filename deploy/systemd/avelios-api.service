@@ -1,0 +1,41 @@
+# VIP – Virtual Interview Patient: backend (FastAPI). Installed by bootstrap.sh as
+# /etc/systemd/system/avelios-api.service. Listens on 127.0.0.1 only; nginx proxies /api/ to it.
+[Unit]
+Description=VIP – Virtual Interview Patient backend
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=avelios-api
+Group=avelios-api
+EnvironmentFile=/etc/avelios/app.env
+EnvironmentFile=-/etc/avelios/secrets.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+# /opt/avelios/current switches with every deploy; deploy.sh restarts the service afterwards.
+# One worker: live sessions (controller state, sideband) are kept in this process.
+WorkingDirectory=/opt/avelios/current/backend
+ExecStart=/opt/avelios/venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8096 --workers 1 --no-server-header --proxy-headers --forwarded-allow-ips 127.0.0.1
+Restart=on-failure
+RestartSec=2
+
+# hardening: read-only system, writes only to its log folder, no privileges
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/avelios/logs
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

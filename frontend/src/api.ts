@@ -9,6 +9,7 @@ export type AppConfig = {
   modes: Mode[];
   cases: { id: string; title: string; personas: { id: string; name: string; age: number; style: string; voice: string }[] }[];
   case_errors: Record<string, string>;
+  has_key: boolean;
   access_code_required: boolean;
   watchdog_ms: number;
   vad_silence_ms: number;

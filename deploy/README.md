@@ -1,34 +1,44 @@
-# VIP status page – server
+# VIP – server
 
-The status page (`overview/`) runs on the same server as Gym Grébovka, Montessori and the other projects
-(`46.225.215.2`), next to them but separate: its own Linux user, folders, certificate and GitHub deploy key.
-It uses the base that Grebovka's `server/bootstrap.sh` set up (nginx, certbot, firewall, fail2ban, SSH hardening)
-and never changes it. Same pipeline as MontessoriSP, minus everything a static page doesn't need
-(no service, no port, no database).
+The voice app, its backend and the status page run on the same server as Gym Grébovka, Montessori and the other
+projects (`46.225.215.2`), next to them but separate: own Linux users, folders, certificate, service and GitHub
+deploy key. It uses the base that Grebovka's `server/bootstrap.sh` set up (nginx, certbot, firewall, fail2ban,
+SSH hardening) and never changes it. Same pipeline as MontessoriSP.
 
 | | |
 |---|---|
-| Page | https://avelios-penguins.gymgrebovka.cz (not indexed by search engines) |
+| App | https://avelios-penguins.gymgrebovka.cz (not indexed by search engines) |
+| Status page | https://avelios-penguins.gymgrebovka.cz/status/ |
 | GitHub | https://github.com/ff150/HackaTUM_2026 |
 | DNS | nothing to add: `*.gymgrebovka.cz` already points at the server |
-| Files | `/opt/avelios/` (`current` → the live release with `site/`, `REVISION`; the last 8 releases kept) |
-| Settings | `/etc/avelios/site.env` (from git) |
-| nginx | `sites-available/avelios`, `snippets/avelios-headers.conf` |
+| Ports | 8096 = VIP backend (127.0.0.1 only). Taken by others: 8090–8095 |
+| Files | `/opt/avelios/current` → the live release (`web/` app + `web/status/`, `backend/`, `cases/`, `REVISION`); last 8 kept |
+| Python | `/opt/avelios/venv` → `venvs/<hash of requirements.txt>` (rebuilt only when requirements change) |
+| Backend | systemd `avelios-api` as user `avelios-api`, one worker; logs: `journalctl -u avelios-api`, sessions: `/var/lib/avelios/logs/*.jsonl` |
+| Settings | `/etc/avelios/site.env`, `/etc/avelios/app.env` (from git), `/etc/avelios/secrets.env` (**server only**: OpenAI key, access code) |
+| nginx | `sites-available/avelios`, `snippets/avelios-headers.conf`, `snippets/avelios-proxy.conf` |
 | Certificate | `/etc/letsencrypt/live/avelios/` |
 | GitHub deploy user | `avelios-deploy` (can only upload files and run `deploy.sh`) |
 
 ## Who can change what
 
-- **GitHub (every push to `main`)** runs the checks (backend + frontend tests, shell scripts, nginx config)
-  and deploys the page. Its key can do exactly two things (`ssh-gate.sh`): upload files into `~/incoming`
-  and run `deploy.sh`, which switches to the new release, checks it and rolls back if the checks fail.
-- **You as admin (`bootstrap.sh`)** set up nginx, SSH and the deploy scripts. If a deploy prints
-  `NOTE: the server setup in git changed`, run bootstrap again.
+- **GitHub (every push to `main`)** runs the checks (backend + frontend tests, shell scripts, nginx config) and
+  deploys the app, the backend code and the case files. Its key can do exactly two things (`ssh-gate.sh`): upload
+  files into `~/incoming` and run `deploy.sh`, which builds the Python environment if needed, switches to the new
+  release, restarts the backend, checks everything through nginx and rolls back if a check fails.
+- **You as admin (`bootstrap.sh`)** set up nginx, systemd, SSH, the backend settings (`app.env`) and the deploy
+  scripts. If a deploy prints `NOTE: the server setup in git changed`, run bootstrap again.
+- **Secrets** (`/etc/avelios/secrets.env`) only by hand on the server.
 
-## First setup
+## Safety on a public server
 
-0. Merge the branch into `main` on GitHub (or push to `main`). The first **Actions** run passes the checks and
-   fails the deploy with "Missing secrets" – fine, the secrets come in step 2.
+- `app.env` sets `REQUIRE_ACCESS_CODE=1`: no session can start until `ACCESS_CODE` is set in `secrets.env`, so adding
+  the OpenAI key never opens it to the internet. Everyone starting a session types the code once.
+- Controller mode only (`ALLOWED_MODES=controller`): baseline mode would send the whole case to the browser.
+- nginx limits session starts to 10 per minute per address; the browser hangs up after 20 minutes or 4 idle minutes.
+- The backend listens on 127.0.0.1 only, runs as its own user with a read-only system, and can write only its log folder.
+
+## First setup (or after deploy/ changed)
 
 1. Copy the `deploy` folder to the server (PowerShell, in the `HackaTUM_2026` repo folder):
 
@@ -37,33 +47,36 @@ and never changes it. Same pipeline as MontessoriSP, minus everything a static p
    pscp -i C:\path\to\your_key.ppk $env:TEMP\avelios-deploy.tar.gz frantisek@46.225.215.2:/tmp/
    ```
 
-   Log in with PuTTY, **keep a second PuTTY window open** (the script changes the SSH settings) and run:
+   Log in with PuTTY, **keep a second PuTTY window open** (the script may change the SSH settings) and run:
 
    ```bash
    rm -rf ~/avelios-deploy && mkdir ~/avelios-deploy && tar xzf /tmp/avelios-deploy.tar.gz -C ~/avelios-deploy --strip-components=1
    sudo bash ~/avelios-deploy/bootstrap.sh
    ```
 
-   At the end it prints three values, only once.
+   The first time it prints three values, only once (a re-run keeps the existing key and prints nothing).
 
-2. GitHub → **ff150/HackaTUM_2026** → Settings → Secrets and variables → Actions → New repository secret:
-   `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS`, `AVELIOS_DEPLOY_KEY` (from the bootstrap output).
-   `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS` are the same as for the other projects, but secrets are per repository.
-   Anyone who can push to `main` deploys to the server: keep two-factor sign-in on for everyone in the repo.
+2. Only the first time: GitHub → **ff150/HackaTUM_2026** → Settings → Secrets and variables → Actions:
+   `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS` (**one line**: IP, `ssh-ed25519`, key – if the terminal wrapped it, join
+   it back), `AVELIOS_DEPLOY_KEY` (from the bootstrap output). Keep two-factor sign-in on for everyone who can push to `main`.
 
-3. First deploy: GitHub → **Actions** → **Checks and deploy** → **Run workflow** (branch `main`), or the next push.
-   Then open https://avelios-penguins.gymgrebovka.cz.
+3. Deploy: push to `main`, or GitHub → **Actions** → **Checks and deploy** → **Run workflow** (branch `main`).
+
+4. When the OpenAI key arrives:
+
+   ```bash
+   sudo nano /etc/avelios/secrets.env      # OPENAI_API_KEY=… and ACCESS_CODE=…
+   sudo systemctl restart avelios-api
+   ```
 
 ## Every day
 
 | Task | How |
 |---|---|
-| Update the page | edit `overview/index.html` → push to `main` (live in ~2 minutes). Keep it self-contained: no scripts, no external CSS/JS/fonts (the server's CSP blocks them, the check fails). |
-| Roll back by hand | on the server: `ls /opt/avelios/releases`, then `sudo ln -sfn /opt/avelios/releases/<older> /opt/avelios/current` |
+| Update the app, backend or cases | push to `main` (live in ~3 minutes) |
+| Update the status page | edit `overview/index.html` → push. Keep it self-contained: no scripts or external files (its CSP blocks them, the check fails). |
+| Backend log | `journalctl -u avelios-api -f` |
+| Session logs + report | `ls /var/lib/avelios/logs`; `cd /opt/avelios/current/backend && sudo -u avelios-api LOG_DIR=/var/lib/avelios/logs /opt/avelios/venv/bin/python -m app.report --last 5` |
+| Change the key or the access code | `sudo nano /etc/avelios/secrets.env` → `sudo systemctl restart avelios-api` |
+| Roll back by hand | `ls /opt/avelios/releases`, then `sudo ln -sfn /opt/avelios/releases/<older> /opt/avelios/current && sudo systemctl restart avelios-api` |
 | Changes in `deploy/` | copy the folder again and run `bootstrap.sh` (step 1) |
-
-## Later: the app itself
-
-The voice app (FastAPI backend + React frontend) isn't deployed yet. Planned for M2 on the same pipeline:
-the frontend build next to this page, the backend as a systemd service on port 8096 behind nginx, the OpenAI key in
-`/etc/avelios/secrets.env` (server only), one uvicorn worker (see `docs/m1-controller.md`), and `ACCESS_CODE` set.

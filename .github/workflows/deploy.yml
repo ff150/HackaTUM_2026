@@ -1,6 +1,7 @@
-# VIP – checks on every push and pull request; on main also deploys the status page
-# (overview/ → https://avelios-penguins.gymgrebovka.cz). Manually: Actions → Checks and deploy → Run workflow.
-# Server setup and secrets: deploy/README.md.
+# VIP – checks on every push and pull request; on main also deploys to https://avelios-penguins.gymgrebovka.cz:
+#   /         the voice app (frontend/ build)      /status/   the status page (overview/)
+#   /api/     the backend (backend/app + cases/, systemd service on the server)
+# Manually: Actions → Checks and deploy → Run workflow. Server setup and secrets: deploy/README.md.
 name: Checks and deploy
 
 on:
@@ -13,6 +14,11 @@ on:
 
 permissions:
   contents: read
+
+# explicit bash = "-eo pipefail": a failing command inside a pipe fails the step
+defaults:
+  run:
+    shell: bash
 
 jobs:
   check:
@@ -66,17 +72,23 @@ jobs:
           sudo rm -f /etc/nginx/sites-enabled/*
           bash deploy/render.sh deploy/site.env deploy/nginx/avelios.conf | sudo tee /etc/nginx/sites-enabled/avelios > /dev/null
           sudo mkdir -p /etc/nginx/snippets
-          sudo cp deploy/nginx/avelios-headers.conf /etc/nginx/snippets/
+          sudo cp deploy/nginx/avelios-headers.conf deploy/nginx/avelios-proxy.conf /etc/nginx/snippets/
           sudo nginx -t
 
       - name: Assemble upload
         run: |
-          mkdir -p upload
-          cp -r overview upload/site
+          mkdir -p upload/web/status upload/backend
+          cp -r frontend/dist/. upload/web/
+          cp -r overview/. upload/web/status/
+          cp -r backend/app upload/backend/app
+          cp backend/requirements.txt upload/backend/
+          find upload/backend -name __pycache__ -prune -exec rm -rf {} +
+          cp -r cases upload/cases
           cp -r deploy upload/deploy
           BUILT=$(date -u +%Y-%m-%dT%H:%MZ)
-          sed -i -e "s/__REVISION__/${GITHUB_SHA::7}/g" -e "s/__BUILD_DATE__/$BUILT/g" upload/site/index.html
+          sed -i -e "s/__REVISION__/${GITHUB_SHA::7}/g" -e "s/__BUILD_DATE__/$BUILT/g" upload/web/status/index.html
           echo "${GITHUB_SHA} $BUILT" > upload/REVISION
+          test -f upload/web/index.html && test -f upload/backend/app/main.py
           du -sh upload/*
 
       - uses: actions/upload-artifact@v7
@@ -86,7 +98,7 @@ jobs:
           retention-days: 7
 
   deploy:
-    name: Deploy the status page
+    name: Deploy to the server
     needs: check
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
@@ -124,9 +136,9 @@ jobs:
       - name: Upload files
         working-directory: upload
         # the server only accepts a write-only rsync into ~/incoming (deploy/ssh-gate.sh)
-        run: rsync -rtz --delete -e "ssh $SSH_OPTS" site deploy REVISION "avelios-deploy@$HOST:"
+        run: rsync -rtz --delete -e "ssh $SSH_OPTS" web backend cases deploy REVISION "avelios-deploy@$HOST:"
 
-      - name: Deploy (switch, health check, auto-rollback)
+      - name: Deploy (python env, switch, restart backend, health check, auto-rollback)
         run: ssh $SSH_OPTS "avelios-deploy@$HOST" "deploy ${GITHUB_SHA::7}"
 
       - name: Remove key

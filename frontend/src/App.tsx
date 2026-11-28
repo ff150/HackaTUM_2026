@@ -4,6 +4,7 @@ import { ControllerClient } from "./controllerClient";
 import { responseCost, transcriptionCost } from "./cost";
 import { isExamRequest } from "./exam";
 import { EarLatency, percentile, type LatencySample } from "./latency";
+import MicCheck, { MIC_CONSTRAINTS } from "./MicCheck";
 import { connect, type RealtimeConnection } from "./realtime";
 import { Conversation, type Line, type TurnRecord } from "./turns";
 
@@ -32,20 +33,21 @@ const MODE_LABELS: Record<Mode, string> = {
 
 const OPEN_TIMEOUT_MS = 15_000; // offer accepted but audio never connects: usually a blocked network
 const ACCESS_CODE_KEY = "vip.accessCode";
+const MIC_KEY = "vip.micDeviceId";
 
 const fmtMs = (ms: number | null | undefined) => (ms == null ? "–" : `${ms} ms`);
 
-function loadAccessCode(): string {
+function loadPref(key: string): string {
   try {
-    return localStorage.getItem(ACCESS_CODE_KEY) ?? "";
+    return localStorage.getItem(key) ?? "";
   } catch {
     return "";
   }
 }
 
-function saveAccessCode(code: string) {
+function savePref(key: string, value: string) {
   try {
-    localStorage.setItem(ACCESS_CODE_KEY, code);
+    localStorage.setItem(key, value);
   } catch {
     /* private window: just don't remember it */
   }
@@ -59,7 +61,8 @@ export default function App() {
   const [caseId, setCaseId] = useState("");
   const [personaId, setPersonaId] = useState("");
   const [mode, setMode] = useState<Mode>("controller");
-  const [accessCode, setAccessCode] = useState(loadAccessCode);
+  const [accessCode, setAccessCode] = useState(() => loadPref(ACCESS_CODE_KEY));
+  const [micDeviceId, setMicDeviceId] = useState(() => loadPref(MIC_KEY));
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
   const [netWarning, setNetWarning] = useState("");
@@ -170,9 +173,9 @@ export default function App() {
     let mic: MediaStream | null = null;
     let meter: EarLatency | null = null;
     try {
-      mic = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
+      const audio: MediaTrackConstraints = { ...MIC_CONSTRAINTS };
+      if (micDeviceId) audio.deviceId = { exact: micDeviceId };
+      mic = await navigator.mediaDevices.getUserMedia({ audio });
       const m = new EarLatency(mic, {
         silenceMs: config.vad_silence_ms,
         onSample: (s) => {
@@ -362,13 +365,17 @@ export default function App() {
               disabled={busy}
               onChange={(e) => {
                 setAccessCode(e.target.value);
-                saveAccessCode(e.target.value);
+                savePref(ACCESS_CODE_KEY, e.target.value);
               }}
             />
           </label>
         )}
         <div className="buttons">
-          <button onClick={start} disabled={!config || !caseId || busy}>
+          <button
+            onClick={start}
+            disabled={!config || !caseId || busy || !config.has_key}
+            title={config && !config.has_key ? "No OpenAI key on the server yet" : undefined}
+          >
             Start
           </button>
           <button onClick={() => void stop()} disabled={!busy}>
@@ -376,7 +383,23 @@ export default function App() {
           </button>
         </div>
       </section>
-      <p className="hint">Use headphones, otherwise the patient hears itself. Then greet the patient.</p>
+      {config && !config.has_key ? (
+        <p className="banner">
+          No OpenAI API key on the server yet, so the patient can't talk. You can check the microphone and headphones below.
+          To talk: put the key in <code>backend/.env</code> (<code>OPENAI_API_KEY=</code>) and restart the backend.
+        </p>
+      ) : (
+        <p className="hint">Use headphones, otherwise the patient hears itself. Then greet the patient.</p>
+      )}
+
+      <MicCheck
+        deviceId={micDeviceId}
+        disabled={busy}
+        onDeviceChange={(id) => {
+          setMicDeviceId(id);
+          savePref(MIC_KEY, id);
+        }}
+      />
 
       <section className="metrics">
         <div>

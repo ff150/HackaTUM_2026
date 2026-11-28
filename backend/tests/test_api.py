@@ -28,6 +28,8 @@ def test_health_and_config(settings, fake_openai):
     case = next(x for x in cfg["cases"] if x["id"] == "chest_pain_driver")
     assert [p["id"] for p in case["personas"]] == ["downplayer", "anxious"]
     assert cfg["pricing"]["realtime"]["text_in_cached"] == 0.06
+    assert cfg["has_key"] is True and "sk-test" not in json.dumps(cfg)
+    assert client_for(with_(settings, openai_api_key=""), fake_openai).get("/api/config").json()["has_key"] is False
     # The browser must never receive case facts.
     assert "Twenty a day" not in json.dumps(cfg)
 
@@ -162,6 +164,17 @@ def test_access_code(settings, fake_openai):
     r = c.post("/api/session", params={"mode": "prompt"}, content=SDP_OFFER,
                headers={"Content-Type": "application/sdp", "X-Access-Code": "letmein"})
     assert r.status_code == 200
+
+
+def test_public_server_refuses_sessions_without_an_access_code(settings, fake_openai):
+    c = client_for(with_(settings, require_access_code=True), fake_openai)
+    r = start(c, mode="prompt")
+    assert r.status_code == 503 and "ACCESS_CODE" in r.json()["detail"]
+    assert fake_openai.requests == []
+    c2 = client_for(with_(settings, require_access_code=True, access_code="x"), fake_openai)
+    ok = c2.post("/api/session", params={"mode": "prompt"}, content=SDP_OFFER,
+                 headers={"Content-Type": "application/sdp", "X-Access-Code": "x"})
+    assert ok.status_code == 200
 
 
 def test_upstream_error_hides_the_key(settings):

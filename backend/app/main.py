@@ -133,6 +133,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             "modes": list(s.allowed_modes),
             "cases": cases,
             "case_errors": case_errors,
+            "has_key": bool(s.openai_api_key),  # only whether one is set, never the key
             "access_code_required": bool(s.access_code),
             "transport": s.controller_transport,
             "watchdog_ms": s.watchdog_ms,
@@ -148,6 +149,9 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
 
     @app.post("/api/session")
     async def create_session(request: Request, case: str | None = None, persona: str | None = None, mode: str | None = None) -> Response:
+        if s.require_access_code and not s.access_code:
+            # public server: never let anyone on the internet spend the key
+            raise HTTPException(503, "this server needs ACCESS_CODE in /etc/avelios/secrets.env before sessions can start")
         if s.access_code and not secrets.compare_digest(request.headers.get("x-access-code", ""), s.access_code):
             raise HTTPException(401, "access code required")
         if not s.openai_api_key:

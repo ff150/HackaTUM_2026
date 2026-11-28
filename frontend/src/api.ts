@@ -61,6 +61,19 @@ export async function getConfig(): Promise<AppConfig> {
   return r.json();
 }
 
+/** Header-safe access code. Browsers refuse header values outside ISO-8859-1 (fetch throws
+ *  "String contains non ISO-8859-1 code point"), so check it here and say what's wrong. */
+export function accessCodeHeader(code: string): Record<string, string> {
+  const c = code.trim();
+  if (!c) return {};
+  if (/[^\x20-\x7E]/.test(c)) {
+    throw new Error(
+      "The access code contains a character that can't be sent (an accent like č or ř, an emoji or an invisible character). Retype it using plain letters and digits.",
+    );
+  }
+  return { "X-Access-Code": c };
+}
+
 const SESSION_TIMEOUT_MS = 45_000; // the backend may retry OpenAI a few times (transcription fallback)
 
 export async function createSession(
@@ -69,8 +82,7 @@ export async function createSession(
   accessCode = "",
 ): Promise<SessionInfo> {
   const q = new URLSearchParams(params);
-  const headers: Record<string, string> = { "Content-Type": "application/sdp" };
-  if (accessCode) headers["X-Access-Code"] = accessCode;
+  const headers: Record<string, string> = { "Content-Type": "application/sdp", ...accessCodeHeader(accessCode) };
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), SESSION_TIMEOUT_MS);
   let r: Response;
@@ -165,8 +177,7 @@ export type CoachReport =
     };
 
 async function postJson<T>(url: string, body: unknown, accessCode = ""): Promise<T> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (accessCode) headers["X-Access-Code"] = accessCode;
+  const headers: Record<string, string> = { "Content-Type": "application/json", ...accessCodeHeader(accessCode) };
   let r: Response;
   try {
     r = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });

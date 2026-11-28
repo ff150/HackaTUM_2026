@@ -3,6 +3,7 @@
 Hard rule: ZERO bad hits (wrong entry or false hit). The correct-match floors are a ratchet: raise them when
 matching improves, never lower them to make a failing run pass.
 """
+import os
 import importlib.util
 from collections import Counter
 from pathlib import Path
@@ -25,7 +26,7 @@ SETS = [("match_edge_cases.json", 30), ("match_heldout_cases.json", 12)]
 
 @pytest.fixture(scope="module")
 def pipe():
-    return build_pipeline(Settings(gate_threshold=0.0), QdrantClient(":memory:"), ROOT / "data/cases")
+    return build_pipeline(Settings(gate_threshold=0.0), QdrantClient(os.environ.get("PSIM_TEST_QDRANT_URL") or ":memory:"), ROOT / "data/cases")
 
 
 @pytest.mark.parametrize("name,floor", SETS)

@@ -11,6 +11,7 @@ You rate each reply; the summary tells you where the threshold should sit accord
   --above 8 --below 12   how many accepted / rejected cards to show     --threshold 0.85   gate to compare against
   --early                also list questions that never reached the model (stopped by safety checks)
 """
+import os
 import argparse
 import json
 import logging
@@ -70,7 +71,7 @@ def main():
 
     spec = json.loads((ROOT / "data/eval/borderline_pool.json").read_text(encoding="utf-8"))
     print("Loading models and case banks (a few seconds)...\n")
-    pipe = build_pipeline(Settings(gate_threshold=0.0), QdrantClient(":memory:"), ROOT / "data/cases")
+    pipe = build_pipeline(Settings(gate_threshold=0.0), QdrantClient(os.environ.get("PSIM_TEST_QDRANT_URL") or ":memory:"), ROOT / "data/cases")
     rows = [(q, pipe.match(MatchRequest(session_id=f"b{i}", patient_id=spec["patient_id"], current_question=q)))
             for i, q in enumerate(spec["questions"])]
 

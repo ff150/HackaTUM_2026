@@ -50,6 +50,8 @@ class Settings:
     answer_engine: bool = False  # ANSWER_ENGINE=1: approved answers from the vector bank (spoken with TTS) before the Realtime model
     engine_qdrant_path: str = ""  # empty: backend/vector-retrival/.qdrant_data
     tts_model: str = "gpt-4o-mini-tts"  # speaks bank answers (turn pipeline)
+    fallback: str = "realtime"  # FALLBACK=text: an engine miss is answered by a small text model + TTS (faster), not a Realtime call
+    fallback_model: str = "gpt-4.1-mini"
     vad_threshold: float = 0.8
     vad_prefix_ms: int = 300
     vad_silence_ms: int = 500
@@ -127,6 +129,8 @@ class Settings:
             answer_engine=e.get("ANSWER_ENGINE", "0").strip() == "1",
             engine_qdrant_path=e.get("ENGINE_QDRANT_PATH", d.engine_qdrant_path),
             tts_model=e.get("TTS_MODEL", d.tts_model),
+            fallback=e.get("FALLBACK", d.fallback).strip(),
+            fallback_model=e.get("FALLBACK_MODEL", d.fallback_model),
             vad_threshold=float(e.get("VAD_THRESHOLD", d.vad_threshold)),
             vad_prefix_ms=int(e.get("VAD_PREFIX_MS", d.vad_prefix_ms)),
             vad_silence_ms=int(e.get("VAD_SILENCE_MS", d.vad_silence_ms)),

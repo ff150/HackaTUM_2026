@@ -3,3 +3,4 @@ __pycache__/
 models/
 review_out/
 .qdrant_data/
+.qdrant_server/

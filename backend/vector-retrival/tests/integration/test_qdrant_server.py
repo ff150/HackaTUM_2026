@@ -1,6 +1,6 @@
 """Runs the retrieval path against a real Qdrant server (payload indexes, filters).
 
-  docker run -p 6333:6333 qdrant/qdrant
+  Any Qdrant server works: Docker, or the plain binary (see docs/ENGINE_HANDOFF.md "Bare server")
   PSIM_TEST_QDRANT_URL=http://localhost:6333 uv run pytest tests/integration/test_qdrant_server.py
 """
 import json
@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 
 import pytest
-from qdrant_client import QdrantClient
+from qdrant_client import QdrantClient, models as m
 
 from patient_sim.phase2_nlu import analyze
 from patient_sim.phase3_retrieval.encoders import Encoders
@@ -22,9 +22,12 @@ CASE = json.loads((Path(__file__).parents[2] / "data/cases/case_chest_pain_04.js
 
 def test_server_ingest_filter_and_isolation():
     client, enc = QdrantClient(url=URL), Encoders()
-    client.delete_collection(COLLECTION)
-    ingest(client, enc, CASE["patient_id"], CASE["entries"])
-    q = "Does the chest pain spread to your left arm?"
-    assert search(client, enc, CASE["patient_id"], q, analyze(q))[0].entry_id == "qa_rad_left"
-    assert search(client, enc, "someone_else", q, analyze(q)) == []
-    client.delete_collection(COLLECTION)
+    pid = "pytest_tmp_patient"  # never drop the shared collection: it may hold real banks
+    ingest(client, enc, pid, CASE["entries"])
+    try:
+        q = "Does the chest pain spread to your left arm?"
+        assert search(client, enc, pid, q, analyze(q))[0].entry_id == "qa_rad_left"
+        assert search(client, enc, "someone_else", q, analyze(q)) == []
+    finally:
+        client.delete(COLLECTION, points_selector=m.FilterSelector(filter=m.Filter(must=[
+            m.FieldCondition(key="patient_id", match=m.MatchValue(value=pid))])))

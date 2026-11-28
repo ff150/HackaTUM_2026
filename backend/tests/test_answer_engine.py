@@ -394,3 +394,57 @@ def test_every_persona_has_the_same_questions_except_the_pressing_ones():
     assert ids["stoic"] == ids["chatty"]
     assert ids["brave_face"] - ids["stoic"] == {"qa_fever_pressed", "qa_smoking_pressed"}
     assert ids["stoic"] - ids["brave_face"] == {"qa_smoking_packyears"}
+
+
+# --- FALLBACK=text: a miss is answered by a small text model, spoken with TTS ------------------------------
+
+
+USAGE = {"input_tokens": 900, "output_tokens": 20, "input_tokens_details": {"cached_tokens": 0}}
+
+
+def text_setup(settings, monkeypatch, status=200, body=None, **kw):
+    provider = Provider(monkeypatch)
+    provider.question = "Does it hurt when you cough?"
+    speech = Speech(provider)
+    texts = []
+
+    def handler(request):
+        if request.url.path != "/v1/responses":
+            return speech.handler(request)
+        texts.append(json.loads(request.content))
+        if status >= 400:
+            return httpx.Response(status, json={"error": {"message": "nope"}})
+        return httpx.Response(200, json=body or {"status": "completed", "output_text": "A bit, yes.", "usage": USAGE})
+
+    client = TestClient(create_app(with_(settings, fallback="text", **kw), httpx.MockTransport(handler), engine=FakeEngine()))
+    return client, start(client, mode="controller", case=CASE, persona="chatty"), provider, speech, texts
+
+
+def test_a_miss_is_answered_by_the_text_model_and_spoken_without_a_realtime_call(settings, monkeypatch):
+    client, sid, provider, speech, texts = text_setup(settings, monkeypatch)
+    result = turn(client, sid, wav(2.5)).json()
+    assert result["error"] is None and provider.replies == []
+    (request,) = texts
+    assert request["model"] == "gpt-4.1-mini" and request["input"][-1] == {"role": "user", "content": "Does it hurt when you cough?"}
+    assert "Margaret Ellis" in request["instructions"]  # the persona prompt, built by the caller
+    assert speech.requests[0]["input"] == "A bit, yes."
+    done = by_type(result, "response.done")[0]
+    assert done["source"] == "llm_fallback" and done["matched_entry_id"] is None
+    assert [e["type"] for e in result["events"]][-1] == "response.done" and result["audio"]
+    kinds = {r["kind"] for r in log_of(settings, sid)}
+    assert {"reply_usage", "utterance"} <= kinds
+    assert client.get("/api/budget").json()["pending_usd"] == 0  # nothing left reserved
+
+
+@pytest.mark.parametrize("kw", [dict(status=500), dict(body={"status": "incomplete", "output_text": "A bit, ye", "usage": USAGE}),
+                                dict(body={"status": "completed", "output_text": " ", "usage": USAGE}), dict(fallback_model="nope")])
+def test_when_the_text_model_cannot_answer_the_realtime_model_does(settings, monkeypatch, kw):
+    client, sid, provider, speech, _ = text_setup(settings, monkeypatch, **kw)
+    result = turn(client, sid, wav(2.5)).json()
+    assert len(provider.replies) == 1 and speech.requests == [] and result["error"] is None
+
+
+def test_a_reasoning_model_is_asked_not_to_think(settings, monkeypatch):
+    client, sid, provider, _, texts = text_setup(settings, monkeypatch, fallback_model="gpt-6-luna")
+    turn(client, sid, wav(2.5))
+    assert texts[0]["reasoning"] == {"effort": "none"} and "temperature" not in texts[0] and provider.replies == []

@@ -1,3 +1,4 @@
+import os
 import importlib.util
 from pathlib import Path
 
@@ -18,7 +19,7 @@ PID = "case_chest_pain_04"
 
 @pytest.fixture(scope="module")
 def pipe():
-    return build_pipeline(Settings(), QdrantClient(":memory:"), ROOT / "data/cases")
+    return build_pipeline(Settings(), QdrantClient(os.environ.get("PSIM_TEST_QDRANT_URL") or ":memory:"), ROOT / "data/cases")
 
 
 def ask(pipe, q, hist=()):

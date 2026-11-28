@@ -38,7 +38,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from websockets.exceptions import WebSocketException
 
 from . import pricing
-from .answer_engine import AnswerEngine, bank_patient_id, build_engine, speaking_instructions
+from .answer_engine import AnswerEngine, bank_patient_id, build_engine, speaking_instructions, text_llm
 from .budget import Budget, MICROS
 from .cases import load_case, persona_options, persona_with_traits, scan_cases
 from .config import MODES, Settings
@@ -401,14 +401,54 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         """Phase 1: the approved answer for this question, spoken with TTS in the persona's voice.
         None means "ask the Realtime model": no bank, a miss, the budget, or any problem."""
         patient_id = bank_patient_id(session.case.id, session.persona.id)
-        if engine is None or not engine.has_bank(patient_id):
+        hit = None
+        if engine is not None and engine.has_bank(patient_id):
+            t0 = time.perf_counter()
+            hit = await asyncio.to_thread(engine.answer, session.id, patient_id, question, list(session.history))
+            timing["engine_ms"] = round((time.perf_counter() - t0) * 1000)
+            if hit is None:
+                session.log.write("engine_miss", item_id=turn_id, question=question)
+        if hit is not None:
+            return await speak_reply(session, turn, turn_id, question, hit.reply_text, "vector_db", hit.entry_id, hit.confidence, timing)
+        if s.fallback == "text":
+            return await text_fallback(session, turn, turn_id, question, timing)
+        return None
+
+    async def text_fallback(session: Session, turn: str, turn_id: str, question: str,
+                            timing: dict[str, Any]) -> tuple[list[dict], str] | None:
+        """Phase 5 (FALLBACK=text): a small text model answers in the persona, TTS speaks it. None: use the Realtime model."""
+        model = s.fallback_model
+        if model not in text_llm.RATES:
+            log.warning("FALLBACK_MODEL %r has no price in text_llm.RATES; using the Realtime model", model)
             return None
+        charge = turn + ":fallback"
+        if budget.reserve_charge(charge, text_llm.reservation_micros(model)) != "accepted":
+            return None
+        controller = session.controller
+        # built after the controller saw the question, so the patient may tell exactly what is unlocked
+        instructions = build_instructions(session.case, session.persona, session.mode, controller.unlocked if controller else None)
         t0 = time.perf_counter()
-        hit = await asyncio.to_thread(engine.answer, session.id, patient_id, question, list(session.history))
-        timing["engine_ms"] = round((time.perf_counter() - t0) * 1000)
-        if hit is None:
-            session.log.write("engine_miss", item_id=turn_id, question=question)
+        try:
+            async with httpx.AsyncClient(timeout=15, transport=app.state.http_transport) as client:
+                async with asyncio.timeout(16):
+                    text, usage = await text_llm.generate(client, s.openai_base_url, s.budget_api_key, model, instructions,
+                                                          question, session.history)
+            micros = text_llm.charge_micros(model, usage)
+        except (httpx.HTTPError, OSError, TimeoutError, ValueError, text_llm.FallbackError) as e:
+            if isinstance(e, text_llm.FallbackError) and "returned 4" in str(e):
+                budget.settle(charge, 0)  # refused: nothing was spent; any other failure keeps the hold
+            log.warning("Text fallback for turn %s failed: %s: %s", turn, type(e).__name__, str(e)[:300])
+            session.log.write("turn_error", item_id=turn_id, step="fallback", error=f"{type(e).__name__}: {str(e)[:300]}")
             return None
+        timing["fallback_ms"] = round((time.perf_counter() - t0) * 1000)
+        budget.settle(charge, micros, {"type": "fallback", "model": model, **usage})
+        session.log.write("reply_usage", response_id=f"fallback_{turn_id[:8]}", usage=usage, usd=micros / MICROS, source="server")
+        return await speak_reply(session, turn, turn_id, question, text, "llm_fallback", None, None, timing)
+
+    async def speak_reply(session: Session, turn: str, turn_id: str, question: str, text: str, source: str,
+                          entry_id: str | None, confidence: float | None,
+                          timing: dict[str, Any]) -> tuple[list[dict], str] | None:
+        """Speak `text` with TTS in the persona's voice and shape it like a Realtime reply (events + WAV)."""
         charge = turn + ":tts"
         if budget.reserve_charge(charge, pricing.tts_reservation(s.tts_model)) != "accepted":
             return None  # the Realtime reply was reserved with the turn
@@ -416,7 +456,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         try:
             async with httpx.AsyncClient(timeout=20, transport=app.state.http_transport) as client:
                 async with asyncio.timeout(22):
-                    audio, seconds = await speak(client, s, hit.reply_text, s.voice or session.persona.voice,
+                    audio, seconds = await speak(client, s, text, s.voice or session.persona.voice,
                                                  speaking_instructions(session.persona))
         except (httpx.HTTPError, OSError, TimeoutError, ValueError) as e:
             # A send may have reached OpenAI even if its result was lost: keep the hold, unless it was refused.
@@ -426,22 +466,22 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             session.log.write("turn_error", item_id=turn_id, step="speech", error=f"{type(e).__name__}: {str(e)[:300]}")
             return None
         micros = pricing.tts_micros(s.tts_model, seconds)
-        budget.settle(charge, micros, {"type": "tts", "model": s.tts_model, "tts_seconds": float(seconds), "chars": len(hit.reply_text)})
+        budget.settle(charge, micros, {"type": "tts", "model": s.tts_model, "tts_seconds": float(seconds), "chars": len(text)})
         timing["tts_ms"] = round((time.perf_counter() - t1) * 1000)
         rid, iid = f"resp_bank_{turn_id[:8]}", f"item_bank_{turn_id[:8]}"
         events = [
             {"type": "response.created", "response": {"id": rid, "status": "in_progress"}},
             {"type": "response.output_item.added", "response_id": rid, "item": {"type": "message", "role": "assistant", "id": iid}},
-            {"type": "response.output_audio_transcript.done", "response_id": rid, "item_id": iid, "transcript": hit.reply_text},
+            {"type": "response.output_audio_transcript.done", "response_id": rid, "item_id": iid, "transcript": text},
             {"type": "response.done", "response": {"id": rid, "status": "completed"}, "usd": micros / MICROS,
-             "source": "vector_db", "matched_entry_id": hit.entry_id,
-             "timing": {"engine_ms": timing["engine_ms"], "tts_ms": timing["tts_ms"], "audio_ms": round(float(seconds) * 1000)}},
+             "source": source, "matched_entry_id": entry_id,
+             "timing": {"engine_ms": timing.get("engine_ms"), "fallback_ms": timing.get("fallback_ms"), "tts_ms": timing["tts_ms"], "audio_ms": round(float(seconds) * 1000)}},
         ]
-        timing.update(source="vector_db", matched_entry_id=hit.entry_id, confidence=hit.confidence, audio_ms=round(float(seconds) * 1000))
+        timing.update(source=source, matched_entry_id=entry_id, confidence=confidence, audio_ms=round(float(seconds) * 1000))
         session.log.write("reply_usage", response_id=rid, usage={"type": "tts", "seconds": float(seconds)}, usd=micros / MICROS, source="server")
-        session.log.write("utterance", who="patient", item_id=iid, response_id=rid, text=hit.reply_text, pipeline="turn",
-                          source="vector_db", entry_id=hit.entry_id)
-        session.history.append((question, hit.reply_text))
+        session.log.write("utterance", who="patient", item_id=iid, response_id=rid, text=text, pipeline="turn",
+                          source=source, entry_id=entry_id)
+        session.history.append((question, text))
         session.history = session.history[-8:]
         if session.controller:
             for event in events:

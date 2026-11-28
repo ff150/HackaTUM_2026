@@ -1,3 +1,4 @@
+import os
 import json
 import time
 from pathlib import Path
@@ -42,7 +43,7 @@ class ListLogger:
 
 @pytest.fixture(scope="module")
 def pipe():
-    return build_pipeline(Settings(), QdrantClient(":memory:"), ROOT / "data/cases")
+    return build_pipeline(Settings(), QdrantClient(os.environ.get("PSIM_TEST_QDRANT_URL") or ":memory:"), ROOT / "data/cases")
 
 
 def req(q, hist=()):
@@ -148,7 +149,7 @@ def test_boundary_validation():
 
 def test_ingest_replaces_the_patient_bank(tmp_path):
     from patient_sim.phase3_retrieval.encoders import Encoders
-    enc, client = Encoders(), QdrantClient(":memory:")
+    enc, client = Encoders(), QdrantClient(":memory:")  # needs an empty collection, so never the shared server
     a = {"entry_id": "a", "canonical_question": "Do you smoke?", "pre_generated_answer": "yes"}
     b = {"entry_id": "b", "canonical_question": "Do you drink alcohol?", "pre_generated_answer": "some"}
     ingest(client, enc, "p1", [a, b])

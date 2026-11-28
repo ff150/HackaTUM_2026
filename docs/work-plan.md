@@ -44,7 +44,7 @@ Submission deadline Sun 10:00; pitches start 10:15. Sleep in shifts so someone a
 
 ## Shared contracts (agree tonight)
 
-Written down as files: [cases/README.md](../cases/README.md) + `cases/chest_pain_driver.json` (case file, validated by `backend/app/cases.py`), [eval/questions.json](../eval/questions.json) (question bank), [logs/example.jsonl](../logs/example.jsonl) + the log table in [m0-plan.md](m0-plan.md) (transcript + controller log), [eval/example_metrics.json](../eval/example_metrics.json) (metrics). The controller runs inside the backend (sideband), or behind `POST /api/session/{id}/events` (relay), instead of a separate controller API; unlocked facts reach the model as private notes, not as re-sent instructions (keeps the prompt cache).
+Written down as files: [cases/README.md](../cases/README.md) + `cases/chest_pain_driver.json` (case file, validated by `backend/app/cases.py`), [eval/questions.json](../eval/questions.json) (question bank), [logs/example.jsonl](../logs/example.jsonl) + the log table in [m0-plan.md](m0-plan.md) (transcript + controller log). The controller runs inside the backend (sideband), or behind `POST /api/session/{id}/events` (relay), instead of a separate controller API; unlocked facts reach the model as private notes, not as re-sent instructions (keeps the prompt cache).
 
 | Contract                                 | Written by             | Read by          | Contents                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ---------------------------------------- | ---------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -69,7 +69,7 @@ Written down as files: [cases/README.md](../cases/README.md) + `cases/chest_pain
 - [ ] **M0** · If the key hasn't arrived: decide whether to prototype on a teammate's own key with a small spend limit
 - [x] **M0** · Repo folders: `frontend/`, `backend/`, `cases/`, `eval/`, `docs/`; README with run commands (`deploy/` comes with the server deploy at M1)
 - [x] **M0** · API key only in the backend `.env`, never committed (`.gitignore`; checked that the built frontend holds no key)
-- [x] **M0** · Contracts as example files: `cases/chest_pain_driver.json` + `cases/README.md`, `eval/questions.json`, `logs/example.jsonl`, `eval/example_metrics.json`
+- [x] **M0** · Contracts as example files: `cases/chest_pain_driver.json` + `cases/README.md`, `eval/questions.json`, `logs/example.jsonl`
 - [x] **Sat AM** · Register the project before 10:00
 - [ ] **Sat AM** · Ask the mentors the open questions, including pitch length and format and what the submission needs
 - [ ] **Sat AM** · Get two USB headsets

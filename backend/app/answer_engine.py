@@ -2,8 +2,8 @@
 
 The engine matches a transcribed question against a bank of educator-approved answers
 (data/cases/<case>_<persona>.json there). On a hit the server speaks that answer with TTS; on a miss
-(or any problem) the caller falls back to the Realtime model, exactly as before. Nothing here
-writes a patient answer: replies come from the bank or from the Realtime fallback.
+(or any problem) the turn pipeline asks its text model instead. Nothing here writes a patient
+answer: replies come from the bank or from that text model.
 
 Kept behind a small Protocol so tests inject a fake and the heavy dependencies (qdrant, fastembed,
 onnxruntime, a 315 MB gate model) are only imported when ANSWER_ENGINE=1.
@@ -29,12 +29,12 @@ from .config import BACKEND_DIR, Settings
 log = logging.getLogger("vip")
 
 ENGINE_DIR = BACKEND_DIR / "vector-retrival"
-FACT_MAP_DIR = ENGINE_DIR / "data" / "fact_maps"
-TIERS = ("vague", "full")
-_LEADING_HESITATIONS = re.compile(r"^(?:(?:hm+|um+|uh+|er+|well|let me (?:think|see))(?:,\s*dear)?[,.…]+\s*)+", re.IGNORECASE)
 if str(ENGINE_DIR / "src") not in sys.path:
     sys.path.insert(0, str(ENGINE_DIR / "src"))
 from patient_sim.phase5_fallback import text_llm  # noqa: E402  (httpx only: no engine packages needed)
+FACT_MAP_DIR = ENGINE_DIR / "data" / "fact_maps"
+TIERS = ("vague", "full")
+_LEADING_HESITATIONS = re.compile(r"^(?:(?:hm+|um+|uh+|er+|well|let me (?:think|see))(?:,\s*dear)?[,.…]+\s*)+", re.IGNORECASE)
 
 
 @dataclass(frozen=True)

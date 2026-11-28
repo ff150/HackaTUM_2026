@@ -25,12 +25,11 @@ from app.controller import ControllerSession
 from app.main import create_app
 
 from .conftest import with_
-from .test_budget import Provider, start, turn, wav
+from .test_budget import SPEECH, Provider, start, turn, wav
 
 CASE = "cough_and_fever"
 BANKS = answer_engine.ENGINE_DIR / "data" / "cases"
 PERSONAS = ("stoic", "chatty", "brave_face")
-SPEECH = b"\x01\x00" * 24_000  # exactly one second of 24 kHz 16-bit mono
 
 
 def test_spoken_bank_answer_preserves_the_information_and_skips_hesitations():
@@ -57,14 +56,14 @@ def hit(text="Five days now.", entry="qa_cough_duration"):
 
 
 class Speech:
-    """Mocks /v1/audio/speech next to the transcription mock of test_budget.Provider."""
+    """Mocks /v1/audio/speech (recording it, failing on demand) next to test_budget.Provider's transcription and text model."""
 
     def __init__(self, provider: Provider, status: int = 200):
         self.provider, self.status, self.requests = provider, status, []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         if request.url.path != "/v1/audio/speech":
-            return self.provider.transcribe(request)
+            return self.provider.handler(request)
         assert request.headers["authorization"] == "Bearer sk-test"
         self.requests.append(json.loads(request.content))
         if self.status >= 400:
@@ -192,23 +191,23 @@ def test_the_disclosure_controller_still_tracks_a_banked_turn(settings, monkeypa
 # --- a miss, and everything that must not reach the engine ---------------------------------------------------------
 
 
-def test_a_miss_falls_back_to_the_realtime_model_unchanged(settings, monkeypatch):
+def test_a_miss_goes_to_the_text_model_and_is_spoken(settings, monkeypatch):
     engine = FakeEngine({})  # every question misses
     client, sid, provider, speech = setup(settings, monkeypatch, engine)
     result = turn(client, sid, wav(2.5)).json()
-    assert len(provider.replies) == 1 and speech.requests == []
+    assert len(provider.replies) == 1 and [r["input"] for r in speech.requests] == ["Sometimes it does."]
     assert by_type(result, "response.output_audio_transcript.done")[0]["transcript"] == "Sometimes it does."
     assert result["audio"] and result["error"] is None
     assert [r["kind"] for r in log_of(settings, sid) if r["kind"] == "engine_miss"] == ["engine_miss"]
     timing = [r for r in log_of(settings, sid) if r["kind"] == "server_timing"][-1]
-    assert "engine_ms" in timing and "source" not in timing
+    assert {"engine_ms", "generate_ms", "tts_ms"} <= set(timing) and timing["source"] == "llm_fallback"
 
 
 def test_no_bank_for_this_persona_means_the_engine_is_not_asked(settings, monkeypatch):
     engine = FakeEngine({"How long have you had the cough?": hit()}, banks={"someone_else"})
     client, sid, provider, speech = setup(settings, monkeypatch, engine)
     turn(client, sid, wav(2.5))
-    assert engine.calls == [] and len(provider.replies) == 1 and speech.requests == []
+    assert engine.calls == [] and len(provider.replies) == 1 and len(speech.requests) == 1
 
 
 def test_noise_never_reaches_the_engine(settings, monkeypatch):
@@ -224,28 +223,28 @@ def test_without_an_engine_nothing_changes(settings, monkeypatch):
     speech = Speech(provider)
     client = TestClient(create_app(settings, httpx.MockTransport(speech.handler)))  # ANSWER_ENGINE off
     result = turn(client, start(client, mode="controller"), wav(2.5)).json()
-    assert len(provider.replies) == 1 and speech.requests == [] and result["error"] is None
+    assert len(provider.replies) == 1 and len(speech.requests) == 1 and result["error"] is None
 
 
-# --- TTS trouble degrades to the Realtime reply, never to silence --------------------------------------------------
+# --- TTS trouble is reported (the turn pipeline has no other voice), and its hold follows the outcome ---------------
 
 
-def test_a_failing_tts_falls_back_to_the_realtime_model(settings, monkeypatch):
+def test_a_failing_tts_is_reported_and_keeps_its_hold(settings, monkeypatch):
     engine = FakeEngine({"How long have you had the cough?": hit()})
     client, sid, provider, _ = setup(settings, monkeypatch, engine, status=500)
     result = turn(client, sid, wav(2.5)).json()
-    assert len(provider.replies) == 1 and result["error"] is None
-    assert by_type(result, "response.output_audio_transcript.done")[0]["transcript"] == "Sometimes it does."
+    assert provider.replies == [] and result["error"] == "The patient reply could not be completed." and result["audio"] is None
     assert any(r["kind"] == "turn_error" and r["step"] == "speech" for r in log_of(settings, sid))
-    # the unknown outcome of the failed TTS call keeps its hold; the Realtime reply was settled normally
+    # the unknown outcome of the failed TTS call keeps its hold; the text model's was never needed
     assert result["budget"]["pending_usd"] == pytest.approx(pricing.tts_reservation("gpt-4o-mini-tts") / 1_000_000)
+    assert client.app.state.sessions.get(sid).history == []  # nothing was said
 
 
 def test_a_refused_tts_request_releases_its_hold(settings, monkeypatch):
     engine = FakeEngine({"How long have you had the cough?": hit()})
     client, sid, provider, _ = setup(settings, monkeypatch, engine, status=400)
     result = turn(client, sid, wav(2.5)).json()
-    assert len(provider.replies) == 1 and result["budget"]["pending_usd"] == 0
+    assert result["error"] and result["budget"]["pending_usd"] == 0
 
 
 def test_a_replay_of_the_same_turn_is_not_charged_twice(settings, monkeypatch):
@@ -423,7 +422,7 @@ def text_setup(settings, monkeypatch, status=200, body=None, **kw):
             return httpx.Response(status, json={"error": {"message": "nope"}})
         return httpx.Response(200, json=body or {"status": "completed", "output_text": "A bit, yes.", "usage": USAGE})
 
-    client = TestClient(create_app(with_(settings, fallback="text", **kw), httpx.MockTransport(handler), engine=FakeEngine()))
+    client = TestClient(create_app(with_(settings, **kw), httpx.MockTransport(handler), engine=FakeEngine()))
     return client, start(client, mode="controller", case=CASE, persona="chatty"), provider, speech, texts
 
 
@@ -444,11 +443,18 @@ def test_a_miss_is_answered_by_the_text_model_and_spoken_without_a_realtime_call
 
 
 @pytest.mark.parametrize("kw", [dict(status=500), dict(body={"status": "incomplete", "output_text": "A bit, ye", "usage": USAGE}),
-                                dict(body={"status": "completed", "output_text": " ", "usage": USAGE}), dict(fallback_model="nope")])
-def test_when_the_text_model_cannot_answer_the_realtime_model_does(settings, monkeypatch, kw):
+                                dict(body={"status": "completed", "output_text": " ", "usage": USAGE})])
+def test_when_the_text_model_cannot_answer_the_turn_reports_it_and_speaks_nothing(settings, monkeypatch, kw):
     client, sid, provider, speech, _ = text_setup(settings, monkeypatch, **kw)
     result = turn(client, sid, wav(2.5)).json()
-    assert len(provider.replies) == 1 and speech.requests == [] and result["error"] is None
+    assert speech.requests == [] and result["audio"] is None and result["error"] == "The patient reply could not be completed."
+    assert any(r["kind"] == "turn_error" and r["step"] == "fallback" for r in log_of(settings, sid))
+
+
+def test_a_text_model_without_a_price_stops_a_turn_session_before_it_starts(settings, monkeypatch):
+    provider = Provider(monkeypatch)
+    client = TestClient(create_app(with_(settings, fallback_model="nope"), provider.transport(), engine=FakeEngine()))
+    assert client.post("/api/session", params={"mode": "controller"}, json={}).status_code == 503
 
 
 def test_a_reasoning_model_is_asked_not_to_think(settings, monkeypatch):
@@ -515,10 +521,10 @@ def test_a_vague_answer_is_skipped_once_the_case_allows_the_full_one(settings, m
     engine = FakeEngine({question: hit("I've felt a bit hot and cold.", "qa_fever")})
     client, sid, provider, speech = setup(settings, monkeypatch, engine, persona="stoic", question=question)
     result = turn(client, sid, wav(2.5)).json()
-    assert speech.requests == [] and len(provider.replies) == 1 and result["error"] is None
+    assert [r["input"] for r in speech.requests] == ["Sometimes it does."] and len(provider.replies) == 1 and result["error"] is None
     skips = [r for r in log_of(settings, sid) if r["kind"] == "engine_skip"]
     assert [(r["entry_id"], r["fact"], r["tier"]) for r in skips] == [("qa_fever", "fever", "vague")]
-    assert result["budget"]["pending_usd"] == 0  # no speech was bought for the skipped answer
+    assert result["budget"]["pending_usd"] == 0  # the bank line was not spoken: the text model answered
 
 
 def test_a_vague_answer_is_spoken_while_the_fact_is_still_locked(settings, monkeypatch):
@@ -552,7 +558,7 @@ def test_her_worry_comes_from_the_realtime_model_once_empathy_unlocks_it(setting
     assert [r["input"] for r in speech.requests] == ["I don't want any fuss."] and provider.replies == []  # held
     provider.question = empathic
     turn(client, sid, wav(2.5))
-    assert len(speech.requests) == 1 and len(provider.replies) == 1  # the vague line is not repeated
+    assert len(speech.requests) == 2 and len(provider.replies) == 1  # the vague line is not repeated: the text model speaks
     assert "concern" in client.app.state.sessions.get(sid).controller.unlocked
 
 
@@ -566,4 +572,4 @@ def test_a_persona_who_volunteers_tells_her_own_story(settings, monkeypatch, per
     if banked:
         assert len(speech.requests) == 1 and provider.replies == []
     else:
-        assert speech.requests == [] and len(provider.replies) == 1
+        assert [r["input"] for r in speech.requests] == ["Sometimes it does."] and len(provider.replies) == 1

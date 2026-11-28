@@ -1,23 +1,18 @@
-"""Only these bounded, server-owned operations send student turns to OpenAI."""
+"""The turn pipeline's two audio calls to OpenAI: speech to text and text to speech (bounded, server-owned)."""
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import io
-import json
 import struct
-import time
 import wave
 from decimal import Decimal
-from urllib.parse import urlencode
 
 import httpx
-from websockets.asyncio.client import connect
 
 from .budget import MICROS, ceil_micros
 from .config import Settings
-from .pricing import REPLY_OUTPUT_LIMIT, TRANSCRIBE, TTS_MAX_CHARS
+from .pricing import TRANSCRIBE, TTS_MAX_CHARS
 
 CAPTURE_RATE = 16_000
 MAX_SECONDS = 30
@@ -73,66 +68,8 @@ def _wav_audio(pcm: bytes) -> str:
     return base64.b64encode(audio.getvalue()).decode("ascii")
 
 
-async def patient_reply(s: Settings, instructions: str, voice: str, question: str,
-                        history: list[tuple[str, str]]) -> tuple[list[dict], str | None]:
-    url = f"{s.openai_ws_url}?{urlencode({'model': s.realtime_model})}"
-    headers = {"Authorization": f"Bearer {s.budget_api_key}"}
-    # Text history avoids re-billing previous audio as input and bounds the price of each turn.
-    messages = []
-    for previous_question, answer in history[-8:]:
-        messages.append({"type": "message", "role": "user", "content": [{"type": "input_text", "text": previous_question}]})
-        if answer:
-            messages.append({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": answer}]})
-    messages.append({"type": "message", "role": "user", "content": [{"type": "input_text", "text": question}]})
-    response = {"type": "response.create", "response": {
-        "conversation": "none", "instructions": instructions, "output_modalities": ["audio"],
-        "max_output_tokens": REPLY_OUTPUT_LIMIT,
-        "audio": {"output": {"voice": voice, "format": {"type": "audio/pcm", "rate": 24_000}}},
-        "input": messages,
-    }}
-    events: list[dict] = []
-    pcm = bytearray()
-    t0 = time.perf_counter()
-    first_audio: float | None = None
-    connected: float | None = None
-    async with asyncio.timeout(50):
-        async with connect(url, additional_headers=headers, open_timeout=8, close_timeout=1) as ws:
-            connected = time.perf_counter()
-            await ws.send(json.dumps(response))
-            async for raw in ws:
-                event = json.loads(raw)
-                kind = event.get("type")
-                if kind == "response.output_audio.delta":
-                    if first_audio is None:
-                        first_audio = time.perf_counter()
-                    pcm.extend(base64.b64decode(event["delta"], validate=True))
-                elif kind in {"response.created", "response.done"}:
-                    data = event["response"]
-                    events.append({"type": kind, "response": {k: data[k] for k in ("id", "status", "usage") if k in data}})
-                    if kind == "response.done":
-                        done = time.perf_counter()
-                        events[-1]["timing"] = {
-                            "connect_ms": round((connected - t0) * 1000),
-                            "first_audio_ms": round((first_audio - t0) * 1000) if first_audio else None,
-                            "reply_ms": round((done - t0) * 1000),
-                            "audio_ms": round(len(pcm) / 48),  # 24 kHz, 16-bit mono: 48 bytes per ms
-                        }
-                        return events, _wav_audio(pcm) if pcm else None
-                elif kind == "response.output_item.added":
-                    item = event["item"]
-                    if item.get("role") == "assistant":
-                        events.append({"type": kind, "response_id": event["response_id"],
-                                       "item": {k: item[k] for k in ("type", "role", "id")}})
-                elif kind == "response.output_audio_transcript.done":
-                    events.append({k: event[k] for k in ("type", "response_id", "item_id", "transcript")})
-                elif kind == "error":
-                    err = event.get("error") or {}
-                    raise ValueError(f"The patient model rejected the response: {err.get('code') or err.get('type')}: {err.get('message')}"[:500])
-    raise ValueError("The patient model disconnected before reporting usage")
-
-
 async def speak(client: httpx.AsyncClient, s: Settings, text: str, voice: str, style: str) -> tuple[str, Decimal]:
-    """Text to speech for an approved bank answer: (base64 WAV, seconds of audio). Same format as
+    """Text to speech for the patient's reply (a bank answer or the text model's): (base64 WAV, seconds of audio). Same format as
     patient_reply's audio (24 kHz, 16-bit mono), so the browser plays both the same way."""
     if not text.strip() or len(text) > TTS_MAX_CHARS:
         raise ValueError("Text for speech is empty or too long")

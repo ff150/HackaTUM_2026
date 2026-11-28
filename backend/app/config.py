@@ -51,6 +51,8 @@ class Settings:
     noise_reduction: str = ""  # "" (off) | "near_field" (headset) | "far_field" (laptop mic)
     access_code: str = ""  # if set, starting a session needs this code (public staging URL)
     require_access_code: bool = False  # public server: refuse sessions until ACCESS_CODE is set
+    feedback_llm: bool = True  # the LLM coach on the feedback screen; FEEDBACK_LLM=0 switches it off
+    feedback_model: str = "gpt-5-mini"  # text model for the coach (Responses API)
     max_session_minutes: int = 20  # the browser hangs up after this long (cost cap)
     idle_stop_minutes: int = 4  # ... or after this long without anything the student said
     default_case: str = "chest_pain_driver"
@@ -103,6 +105,8 @@ class Settings:
             noise_reduction=e.get("NOISE_REDUCTION", d.noise_reduction),
             access_code=e.get("ACCESS_CODE", d.access_code),
             require_access_code=e.get("REQUIRE_ACCESS_CODE", "0").strip() == "1",
+            feedback_llm=e.get("FEEDBACK_LLM", "1").strip() != "0",
+            feedback_model=e.get("FEEDBACK_MODEL", d.feedback_model),
             max_session_minutes=int(e.get("MAX_SESSION_MINUTES", d.max_session_minutes)),
             idle_stop_minutes=int(e.get("IDLE_STOP_MINUTES", d.idle_stop_minutes)),
             default_case=e.get("DEFAULT_CASE", d.default_case),

@@ -7,6 +7,8 @@ Routes (all under /api, proxied by Vite in dev and nginx in production):
   POST /api/session/{id}/events    relay transport only: Realtime events in, client events out
   POST /api/session/{id}/end       browser hung up
   POST /api/log                    browser records (turns, latency, usage) -> logs/<id>.jsonl
+  POST /api/session/{id}/feedback      {"diagnosis": [up to 3, most likely first]} -> rule-based report
+  POST /api/session/{id}/feedback/llm  same body -> LLM coach panel (or {"enabled": false})
 
 Run a single worker: live sessions (controller state, sideband) are kept in this process.
 """
@@ -30,6 +32,8 @@ from . import pricing
 from .cases import load_case, scan_cases
 from .config import MODES, Settings
 from .controller import NOISE_PHRASES, NOISE_WORDS, ControllerSession
+from .feedback import build_feedback, clean_guesses, read_records
+from .feedback_llm import LlmError, coach
 from .logs import SessionLog, existing_log, new_session_id
 from .prompt import build_instructions
 from .realtime import RealtimeError, create_call
@@ -48,6 +52,7 @@ MAX_LOG_BYTES = 64 * 1024
 MAX_SDP_BYTES = 64 * 1024
 MAX_RELAY_BYTES = 64 * 1024
 MAX_RELAY_EVENTS = 20
+MAX_FEEDBACK_BYTES = 4 * 1024
 _KEY_RE = re.compile(r"sk-[A-Za-z0-9_*\-]{4,}")
 
 
@@ -144,6 +149,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             "vad_silence_ms": s.vad_silence_ms,
             "max_session_minutes": s.max_session_minutes,
             "idle_stop_minutes": s.idle_stop_minutes,
+            "feedback_llm": s.feedback_llm and bool(s.openai_api_key),
             "pricing": {
                 "realtime_model": s.realtime_model,
                 "realtime": pricing.REALTIME.get(s.realtime_model),
@@ -281,6 +287,75 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         fields = {k: v for k, v in data.items() if k not in RESERVED_KEYS and LOG_KEY_RE.fullmatch(k)}
         slog.write(kind, source="browser", **fields)
         return {"ok": True}
+
+    # --- feedback (docs/feedback.md) -------------------------------------------------------
+
+    async def _feedback_input(session_id: str, request: Request) -> tuple[SessionLog, list[dict[str, Any]], Any, Any, list[str]]:
+        """Session log, its records, case, persona and the student's guesses."""
+        slog = existing_log(s.log_dir, session_id)
+        if slog is None:
+            raise HTTPException(404, "unknown session")
+        raw = await _read_limited(request, MAX_FEEDBACK_BYTES)
+        try:
+            body = json.loads(raw) if raw.strip() else {}
+        except ValueError:
+            raise HTTPException(400, 'expected {"diagnosis": ["...", "...", "..."]}')
+        if not isinstance(body, dict):
+            raise HTTPException(400, 'expected {"diagnosis": ["...", "...", "..."]}')
+        guesses = clean_guesses(body.get("diagnosis", []))
+        records = read_records(slog.path)
+        start = next((r for r in records if r.get("kind") == "session_started"), None)
+        if start is None:
+            raise HTTPException(404, "the session log has no session_started record")
+        try:
+            the_case = load_case(s.cases_dir, str(start.get("case", "")))
+            the_persona = the_case.persona(start.get("persona"))
+        except KeyError as e:
+            raise HTTPException(404, str(e.args[0]))
+        except ValueError as e:
+            raise HTTPException(422, f"case file is invalid: {str(e)[:1500]}")
+        return slog, records, the_case, the_persona, guesses
+
+    @app.post("/api/session/{session_id}/feedback")
+    async def feedback(session_id: str, request: Request) -> dict[str, Any]:
+        slog, records, the_case, the_persona, guesses = await _feedback_input(session_id, request)
+        report = build_feedback(the_case, the_persona, records, guesses)
+        slog.write(
+            "feedback",
+            guesses=guesses,
+            score=report["score"],
+            facts_found=[f["id"] for f in report["facts"] if f["found"] and not f["volunteered"]],
+            facts_source=report["facts_source"],
+        )
+        report["llm_available"] = s.feedback_llm and bool(s.openai_api_key)
+        return report
+
+    @app.post("/api/session/{session_id}/feedback/llm")
+    async def feedback_llm(session_id: str, request: Request) -> dict[str, Any]:
+        if not s.feedback_llm:
+            return {"enabled": False, "reason": "The AI coach is switched off on this server (FEEDBACK_LLM=0)."}
+        if not s.openai_api_key:
+            return {"enabled": False, "reason": "No OpenAI key on the server."}
+        # it spends the key, so the public server asks for the same code as /api/session
+        if s.access_code and not secrets.compare_digest(request.headers.get("x-access-code", ""), s.access_code):
+            raise HTTPException(401, "access code required")
+        slog, records, the_case, the_persona, guesses = await _feedback_input(session_id, request)
+        cached = next(
+            (r for r in reversed(records) if r.get("kind") == "feedback_llm" and r.get("guesses") == guesses and isinstance(r.get("result"), dict)),
+            None,
+        )
+        if cached is not None:
+            return {"enabled": True, "cached": True, "model": cached.get("model", ""), **cached["result"]}
+        try:
+            async with httpx.AsyncClient(timeout=60, transport=app.state.http_transport) as client:
+                result = await coach(client, s, the_case, the_persona, records, guesses)
+        except LlmError as e:
+            log.error("feedback coach failed: %s", e)
+            raise HTTPException(502, f"AI coach failed: {_redact(str(e))[:1000]}")
+        except httpx.HTTPError as e:
+            raise HTTPException(502, f"Could not reach OpenAI: {type(e).__name__}")
+        slog.write("feedback_llm", model=s.feedback_model, guesses=guesses, result=result)
+        return {"enabled": True, "cached": False, "model": s.feedback_model, **result}
 
     return app
 

@@ -3,6 +3,7 @@ import { beaconEnd, endSession, getConfig, makeLogger, type AppConfig, type Logg
 import { ControllerClient } from "./controllerClient";
 import { responseCost, transcriptionCost } from "./cost";
 import { isExamRequest } from "./exam";
+import Feedback from "./Feedback";
 import { EarLatency, percentile, type LatencySample } from "./latency";
 import MicCheck, { MIC_CONSTRAINTS } from "./MicCheck";
 import { makeIsNoise } from "./noise";
@@ -461,6 +462,11 @@ export default function App() {
           );
         })}
       </section>
+
+      {/* after the interview (ended, or stopped by a cap): diagnosis, then the feedback screen */}
+      {session && (status === "ended" || status === "error") && lines.length > 0 && (
+        <Feedback sessionId={session.sessionId} accessCode={accessCode} llmEnabled={!!config?.feedback_llm} />
+      )}
 
       <details>
         <summary>Session details</summary>

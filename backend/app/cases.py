@@ -141,6 +141,12 @@ class Case(_Strict):
     id: str
     title: str
     diagnosis: str
+    # Scoring the student's ranked diagnosis (feedback.py). Same phrase syntax as triggers.
+    # accepts: counts as correct (the `diagnosis` text itself always does). close: half credit.
+    # not: words that turn an accepted answer into a close one ("unstable" for "angina").
+    diagnosis_accepts: list[str] = []
+    diagnosis_close: list[str] = []
+    diagnosis_not: list[str] = []
     setting: str
     life_story: str
     negatives: list[str] = []  # symptoms the patient does NOT have; asked about them -> "no"

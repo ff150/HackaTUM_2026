@@ -22,6 +22,7 @@ export type AppConfig = {
   vad_silence_ms: number;
   max_session_minutes: number;
   idle_stop_minutes: number;
+  feedback_llm?: boolean; // LLM coach on the feedback screen (older backends: missing)
   pricing: {
     realtime_model: string;
     realtime: RealtimePrices | null;
@@ -99,6 +100,92 @@ export async function endSession(sessionId: string): Promise<void> {
 /** On tab close: fetch may be cancelled, a beacon is delivered. */
 export function beaconEnd(sessionId: string) {
   navigator.sendBeacon(`/api/session/${sessionId}/end`);
+}
+
+// --- feedback (docs/feedback.md) ---------------------------------------------------------
+
+export type Verdict = "correct" | "close" | "wrong";
+
+export type FeedbackFact = {
+  id: string;
+  label: string;
+  category: string;
+  category_label: string;
+  truth: string;
+  answer: string;
+  vague: string;
+  found: boolean;
+  volunteered: boolean;
+  red_flag: boolean;
+  via: string;
+  question: string;
+  good_question: string;
+};
+
+export type CommItem = { id: string; label: string; points: number; max: number; detail: string; examples: string[] };
+
+export type FeedbackReport = {
+  session_id: string;
+  case: { id: string; title: string };
+  persona: { id: string; name: string };
+  mode: string;
+  facts_source: "controller_log" | "replayed";
+  score: { total: number; max: number; history: number; diagnosis: number; communication: number };
+  history: { points: number; max: number; found: number; total: number; red_flags_found: number; red_flags_total: number };
+  categories: { id: string; label: string; found: number; total: number }[];
+  diagnosis: {
+    points: number;
+    max: number;
+    correct: string;
+    guesses: { rank: number; guess: string; verdict: Verdict; matched: string; points: number }[];
+  };
+  communication: {
+    points: number;
+    max: number;
+    items: CommItem[];
+    stats: { questions: number; open: number; closed: number; focused: number; student_talk_share: number | null };
+  };
+  facts: FeedbackFact[];
+  negatives: string[];
+  strengths: string[];
+  improve: { text: string; question: string }[];
+  transcript: { turn: number | null; student: string; patient: string; status: string; unlocked: string[] }[];
+  llm_available: boolean;
+};
+
+export type CoachReport =
+  | { enabled: false; reason: string }
+  | {
+      enabled: true;
+      cached: boolean;
+      model: string;
+      summary: string;
+      rubric: { id: string; label: string; rating: 0 | 1 | 2; quote: string; tip: string }[];
+      diagnosis: { guess: string; verdict: Verdict; why: string }[];
+    };
+
+async function postJson<T>(url: string, body: unknown, accessCode = ""): Promise<T> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (accessCode) headers["X-Access-Code"] = accessCode;
+  let r: Response;
+  try {
+    r = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+  } catch {
+    throw new Error("Backend not reachable.");
+  }
+  if (r.status === 401) throw new Error("Wrong or missing access code.");
+  if (!r.ok) throw new Error(`${r.status}: ${await errorText(r)}`);
+  return r.json();
+}
+
+/** Rule-based report; instant and free. `diagnosis`: up to 3 guesses, most likely first. */
+export function getFeedback(sessionId: string, diagnosis: string[]): Promise<FeedbackReport> {
+  return postJson(`/api/session/${sessionId}/feedback`, { diagnosis });
+}
+
+/** LLM coach panel; separate call because it takes several seconds and can be switched off. */
+export function getCoach(sessionId: string, diagnosis: string[], accessCode = ""): Promise<CoachReport> {
+  return postJson(`/api/session/${sessionId}/feedback/llm`, { diagnosis }, accessCode);
 }
 
 export type Logger = {

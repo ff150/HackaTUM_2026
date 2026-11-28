@@ -28,6 +28,7 @@ Example lines must still contain no case facts and nothing that contradicts the 
 | Field | Meaning |
 | --- | --- |
 | `id`, `title`, `diagnosis`, `setting` | `id` must match the file name. `diagnosis` is never told to the patient. |
+| `diagnosis_accepts`, `diagnosis_close`, `diagnosis_not` | Scoring the student's ranked diagnosis on the feedback screen: names that count as correct, names worth half, and words that turn a correct-looking answer into a close one ("unstable" angina). Same phrase syntax as triggers. See [docs/feedback.md](../docs/feedback.md). |
 | `life_story` | Who the patient is: job, family, home. Used for small talk. Keep symptoms out of it. |
 | `negatives` | Symptoms the patient does **not** have. Asked about them, he says no, even to a leading question. |
 | `personas` | One or more personalities for the same case (the first is the default). |

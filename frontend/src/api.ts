@@ -12,13 +12,20 @@ export type AppConfig = {
     id: string;
     title: string;
     sources: { name: string; url: string; licence: string }[];
-    personas: { id: string; name: string; age: number; style: string; voice: string }[];
+    personas: {
+      id: string;
+      name: string;
+      age: number;
+      style: string;
+      voice: string;
+    }[];
   }[];
   case_errors: Record<string, string>;
   has_key: boolean;
   access_code_required: boolean;
-  watchdog_ms: number;
-  noise?: NoiseLists; // the controller's noise rule (older backends: missing)
+  vad_threshold: number;
+  vad_prefix_ms: number;
+  noise?: NoiseLists;
   vad_silence_ms: number;
   max_session_minutes: number;
   idle_stop_minutes: number;
@@ -31,13 +38,26 @@ export type AppConfig = {
 };
 
 export type SessionInfo = {
-  answer: string;
   sessionId: string;
-  callId: string;
   mode: Mode;
   transcribeModel: string;
-  transport: string;
+  budget: BudgetSnapshot;
 };
+
+export type BudgetSnapshot = {
+  phase: "prototype" | "pitch";
+  spent_usd: number;
+  pending_usd: number;
+  limit_usd: number;
+  pitch_reserve_usd: number;
+  warning: boolean;
+  cutoff: boolean;
+  can_start: boolean;
+};
+
+export type VoiceEvent = { type: string; [key: string]: unknown };
+
+export class BudgetCutoff extends Error {}
 
 async function errorText(r: Response): Promise<string> {
   const body = await r.text();
@@ -56,8 +76,10 @@ export async function getConfig(): Promise<AppConfig> {
     throw new Error("Backend not reachable. Is uvicorn running on :8000?");
   }
   // The Vite proxy answers 502/504 itself when the backend is down.
-  if (r.status === 502 || r.status === 504) throw new Error("Backend not reachable. Is uvicorn running on :8000?");
-  if (!r.ok) throw new Error(`Backend error (${r.status}): ${await errorText(r)}`);
+  if (r.status === 502 || r.status === 504)
+    throw new Error("Backend not reachable. Is uvicorn running on :8000?");
+  if (!r.ok)
+    throw new Error(`Backend error (${r.status}): ${await errorText(r)}`);
   return r.json();
 }
 
@@ -74,39 +96,63 @@ export function accessCodeHeader(code: string): Record<string, string> {
   return { "X-Access-Code": c };
 }
 
-const SESSION_TIMEOUT_MS = 45_000; // the backend may retry OpenAI a few times (transcription fallback)
-
 export async function createSession(
-  sdp: string,
   params: { case: string; persona: string; mode: Mode },
   accessCode = "",
 ): Promise<SessionInfo> {
   const q = new URLSearchParams(params);
-  const headers: Record<string, string> = { "Content-Type": "application/sdp", ...accessCodeHeader(accessCode) };
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), SESSION_TIMEOUT_MS);
-  let r: Response;
-  try {
-    r = await fetch(`/api/session?${q}`, { method: "POST", body: sdp, headers, signal: abort.signal });
-  } catch (err) {
-    throw new Error(abort.signal.aborted ? "Session setup timed out; check the network and try again." : String(err));
-  } finally {
-    clearTimeout(timer);
-  }
-  if (r.status === 401) throw new Error("Wrong or missing access code.");
-  if (!r.ok) throw new Error(`Session failed (${r.status}): ${await errorText(r)}`);
-  return {
-    answer: await r.text(),
-    sessionId: r.headers.get("X-Session-Id") ?? "",
-    callId: r.headers.get("X-Call-Id") ?? "",
-    mode: (r.headers.get("X-Mode") as Mode) ?? params.mode,
-    transcribeModel: r.headers.get("X-Transcribe-Model") ?? "",
-    transport: r.headers.get("X-Transport") ?? "",
+  const headers = {
+    "Content-Type": "application/json",
+    ...accessCodeHeader(accessCode),
   };
+  const r = await fetch(`/api/session?${q}`, {
+    method: "POST",
+    headers,
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (r.status === 401) throw new Error("Wrong or missing access code.");
+  if (r.status === 402) throw new BudgetCutoff(await errorText(r));
+  if (!r.ok)
+    throw new Error(`Session failed (${r.status}): ${await errorText(r)}`);
+  return r.json();
+}
+
+export async function getBudget(): Promise<BudgetSnapshot> {
+  const r = await fetch("/api/budget", {
+    cache: "no-store",
+    signal: AbortSignal.timeout(2000),
+  });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+export async function submitQuestion(
+  sessionId: string,
+  turnId: string,
+  audio: Blob,
+  signal: AbortSignal,
+): Promise<{
+  events: VoiceEvent[];
+  audio: string | null;
+  budget: BudgetSnapshot;
+  error: string | null;
+}> {
+  const r = await fetch(`/api/session/${sessionId}/turn/${turnId}`, {
+    method: "POST",
+    headers: { "Content-Type": "audio/wav" },
+    body: audio,
+    signal,
+  });
+  if (r.status === 402) throw new BudgetCutoff(await errorText(r));
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
 }
 
 export async function endSession(sessionId: string): Promise<void> {
-  await fetch(`/api/session/${sessionId}/end`, { method: "POST", keepalive: true }).catch(() => undefined);
+  await fetch(`/api/session/${sessionId}/end`, {
+    method: "POST",
+    keepalive: true,
+  }).catch(() => undefined);
 }
 
 /** On tab close: fetch may be cancelled, a beacon is delivered. */
@@ -134,7 +180,14 @@ export type FeedbackFact = {
   good_question: string;
 };
 
-export type CommItem = { id: string; label: string; points: number; max: number; detail: string; examples: string[] };
+export type CommItem = {
+  id: string;
+  label: string;
+  points: number;
+  max: number;
+  detail: string;
+  examples: string[];
+};
 
 export type FeedbackReport = {
   session_id: string;
@@ -142,26 +195,57 @@ export type FeedbackReport = {
   persona: { id: string; name: string };
   mode: string;
   facts_source: "controller_log" | "replayed";
-  score: { total: number; max: number; history: number; diagnosis: number; communication: number };
-  history: { points: number; max: number; found: number; total: number; red_flags_found: number; red_flags_total: number };
+  score: {
+    total: number;
+    max: number;
+    history: number;
+    diagnosis: number;
+    communication: number;
+  };
+  history: {
+    points: number;
+    max: number;
+    found: number;
+    total: number;
+    red_flags_found: number;
+    red_flags_total: number;
+  };
   categories: { id: string; label: string; found: number; total: number }[];
   diagnosis: {
     points: number;
     max: number;
     correct: string;
-    guesses: { rank: number; guess: string; verdict: Verdict; matched: string; points: number }[];
+    guesses: {
+      rank: number;
+      guess: string;
+      verdict: Verdict;
+      matched: string;
+      points: number;
+    }[];
   };
   communication: {
     points: number;
     max: number;
     items: CommItem[];
-    stats: { questions: number; open: number; closed: number; focused: number; student_talk_share: number | null };
+    stats: {
+      questions: number;
+      open: number;
+      closed: number;
+      focused: number;
+      student_talk_share: number | null;
+    };
   };
   facts: FeedbackFact[];
   negatives: string[];
   strengths: string[];
   improve: { text: string; question: string }[];
-  transcript: { turn: number | null; student: string; patient: string; status: string; unlocked: string[] }[];
+  transcript: {
+    turn: number | null;
+    student: string;
+    patient: string;
+    status: string;
+    unlocked: string[];
+  }[];
   llm_available: boolean;
 };
 
@@ -172,15 +256,32 @@ export type CoachReport =
       cached: boolean;
       model: string;
       summary: string;
-      rubric: { id: string; label: string; rating: 0 | 1 | 2; quote: string; tip: string }[];
+      rubric: {
+        id: string;
+        label: string;
+        rating: 0 | 1 | 2;
+        quote: string;
+        tip: string;
+      }[];
       diagnosis: { guess: string; verdict: Verdict; why: string }[];
     };
 
-async function postJson<T>(url: string, body: unknown, accessCode = ""): Promise<T> {
-  const headers: Record<string, string> = { "Content-Type": "application/json", ...accessCodeHeader(accessCode) };
+async function postJson<T>(
+  url: string,
+  body: unknown,
+  accessCode = "",
+): Promise<T> {
+  const headers = {
+    "Content-Type": "application/json",
+    ...accessCodeHeader(accessCode),
+  };
   let r: Response;
   try {
-    r = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+    r = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
   } catch {
     throw new Error("Backend not reachable.");
   }
@@ -190,13 +291,24 @@ async function postJson<T>(url: string, body: unknown, accessCode = ""): Promise
 }
 
 /** Rule-based report; instant and free. `diagnosis`: up to 3 guesses, most likely first. */
-export function getFeedback(sessionId: string, diagnosis: string[]): Promise<FeedbackReport> {
+export function getFeedback(
+  sessionId: string,
+  diagnosis: string[],
+): Promise<FeedbackReport> {
   return postJson(`/api/session/${sessionId}/feedback`, { diagnosis });
 }
 
 /** LLM coach panel; separate call because it takes several seconds and can be switched off. */
-export function getCoach(sessionId: string, diagnosis: string[], accessCode = ""): Promise<CoachReport> {
-  return postJson(`/api/session/${sessionId}/feedback/llm`, { diagnosis }, accessCode);
+export function getCoach(
+  sessionId: string,
+  diagnosis: string[],
+  accessCode = "",
+): Promise<CoachReport> {
+  return postJson(
+    `/api/session/${sessionId}/feedback/llm`,
+    { diagnosis },
+    accessCode,
+  );
 }
 
 export type Logger = {
@@ -210,11 +322,19 @@ export type Logger = {
 /** Log writer; records are sent one after another so they stay in order. */
 export function makeLogger(sessionId: string): Logger {
   let chain = Promise.resolve();
-  const bodyOf = (kind: string, data: Record<string, unknown>) => JSON.stringify({ ...data, session_id: sessionId, kind });
+  const bodyOf = (kind: string, data: Record<string, unknown>) =>
+    JSON.stringify({ ...data, session_id: sessionId, kind });
   const log = ((kind: string, data: Record<string, unknown> = {}) => {
     const body = bodyOf(kind, data);
     chain = chain
-      .then(() => fetch("/api/log", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }))
+      .then(() =>
+        fetch("/api/log", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+          keepalive: true,
+        }),
+      )
       .then((r) => {
         if (!r.ok) console.warn("log rejected", r.status, kind);
       })
@@ -223,7 +343,10 @@ export function makeLogger(sessionId: string): Logger {
   }) as Logger;
   log.drain = () => chain;
   log.beacon = (kind, data = {}) => {
-    navigator.sendBeacon("/api/log", new Blob([bodyOf(kind, data)], { type: "application/json" }));
+    navigator.sendBeacon(
+      "/api/log",
+      new Blob([bodyOf(kind, data)], { type: "application/json" }),
+    );
   };
   return log;
 }

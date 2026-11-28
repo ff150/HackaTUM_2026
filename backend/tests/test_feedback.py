@@ -167,8 +167,12 @@ def responses_api(result, calls):
         assert request.url.path == "/v1/responses"
         body = json.loads(request.content)
         assert body["text"]["format"]["type"] == "json_schema" and body["text"]["format"]["strict"] is True
+        assert body["max_output_tokens"] == 4096
         calls.append(body)
-        return httpx.Response(200, json={"output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(result)}]}]})
+        return httpx.Response(200, json={
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(result)}]}],
+            "usage": {"input_tokens": 100, "output_tokens": 30, "input_tokens_details": {"cached_tokens": 20}},
+        })
     return httpx.MockTransport(handler)
 
 
@@ -218,6 +222,18 @@ def test_coach_calls_the_model_once_per_guesses(settings):
     assert "Correct diagnosis: Stable angina pectoris" in calls[0]["input"][1]["content"]
     again = c.post(f"/api/session/{SID}/feedback/llm", json={"diagnosis": ["stable angina"]}).json()
     assert again["cached"] is True and len(calls) == 1
+    assert c.get("/api/budget").json()["spent_usd"] == 0.000081
+    assert c.get("/api/budget").json()["pending_usd"] == 0
+
+
+def test_coach_cannot_spend_after_budget_cutoff(settings):
+    write_session(settings.log_dir, [])
+    calls = []
+    c = TestClient(create_app(with_(settings, budget_opening_usd="20"), http_transport=responses_api(COACH_RESULT, calls)))
+    response = c.post(f"/api/session/{SID}/feedback/llm", json={})
+    assert response.status_code == 200 and response.json()["enabled"] is False
+    assert not calls
+    assert c.post(f"/api/session/{SID}/feedback", json={}).status_code == 200
 
 
 def test_coach_needs_the_access_code_when_set(settings):

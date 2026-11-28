@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -33,6 +34,9 @@ def _choice(name: str, value: str, allowed: tuple[str, ...]) -> str:
 @dataclass(frozen=True)
 class Settings:
     openai_api_key: str = ""
+    pitch_openai_api_key: str = ""
+    budget_phase: str = "prototype"
+    budget_opening_usd: str = "0"
     openai_base_url: str = "https://api.openai.com"
     openai_ws_url: str = "wss://api.openai.com/v1/realtime"
     realtime_model: str = "gpt-realtime-2.1-mini"
@@ -61,6 +65,15 @@ class Settings:
     cors_origins: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        _choice("BUDGET_PHASE", self.budget_phase, ("prototype", "pitch"))
+        try:
+            opening = Decimal(self.budget_opening_usd)
+            if not opening.is_finite() or opening < 0 or opening > 30:
+                raise ValueError("BUDGET_OPENING_USD must be between 0 and 30")
+        except InvalidOperation as e:
+            raise ValueError("BUDGET_OPENING_USD must be a dollar amount") from e
+        if self.pitch_openai_api_key and self.pitch_openai_api_key == self.openai_api_key:
+            raise ValueError("The pitch and prototype need distinct OpenAI keys")
         _choice("DISCLOSURE_MODE", self.disclosure_mode, MODES)
         for m in self.allowed_modes:
             _choice("ALLOWED_MODES", m, MODES)
@@ -70,6 +83,8 @@ class Settings:
         _choice("UNLOCK_DELIVERY", self.unlock_delivery, DELIVERIES)
         if not self.transcribe_models:
             raise ValueError("TRANSCRIBE_MODELS must list at least one model")
+        if not 0 <= self.vad_threshold <= 1 or not 0 <= self.vad_prefix_ms < 30_000 or not 100 <= self.vad_silence_ms < 30_000:
+            raise ValueError("Invalid VAD threshold, prefix, or silence duration")
         _choice("NOISE_REDUCTION", self.noise_reduction, ("", "near_field", "far_field"))
 
     @classmethod
@@ -88,6 +103,9 @@ class Settings:
 
         return cls(
             openai_api_key=e.get("OPENAI_API_KEY", "").strip(),
+            pitch_openai_api_key=e.get("PITCH_OPENAI_API_KEY", "").strip(),
+            budget_phase=e.get("BUDGET_PHASE", d.budget_phase),
+            budget_opening_usd=e.get("BUDGET_OPENING_USD", d.budget_opening_usd),
             openai_base_url=e.get("OPENAI_BASE_URL", d.openai_base_url).rstrip("/"),
             openai_ws_url=e.get("OPENAI_WS_URL", d.openai_ws_url),
             realtime_model=e.get("REALTIME_MODEL", d.realtime_model),
@@ -114,3 +132,7 @@ class Settings:
             log_dir=path("LOG_DIR", d.log_dir),
             cors_origins=_list(e.get("CORS_ORIGINS", "")),
         )
+
+    @property
+    def budget_api_key(self) -> str:
+        return self.pitch_openai_api_key if self.budget_phase == "pitch" else self.openai_api_key

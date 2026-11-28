@@ -81,6 +81,10 @@ export class Conversation {
         line.text = (e.transcript ?? "").trim();
         line.status = "done";
         this.timesFor(e.item_id).transcript = t;
+        if (e.ignored) {
+          this.openItems = this.openItems.filter((id) => id !== e.item_id);
+          if (!this.openItems.length) this.openTimes = {};
+        }
         break;
       }
       case "conversation.item.input_audio_transcription.failed": {
@@ -138,7 +142,7 @@ export class Conversation {
         if (turn) {
           turn.status = r.status ?? "unknown";
           turn.usage = r.usage ?? null;
-          turn.usd = r.usage ? this.cost(r.usage) : null;
+          turn.usd = typeof e.usd === "number" ? e.usd : r.usage ? this.cost(r.usage) : null;
           turn.t.response_done = t;
           turn.done = true;
           if (turn.status !== "completed" && turn.patient_item) {

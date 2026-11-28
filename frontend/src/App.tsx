@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { beaconEnd, endSession, getConfig, makeLogger, type AppConfig, type Logger, type Mode, type SessionInfo } from "./api";
-import { ControllerClient } from "./controllerClient";
+import { beaconEnd, endSession, getBudget, getConfig, makeLogger, type AppConfig, type BudgetSnapshot, type Logger, type Mode, type SessionInfo } from "./api";
 import { responseCost, transcriptionCost } from "./cost";
 import { isExamRequest } from "./exam";
 import Feedback from "./Feedback";
@@ -20,10 +19,8 @@ type Live = {
   mic: MediaStream;
   conv: Conversation;
   log: Logger;
-  controller: ControllerClient | null; // controller mode only
   seen: Record<string, number>;
   timer: number;
-  openTimer: number | null;
   startedAt: number;
   lastSpeech: number;
 };
@@ -33,9 +30,10 @@ const MODE_LABELS: Record<Mode, string> = {
   controller: "Controller (M1): facts unlocked per question",
 };
 
-const OPEN_TIMEOUT_MS = 15_000; // offer accepted but audio never connects: usually a blocked network
 const ACCESS_CODE_KEY = "vip.accessCode";
 const MIC_KEY = "vip.micDeviceId";
+const BUDGET_STOP = "Interview ended because the budget cannot cover another question.";
+const fmtUsd = (usd: number) => `$${usd.toFixed(2)}`;
 
 const fmtMs = (ms: number | null | undefined) => (ms == null ? "–" : `${ms} ms`);
 
@@ -67,15 +65,15 @@ export default function App() {
   const [micDeviceId, setMicDeviceId] = useState(() => loadPref(MIC_KEY));
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
-  const [netWarning, setNetWarning] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
   const [lat, setLat] = useState<LatencySample[]>([]);
   const [cost, setCost] = useState({ usd: 0, unpriced: 0 });
   const [exam, setExam] = useState(false);
   const [session, setSession] = useState<SessionInfo | null>(null);
+  const [feedbackSession, setFeedbackSession] = useState<string | null>(null);
   const isNoise = useMemo(() => makeIsNoise(config?.noise), [config]);
   const [seen, setSeen] = useState<Record<string, number>>({});
-  const [fallbacks, setFallbacks] = useState(0);
+  const [budget, setBudget] = useState<BudgetSnapshot | null>(null);
 
   useEffect(() => {
     getConfig()
@@ -101,7 +99,27 @@ export default function App() {
     return () => window.removeEventListener("pagehide", onPageHide);
   }, []);
 
+  useEffect(() => {
+    if (!config) return;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const snapshot = await getBudget();
+        if (active) applyBudget(snapshot);
+      } catch {
+        // The backend still enforces the cap if a refresh fails.
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 2000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [config]);
+
   const currentCase = config?.cases.find((c) => c.id === caseId);
+  const vad = { threshold: config?.vad_threshold, prefixMs: config?.vad_prefix_ms, silenceMs: config?.vad_silence_ms };
 
   function addCost(usd: number | null, hadUsage: boolean) {
     if (!hadUsage) return;
@@ -115,6 +133,16 @@ export default function App() {
   function fail(message: string) {
     setError(message);
     void stop("error");
+  }
+
+  function budgetCutoff() {
+    setError(BUDGET_STOP);
+    void stop();
+  }
+
+  function applyBudget(snapshot: BudgetSnapshot) {
+    setBudget((current) => current?.phase === snapshot.phase && current.spent_usd > snapshot.spent_usd ? current : snapshot);
+    if (snapshot.cutoff && live.current) budgetCutoff();
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -132,9 +160,8 @@ export default function App() {
         break;
       case "conversation.item.input_audio_transcription.completed": {
         const prices = config.pricing.transcribe[L.conn.session.transcribeModel];
-        const usd = transcriptionCost(e.usage, prices);
+        const usd = typeof e.usd === "number" ? e.usd : transcriptionCost(e.usage, prices);
         addCost(usd, !!e.usage);
-        if (e.usage) void L.log("transcription_usage", { item_id: e.item_id, usage: e.usage, usd });
         if (isExamRequest(e.transcript ?? "")) {
           setExam(true);
           void L.log("exam_request", { item_id: e.item_id, text: e.transcript });
@@ -145,7 +172,7 @@ export default function App() {
         void L.log("turn_truncated", { item_id: e.item_id, audio_end_ms: e.audio_end_ms });
         break;
       case "response.done":
-        addCost(responseCost(e.response?.usage, config.pricing.realtime), !!e.response?.usage);
+        addCost(typeof e.usd === "number" ? e.usd : responseCost(e.response?.usage, config.pricing.realtime), !!e.response?.usage);
         break;
       case "error":
         console.error("realtime error", e);
@@ -153,7 +180,6 @@ export default function App() {
         void L.log("error", { error: e.error });
         break;
     }
-    L.controller?.onEvent(e);
     emit(L, L.conv.handle(e));
     setLines([...L.conv.lines]);
   }
@@ -162,31 +188,28 @@ export default function App() {
     if (!config || live.current || !audioRef.current) return;
     setStatus("connecting");
     setError("");
-    setNetWarning("");
     setLines([]);
     setLat([]);
     setCost({ usd: 0, unpriced: 0 });
     setExam(false);
     setSession(null);
+    setFeedbackSession(null);
     setSeen({});
-    setFallbacks(0);
 
     const t0 = performance.now();
-    let opened = false;
+    let ready = false;
     let mic: MediaStream | null = null;
     let meter: EarLatency | null = null;
     try {
       const audio: MediaTrackConstraints = { ...MIC_CONSTRAINTS };
       if (micDeviceId) audio.deviceId = { exact: micDeviceId };
       mic = await navigator.mediaDevices.getUserMedia({ audio });
-      const m = new EarLatency(mic, {
-        silenceMs: config.vad_silence_ms,
-        onSample: (s) => {
-          setLat((xs) => [...xs, s]);
-          const L = live.current;
-          if (L) emit(L, L.conv.latency(s, s.at - t0));
-        },
-      });
+      const onSample = (s: LatencySample) => {
+        setLat((xs) => [...xs, s]);
+        const L = live.current;
+        if (L) emit(L, L.conv.latency(s, s.at - t0));
+      };
+      const m = new EarLatency(mic, { silenceMs: config.vad_silence_ms, onSample });
       meter = m;
       await m.resume();
       const conv = new Conversation(
@@ -199,39 +222,18 @@ export default function App() {
         // a code remembered from another server must not be sent where none is needed
         accessCode: config.access_code_required ? accessCode : "",
         audioEl: audioRef.current,
-        onRemoteStream: (s) => m.attachRemote(s),
+        vad,
+        onPlayback: () => m.playbackStarted(),
         onEvent,
-        onState: (state) => {
-          if (state === "failed") fail("Connection failed. If the venue Wi-Fi blocks WebRTC, try a phone hotspot.");
-          else if (state === "disconnected") setNetWarning("Connection unstable, trying to recover…");
-          else if (state === "connected") setNetWarning("");
+        onReady: () => {
+          ready = true;
+          if (live.current) setStatus("live");
         },
-        onOpen: () => {
-          opened = true;
-          const L = live.current;
-          if (L) {
-            if (L.openTimer !== null) clearTimeout(L.openTimer);
-            L.openTimer = null;
-            setStatus("live");
-          }
-        },
-        onClose: () => {
-          if (live.current) fail("The session was closed by the server.");
-        },
+        onBudget: applyBudget,
+        onCutoff: budgetCutoff,
+        onError: fail,
       });
       const log = makeLogger(conn.session.sessionId);
-      const controller =
-        conn.session.mode === "controller"
-          ? new ControllerClient({
-              sessionId: conn.session.sessionId,
-              transport: conn.session.transport,
-              watchdogMs: config.watchdog_ms,
-              send: conn.send,
-              log,
-              onFallback: setFallbacks,
-              isNoise,
-            })
-          : null;
       const now = performance.now();
       const L: Live = {
         conn,
@@ -239,17 +241,15 @@ export default function App() {
         mic,
         conv,
         log,
-        controller,
         seen: {},
         startedAt: now,
         lastSpeech: now,
-        openTimer: null,
         timer: window.setInterval(() => tick(L), 1000),
       };
       live.current = L;
       setSession(conn.session);
-      if (opened) setStatus("live");
-      else L.openTimer = window.setTimeout(() => fail("Audio never connected. The network may block WebRTC: try a phone hotspot."), OPEN_TIMEOUT_MS);
+      if (ready) setStatus("live");
+      applyBudget(conn.session.budget);
     } catch (err) {
       console.error(err);
       meter?.stop();
@@ -282,8 +282,6 @@ export default function App() {
     if (!L) return;
     live.current = null;
     clearInterval(L.timer);
-    if (L.openTimer !== null) clearTimeout(L.openTimer);
-    L.controller?.stop();
     emit(L, L.conv.flush(true));
     void L.log("events_seen", { counts: L.seen });
     L.conn.close();
@@ -291,10 +289,10 @@ export default function App() {
     L.mic.getTracks().forEach((t) => t.stop());
     setLines([...L.conv.lines]);
     setSeen({ ...L.seen });
-    setNetWarning("");
     setStatus(final);
     await L.log.drain(); // the last turn records before session_ended
     await endSession(L.conn.session.sessionId);
+    setFeedbackSession(L.conn.session.sessionId);
   }
 
   const ms = lat.map((s) => s.ms);
@@ -378,7 +376,7 @@ export default function App() {
         <div className="buttons">
           <button
             onClick={start}
-            disabled={!config || !caseId || busy || !config.has_key}
+            disabled={!config || !caseId || busy || !config.has_key || budget?.can_start === false}
             title={config && !config.has_key ? "No OpenAI key on the server yet" : undefined}
           >
             Start
@@ -411,11 +409,14 @@ export default function App() {
           No OpenAI API key on the server yet, so the patient can't talk. You can check the microphone and headphones below.
           To talk: put the key in <code>backend/.env</code> (<code>OPENAI_API_KEY=</code>) and restart the backend.
         </p>
+      ) : status === "connecting" ? (
+        <p className="hint">Stay quiet while the microphone gets ready.</p>
       ) : (
         <p className="hint">Use headphones, otherwise the patient hears itself. Then greet the patient.</p>
       )}
 
       <MicCheck
+        vad={vad}
         deviceId={micDeviceId}
         disabled={busy}
         onDeviceChange={(id) => {
@@ -434,21 +435,27 @@ export default function App() {
           <b>Session cost</b> ≈ ${cost.usd.toFixed(3)}
           {cost.unpriced > 0 && <span className="muted"> + {cost.unpriced} unpriced usage blocks</span>}
         </div>
+        {budget && (
+          <div>
+            <b>{budget.phase === "prototype" ? "Prototype spend" : "Pitch spend"}</b>{" "}
+            {fmtUsd(budget.spent_usd)} / {fmtUsd(budget.limit_usd)}
+            {budget.pending_usd > 0 && <span className="muted"> · ${budget.pending_usd.toFixed(3)} pending</span>}
+            {budget.phase === "prototype" && <span className="muted"> · {fmtUsd(budget.pitch_reserve_usd)} reserved for the pitch</span>}
+          </div>
+        )}
       </section>
 
-      {netWarning && <p className="muted">{netWarning}</p>}
-      {fallbacks > 0 && (
-        <p className="error">
-          The controller missed {fallbacks} {fallbacks === 1 ? "turn" : "turns"}; the patient answered with vague answers only.
-          If this keeps happening, set CONTROLLER_TRANSPORT=relay (docs/m1-controller.md).
-        </p>
+      {budget?.cutoff ? (
+        <p className="error" role="alert">The {fmtUsd(budget.limit_usd)} budget cannot cover another interview turn.</p>
+      ) : budget?.warning && (
+        <p className="banner" role="status">Prototype spend has reached the $16 warning threshold.</p>
       )}
       {exam && (
         <div className="banner">
           This simulation covers history-taking only. The patient agrees to the examination; carry on with your questions.
         </div>
       )}
-      {error && <p className="error">{error}</p>}
+      {error && !(budget?.cutoff && error === BUDGET_STOP) && <p className="error">{error}</p>}
 
       <section className="transcript">
         {lines.length === 0 && <p className="muted">The transcript appears here.</p>}
@@ -465,7 +472,7 @@ export default function App() {
       </section>
 
       {/* after the interview (ended, or stopped by a cap): diagnosis, then the feedback screen */}
-      {session && (status === "ended" || status === "error") && lines.length > 0 && (
+      {session && feedbackSession === session.sessionId && (status === "ended" || status === "error") && lines.length > 0 && (
         <Feedback
           sessionId={session.sessionId}
           accessCode={config?.access_code_required ? accessCode : ""}
@@ -477,11 +484,7 @@ export default function App() {
         <summary>Session details</summary>
         <ul>
           <li>Session: {session?.sessionId ?? "–"}</li>
-          <li>Call: {session?.callId || "–"}</li>
-          <li>
-            Mode: {session?.mode ?? "–"}
-            {session?.transport ? ` (controller via ${session.transport})` : ""}
-          </li>
+          <li>Mode: {session?.mode ?? "–"}</li>
           <li>Transcription: {session?.transcribeModel || "–"}</li>
           <li>Model: {config?.pricing.realtime_model ?? "–"}</li>
         </ul>

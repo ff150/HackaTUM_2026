@@ -28,9 +28,9 @@ Tests: `pytest -q` in `backend/`; `npm test` and `npm run typecheck` in `fronten
 ## Layout
 
 ```
-backend/app/       FastAPI: session endpoint, prompt builder, disclosure controller, sideband
+backend/app/       FastAPI: interview turns, budget ledger, prompt builder, disclosure controller
 backend/tests/     pytest, incl. the question bank and a fake OpenAI WebSocket
-frontend/src/      React: WebRTC connection, latency at the ear, cost, transcript, watchdog
+frontend/src/      React: browser VAD, latency at the ear, budget display, transcript
 cases/             case files (JSON) + how to write one
 eval/              question bank (also the controller's test) + metrics file format
 logs/              one JSONL per session (gitignored) + example.jsonl
@@ -38,6 +38,14 @@ docs/              plan, research, design notes
 ```
 
 All settings are in `backend/.env` ([.env.example](backend/.env.example) documents each one); patients are edited in `cases/*.json` ([guide](cases/README.md)), not in code.
+
+## Prototype and pitch budget
+
+The backend stores shared spend in `LOG_DIR/budget.sqlite3`. It warns at $16 and reserves the maximum price of each question and reply before sending either to OpenAI. It ends the interview when the next turn cannot fit under $20. Pending usage stays reserved if a provider response is lost.
+
+Use one persistent ledger for each phase's key and route all spending on that key through the budgeted backend. Set `BUDGET_OPENING_USD` to the phase's spend before starting its ledger, including earlier prototype calls. Keep the database across restarts and deployments.
+
+For the pitch, set `BUDGET_PHASE=pitch` in the backend environment and provide `PITCH_OPENAI_API_KEY` from a separate OpenAI project. The pitch ledger has its own $10 allowance. Keep the prototype key on the prototype deployment and use the pitch key only for the presentation.
 
 ## Docs
 

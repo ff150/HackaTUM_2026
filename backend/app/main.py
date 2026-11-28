@@ -3,42 +3,46 @@
 Routes (all under /api, proxied by Vite in dev and nginx in production):
   GET  /api/health                 key present? which model and mode?
   GET  /api/config                 cases + personas for the picker, modes, prices
-  POST /api/session                SDP offer in, SDP answer out (headers: X-Session-Id, X-Call-Id, ...)
-  POST /api/session/{id}/events    relay transport only: Realtime events in, client events out
+  GET  /api/budget                 Shared spend and cutoff status
+  POST /api/session                Start an interview without making a billable call
+  POST /api/session/{id}/turn/{turn_id}   WAV question in, transcript and patient reply out
   POST /api/session/{id}/end       browser hung up
   POST /api/log                    browser records (turns, latency, usage) -> logs/<id>.jsonl
   POST /api/session/{id}/feedback      {"diagnosis": [up to 3, most likely first]} -> rule-based report
   POST /api/session/{id}/feedback/llm  same body -> LLM coach panel (or {"enabled": false})
 
-Run a single worker: live sessions (controller state, sideband) are kept in this process.
+Run a single worker: live interviews are kept in this process. Budget state persists in SQLite.
 """
 
 from __future__ import annotations
 
 import asyncio
-import contextlib
+import hashlib
 import json
 import logging
 import re
 import secrets
-from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from websockets.exceptions import WebSocketException
 
 from . import pricing
+from .budget import Budget, MICROS
 from .cases import load_case, scan_cases
 from .config import MODES, Settings
-from .controller import NOISE_PHRASES, NOISE_WORDS, ControllerSession
+from .controller import NOISE_PHRASES, NOISE_WORDS, ControllerSession, is_noise
 from .feedback import build_feedback, clean_guesses, read_records
-from .feedback_llm import LlmError, coach
+from .feedback_llm import LlmError, coach, coach_charge, coach_reservation
 from .logs import SessionLog, existing_log, new_session_id
+from .paid_voice import (
+    MAX_STT_RESERVATION, MAX_WAV_BYTES, TRANSCRIBE_MODEL, patient_reply, transcribe,
+    transcription_charge, transcription_reservation, wav_seconds,
+)
 from .prompt import build_instructions
-from .realtime import RealtimeError, create_call
 from .sessions import Session, SessionStore
-from .sideband import run_sideband
 
 log = logging.getLogger("vip")
 
@@ -49,11 +53,8 @@ BROWSER_KINDS = {
 RESERVED_KEYS = {"session_id", "kind", "ts", "source"}
 LOG_KEY_RE = re.compile(r"[a-z_]{1,40}")
 MAX_LOG_BYTES = 64 * 1024
-MAX_SDP_BYTES = 64 * 1024
-MAX_RELAY_BYTES = 64 * 1024
-MAX_RELAY_EVENTS = 20
 MAX_FEEDBACK_BYTES = 4 * 1024
-_KEY_RE = re.compile(r"sk-[A-Za-z0-9_*\-]{4,}")
+TURN_ID_RE = re.compile(r"[a-f0-9-]{36}")
 
 
 async def _read_limited(request: Request, limit: int) -> bytes:
@@ -69,32 +70,16 @@ async def _read_limited(request: Request, limit: int) -> bytes:
     return bytes(body)
 
 
-def _report_task_error(task: asyncio.Task) -> None:
-    if not task.cancelled() and task.exception() is not None:
-        log.error("sideband task failed", exc_info=task.exception())
-
-
-def _redact(text: str) -> str:
-    """OpenAI's 401 message quotes the masked key; keep it off the projector."""
-    return _KEY_RE.sub("sk-…", text)
-
-
 def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     s = settings or Settings.from_env()
     sessions = SessionStore()
     max_age_s = (s.max_session_minutes + 10) * 60  # the browser hangs up at max_session_minutes
 
-    @contextlib.asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        yield
-        # Server shutting down (or --reload): close the sidebands and let them log it.
-        tasks = [t for t in (x.sideband_task for x in sessions.all()) if t and not t.done()]
-        for session in sessions.all():
-            session.stop()
-        if tasks:
-            await asyncio.wait(tasks, timeout=2)
-
-    app = FastAPI(title="VIP – Virtual Interview Patient", lifespan=lifespan)
+    reply_limit = pricing.reply_reservation(s.realtime_model) if s.realtime_model in pricing.REALTIME else None
+    coach_limit = coach_reservation(s.feedback_model)
+    budget = Budget(s.log_dir / "budget.sqlite3", s.budget_phase, s.budget_opening_usd,
+                    (reply_limit or 0) + MAX_STT_RESERVATION)
+    app = FastAPI(title="VIP – Virtual Interview Patient")
     app.state.settings = s
     app.state.sessions = sessions
     app.state.http_transport = http_transport
@@ -104,18 +89,17 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             allow_origins=list(s.cors_origins),
             allow_methods=["*"],
             allow_headers=["*"],
-            expose_headers=["X-Session-Id", "X-Call-Id", "X-Mode", "X-Transcribe-Model", "X-Transport"],
         )
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         return {
             "ok": True,
-            "has_key": bool(s.openai_api_key),
+            "has_key": bool(s.budget_api_key),
             "model": s.realtime_model,
             "mode": s.disclosure_mode,
-            "transport": s.controller_transport,
-            "delivery": s.unlock_delivery,
+            "transport": "server",
+            "delivery": "instructions",
             "live_sessions": len(sessions.all()),
         }
 
@@ -140,16 +124,15 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             "modes": list(s.allowed_modes),
             "cases": cases,
             "case_errors": case_errors,
-            "has_key": bool(s.openai_api_key),  # only whether one is set, never the key
+            "has_key": bool(s.budget_api_key),
             "access_code_required": bool(s.access_code),
-            "transport": s.controller_transport,
-            "watchdog_ms": s.watchdog_ms,
-            # the controller's noise rule, so the browser's watchdog skips the same turns
-            "noise": {"words": sorted(NOISE_WORDS), "phrases": sorted(NOISE_PHRASES)},
             "vad_silence_ms": s.vad_silence_ms,
             "max_session_minutes": s.max_session_minutes,
             "idle_stop_minutes": s.idle_stop_minutes,
-            "feedback_llm": s.feedback_llm and bool(s.openai_api_key),
+            "feedback_llm": s.feedback_llm and bool(s.budget_api_key) and coach_limit is not None,
+            "noise": {"phrases": sorted(NOISE_PHRASES), "words": sorted(NOISE_WORDS)},
+            "vad_threshold": s.vad_threshold,
+            "vad_prefix_ms": s.vad_prefix_ms,
             "pricing": {
                 "realtime_model": s.realtime_model,
                 "realtime": pricing.REALTIME.get(s.realtime_model),
@@ -158,18 +141,20 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         }
 
     @app.post("/api/session")
-    async def create_session(request: Request, case: str | None = None, persona: str | None = None, mode: str | None = None) -> Response:
+    async def create_session(request: Request, case: str | None = None, persona: str | None = None, mode: str | None = None) -> dict:
         if s.require_access_code and not s.access_code:
             # public server: never let anyone on the internet spend the key
             raise HTTPException(503, "this server needs ACCESS_CODE in /etc/avelios/secrets.env before sessions can start")
         if s.access_code and not secrets.compare_digest(request.headers.get("x-access-code", ""), s.access_code):
             raise HTTPException(401, "access code required")
-        if not s.openai_api_key:
-            raise HTTPException(503, "OPENAI_API_KEY is not set in backend/.env")
-        # application/sdp is not a "simple" content type, so another website can't make a
-        # visitor's browser open calls on our key without a CORS preflight (which we refuse).
-        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/sdp":
-            raise HTTPException(415, "expected Content-Type: application/sdp")
+        if not s.budget_api_key:
+            raise HTTPException(503, "The OpenAI key for this budget phase is missing")
+        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+            raise HTTPException(415, "expected Content-Type: application/json")
+        if reply_limit is None:
+            raise HTTPException(503, "The configured voice model has no verified budget limit")
+        if TRANSCRIBE_MODEL not in s.transcribe_models:
+            raise HTTPException(503, "TRANSCRIBE_MODELS must include gpt-transcribe for budgeted audio uploads")
         mode = mode or s.disclosure_mode
         if mode not in MODES:
             raise HTTPException(400, f"mode must be one of {', '.join(MODES)}")
@@ -182,82 +167,130 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             raise HTTPException(404, str(e.args[0]))
         except ValueError as e:  # the case file exists but is broken
             raise HTTPException(422, f"case file {case or s.default_case!r} is invalid: {str(e)[:1500]}")
-        body = await _read_limited(request, MAX_SDP_BYTES)
-        sdp_offer = body.decode("utf-8", errors="replace")
-        if not sdp_offer.startswith("v="):
-            raise HTTPException(400, "expected an SDP offer in the request body")
-
+        snapshot = budget.snapshot()
+        if not snapshot["can_start"]:
+            raise HTTPException(402, "The budget cannot cover another interview turn")
         sessions.sweep(max_age_s)
-        instructions = build_instructions(the_case, the_persona, mode)
-        try:
-            async with httpx.AsyncClient(timeout=20, transport=app.state.http_transport) as client:
-                call = await create_call(client, s, the_case, the_persona, mode, instructions, sdp_offer)
-        except RealtimeError as e:
-            log.error("realtime call failed: %s", e)
-            raise HTTPException(502, f"OpenAI rejected the session ({e.status}): {_redact(e.body[:1000])}")
-        except httpx.HTTPError as e:
-            raise HTTPException(502, f"Could not reach OpenAI: {type(e).__name__}")
-
         sid = new_session_id()
         slog = SessionLog(s.log_dir, sid)
-        session = Session(sid, the_case, the_persona, mode, slog, call.call_id, call.transcribe_model)
-        transport = s.controller_transport if mode == "controller" else ""
+        session = Session(sid, the_case, the_persona, mode, slog, transcribe_model=TRANSCRIBE_MODEL)
         slog.write(
             "session_started",
             case=the_case.id,
             persona=the_persona.id,
             mode=mode,
-            transport=transport,
-            delivery=s.unlock_delivery if mode == "controller" else "",
+            transport="server",
+            delivery="instructions" if mode == "controller" else "",
             model=s.realtime_model,
-            transcribe_model=call.transcribe_model,
-            transcribe_language=call.transcribe_language,
-            call_id=call.call_id,
-            turn_detection=call.config["audio"]["input"]["turn_detection"],
-            voice=call.config["audio"]["output"]["voice"],
-            instructions=instructions,
+            transcribe_model=TRANSCRIBE_MODEL,
+            transcribe_language=s.transcribe_language,
+            turn_detection={"type": "browser_vad", "threshold": s.vad_threshold,
+                            "prefix_padding_ms": s.vad_prefix_ms, "silence_duration_ms": s.vad_silence_ms},
+            voice=s.voice or the_persona.voice,
+            budget_phase=s.budget_phase,
         )
         if mode == "controller":
             session.controller = ControllerSession(
-                the_case, the_persona, delivery=s.unlock_delivery, log=lambda kind, **f: slog.write(kind, **f)
+                the_case, the_persona, delivery="instructions", log=lambda kind, **f: slog.write(kind, **f)
             )
-            if transport == "sideband":
-                if call.call_id:
-                    session.sideband_task = asyncio.create_task(run_sideband(session, s))
-                    session.sideband_task.add_done_callback(_report_task_error)
-                else:
-                    session.info["sideband"] = "failed"
-                    slog.write("sideband", state="no_call_id")
         sessions.add(session)
-        headers = {
-            "X-Session-Id": sid,
-            "X-Call-Id": call.call_id or "",
-            "X-Mode": mode,
-            "X-Transcribe-Model": call.transcribe_model,
-            "X-Transport": transport,
-        }
-        return Response(content=call.answer_sdp, media_type="application/sdp", headers=headers)
+        return {"sessionId": sid, "mode": mode, "transcribeModel": TRANSCRIBE_MODEL, "budget": snapshot}
 
-    @app.post("/api/session/{session_id}/events")
-    async def relay_events(session_id: str, request: Request) -> dict[str, Any]:
-        """Relay transport: the browser forwards Realtime events; we answer with client events."""
+    @app.get("/api/budget")
+    def get_budget(response: Response) -> dict:
+        response.headers["Cache-Control"] = "no-store"
+        return budget.snapshot()
+
+    @app.post("/api/session/{session_id}/turn/{turn_id}")
+    async def submit_turn(session_id: str, turn_id: str, request: Request) -> dict:
         session = sessions.get(session_id)
-        if session is None or session.controller is None:
-            raise HTTPException(404, "unknown session, or not in controller mode")
-        if s.controller_transport != "relay":
-            raise HTTPException(409, "this server uses the sideband; the browser must not relay")
+        if session is None:
+            raise HTTPException(404, "unknown session")
+        if session.ended:
+            raise HTTPException(402, "The budget cannot cover another interview turn")
+        if not TURN_ID_RE.fullmatch(turn_id):
+            raise HTTPException(400, "invalid turn ID")
+        if request.headers.get("content-type") != "audio/wav":
+            raise HTTPException(415, "expected Content-Type: audio/wav")
+        body = await _read_limited(request, MAX_WAV_BYTES)
         try:
-            body = json.loads(await _read_limited(request, MAX_RELAY_BYTES))
-            events = body["events"]
-        except (ValueError, KeyError, TypeError):
-            raise HTTPException(400, 'expected {"events": [...]}')
-        if not isinstance(events, list) or len(events) > MAX_RELAY_EVENTS:
-            raise HTTPException(400, f"events must be a list of at most {MAX_RELAY_EVENTS}")
-        out: list[dict[str, Any]] = []
-        for e in events:
-            if isinstance(e, dict) and isinstance(e.get("type"), str):
-                out += session.controller.handle(e)
-        return {"client_events": out}
+            seconds = wav_seconds(body)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        if session.ended:
+            raise HTTPException(409, "This interview has ended")
+        if session.turn_active:
+            raise HTTPException(409, "This interview is already processing a question")
+        assert reply_limit is not None
+        turn = f"{session_id}:{turn_id}"
+        result = budget.reserve_turn(turn, transcription_reservation(seconds), reply_limit)
+        if result == "duplicate":
+            raise HTTPException(409, "This question was already submitted")
+        if result == "cutoff":
+            session.stop()
+            raise HTTPException(402, "The budget cannot cover another interview turn")
+
+        session.turn_active = True
+        controller = session.controller
+        events: list[dict] = []
+        reply_started = False
+        audio = None
+        error = None
+        try:
+            if controller:
+                controller.handle({"type": "input_audio_buffer.speech_stopped"})
+            async with httpx.AsyncClient(timeout=20, transport=app.state.http_transport) as client:
+                async with asyncio.timeout(22):
+                    transcription = await transcribe(client, s, body)
+            stt_micros, usage = transcription_charge(transcription, seconds)
+            budget.settle(turn + ":stt", stt_micros, usage)
+            session.log.write("transcription_usage", item_id=turn_id, usage=usage, usd=stt_micros / MICROS, source="server")
+            question = transcription["text"].strip()
+            ignored = bool(controller and is_noise(question))
+            transcript_event = {"type": "conversation.item.input_audio_transcription.completed",
+                                "item_id": turn_id, "transcript": question, "ignored": ignored,
+                                "usage": usage, "usd": stt_micros / MICROS}
+            events.append(transcript_event)
+            if controller:
+                controller.handle({"type": "input_audio_buffer.committed", "item_id": turn_id})
+                controller.handle(transcript_event)
+            if question and not ignored and not session.ended:
+                instructions = build_instructions(session.case, session.persona, session.mode,
+                                                  controller.unlocked if controller else None)
+                reply_started = True
+                reply_events, audio = await patient_reply(s, instructions, s.voice or session.persona.voice,
+                                                          question, session.history)
+                events.extend(reply_events)
+                response = reply_events[-1]["response"]
+                usage = response["usage"]
+                micros = pricing.reply_micros(s.realtime_model, usage)
+                budget.settle(turn + ":reply", micros, usage)
+                reply_events[-1]["usd"] = micros / MICROS
+                session.log.write("reply_usage", response_id=response["id"], usage=usage, usd=micros / MICROS, source="server")
+                answer = next((e["transcript"] for e in reversed(reply_events)
+                               if e["type"] == "response.output_audio_transcript.done"), "")
+                session.history.append((question, answer))
+                session.history = session.history[-8:]
+                if controller:
+                    for event in reply_events:
+                        controller.handle(event)
+        except (httpx.HTTPError, OSError, TimeoutError, WebSocketException, ValueError, KeyError, TypeError, ArithmeticError) as e:
+            # A send may have reached OpenAI even if its result was lost. Keep that reservation.
+            if isinstance(e, httpx.HTTPStatusError) and 400 <= e.response.status_code < 500:
+                budget.settle(turn + ":stt", 0)
+            log.warning("Paid turn %s failed: %s", turn, type(e).__name__)
+            error = "The patient reply could not be completed." if reply_started else "The question could not be transcribed."
+            if not events:
+                events.append({"type": "conversation.item.input_audio_transcription.failed", "item_id": turn_id})
+        finally:
+            if not reply_started:
+                budget.settle(turn + ":reply", 0)
+            session.turn_active = False
+        snapshot = budget.snapshot()
+        if snapshot["cutoff"]:
+            for active_session in sessions.all():
+                active_session.stop()
+        return {"events": events, "audio": audio, "budget": snapshot, "error": error}
 
     @app.post("/api/session/{session_id}/end")
     async def end_session(session_id: str) -> dict[str, Any]:
@@ -327,15 +360,19 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             facts_found=[f["id"] for f in report["facts"] if f["found"] and not f["volunteered"]],
             facts_source=report["facts_source"],
         )
-        report["llm_available"] = s.feedback_llm and bool(s.openai_api_key)
+        report["llm_available"] = s.feedback_llm and bool(s.budget_api_key) and coach_limit is not None
         return report
 
     @app.post("/api/session/{session_id}/feedback/llm")
     async def feedback_llm(session_id: str, request: Request) -> dict[str, Any]:
         if not s.feedback_llm:
             return {"enabled": False, "reason": "The AI coach is switched off on this server (FEEDBACK_LLM=0)."}
-        if not s.openai_api_key:
+        if not s.budget_api_key:
             return {"enabled": False, "reason": "No OpenAI key on the server."}
+        if coach_limit is None:
+            return {"enabled": False, "reason": "The configured AI coach model has no verified budget limit."}
+        if s.require_access_code and not s.access_code:
+            raise HTTPException(503, "The server needs ACCESS_CODE before the AI coach can run")
         # it spends the key, so the public server asks for the same code as /api/session
         if s.access_code and not secrets.compare_digest(request.headers.get("x-access-code", ""), s.access_code):
             raise HTTPException(401, "access code required")
@@ -346,14 +383,28 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         )
         if cached is not None:
             return {"enabled": True, "cached": True, "model": cached.get("model", ""), **cached["result"]}
+        digest = hashlib.sha256(json.dumps(guesses).encode()).hexdigest()
+        charge = f"{session_id}:coach:{digest}"
+        admission = budget.reserve_charge(charge, coach_limit)
+        if admission == "cutoff":
+            return {"enabled": False, "reason": "The budget cannot cover an AI coach request."}
+        if admission == "duplicate":
+            raise HTTPException(409, "An AI coach request for these diagnoses already used a budget reservation")
         try:
             async with httpx.AsyncClient(timeout=60, transport=app.state.http_transport) as client:
-                result = await coach(client, s, the_case, the_persona, records, guesses)
+                result, usage = await coach(client, s, the_case, the_persona, records, guesses)
         except LlmError as e:
-            log.error("feedback coach failed: %s", e)
-            raise HTTPException(502, f"AI coach failed: {_redact(str(e))[:1000]}")
+            raise HTTPException(502, "AI coach failed to return feedback") from e
         except httpx.HTTPError as e:
             raise HTTPException(502, f"Could not reach OpenAI: {type(e).__name__}")
+        if usage is not None:
+            try:
+                budget.settle(charge, coach_charge(s.feedback_model, usage), usage)
+            except (KeyError, TypeError, ValueError):
+                log.warning("Invalid AI coach usage for %s; keeping the budget reservation", session_id)
+        if budget.snapshot()["cutoff"]:
+            for active_session in sessions.all():
+                active_session.stop()
         slog.write("feedback_llm", model=s.feedback_model, guesses=guesses, result=result)
         return {"enabled": True, "cached": False, "model": s.feedback_model, **result}
 

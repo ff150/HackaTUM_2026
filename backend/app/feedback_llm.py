@@ -9,15 +9,36 @@ Uses the Responses API with a strict JSON schema: https://developers.openai.com/
 from __future__ import annotations
 
 import json
+from decimal import Decimal
 from typing import Any
 
 import httpx
 
+from .budget import ceil_micros
 from .cases import Case, Persona
 from .config import Settings
 from .feedback import transcript_turns
 
 MAX_TRANSCRIPT_CHARS = 24_000
+MAX_OUTPUT_TOKENS = 4096
+# Context window and USD per million input, cached input, and output tokens.
+MODEL_LIMITS = {"gpt-5-mini": (400_000, Decimal("0.25"), Decimal("0.025"), Decimal("2"))}
+
+
+def coach_reservation(model: str) -> int | None:
+    if model not in MODEL_LIMITS:
+        return None
+    context, input_rate, _, output_rate = MODEL_LIMITS[model]
+    return ceil_micros(context * input_rate + MAX_OUTPUT_TOKENS * output_rate)
+
+
+def coach_charge(model: str, usage: dict[str, Any]) -> int:
+    _, input_rate, cached_rate, output_rate = MODEL_LIMITS[model]
+    inputs, outputs = usage["input_tokens"], usage["output_tokens"]
+    cached = (usage.get("input_tokens_details") or {}).get("cached_tokens", 0)
+    if any(type(n) is not int or n < 0 for n in (inputs, outputs, cached)) or cached > inputs:
+        raise ValueError("Invalid coach token usage")
+    return ceil_micros((inputs - cached) * input_rate + cached * cached_rate + outputs * output_rate)
 
 RUBRIC = [
     ("opening", "Opening", "Greets the patient, introduces themselves, starts with an open question"),
@@ -155,9 +176,10 @@ def _clean(result: Any, guesses: list[str]) -> dict[str, Any]:
     }
 
 
-async def coach(client: httpx.AsyncClient, s: Settings, case: Case, persona: Persona, records: list[dict[str, Any]], guesses: list[str]) -> dict[str, Any]:
+async def coach(client: httpx.AsyncClient, s: Settings, case: Case, persona: Persona, records: list[dict[str, Any]], guesses: list[str]) -> tuple[dict[str, Any], dict[str, Any] | None]:
     body = {
         "model": s.feedback_model,
+        "max_output_tokens": MAX_OUTPUT_TOKENS,
         "input": [
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": build_user_prompt(case, persona, records, guesses)},
@@ -166,7 +188,7 @@ async def coach(client: httpx.AsyncClient, s: Settings, case: Case, persona: Per
     }
     r = await client.post(
         f"{s.openai_base_url}/v1/responses",
-        headers={"Authorization": f"Bearer {s.openai_api_key}"},
+        headers={"Authorization": f"Bearer {s.budget_api_key}"},
         json=body,
     )
     if r.status_code >= 400:
@@ -179,4 +201,5 @@ async def coach(client: httpx.AsyncClient, s: Settings, case: Case, persona: Per
         result = json.loads(_output_text(data))
     except ValueError:
         raise LlmError("the model's answer is not valid JSON")
-    return _clean(result, guesses)
+    usage = data.get("usage")
+    return _clean(result, guesses), usage if isinstance(usage, dict) else None

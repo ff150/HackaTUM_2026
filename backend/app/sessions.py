@@ -25,6 +25,8 @@ class Session:
     ended: bool = False
     info: dict[str, Any] = field(default_factory=dict)
     created: float = field(default_factory=time.monotonic)
+    turn_active: bool = False
+    history: list[tuple[str, str]] = field(default_factory=list)
 
     def stop(self) -> None:
         self.ended = True

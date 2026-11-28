@@ -1,0 +1,747 @@
+{
+ "patient_id": "cough_and_fever_brave_face",
+ "entries": [
+  {
+   "entry_id": "qa_name",
+   "canonical_question": "What is your name?",
+   "pre_generated_answer": "Margaret Ellis.",
+   "alt_questions": [
+    "What's your name?",
+    "Could you tell me your full name?",
+    "Can you confirm your name?"
+   ]
+  },
+  {
+   "entry_id": "qa_age",
+   "canonical_question": "How old are you?",
+   "pre_generated_answer": "Seventy-one. Is that all you need?",
+   "alt_questions": [
+    "What is your age?",
+    "Can you confirm your age?",
+    "Could you tell me your age?"
+   ]
+  },
+  {
+   "entry_id": "qa_opening",
+   "canonical_question": "What brings you in today?",
+   "pre_generated_answer": "It's only a cold that's hanging about. I'm here because my daughter nagged me.",
+   "alt_questions": [
+    "How can I help you today?",
+    "What's the problem?",
+    "What's been going on?",
+    "What is the problem today?"
+   ]
+  },
+  {
+   "entry_id": "qa_cough",
+   "canonical_question": "Can you tell me about your cough?",
+   "pre_generated_answer": "It's a bit of a cough. A cold, that's all.",
+   "alt_questions": [
+    "Tell me more about the cough.",
+    "What's the cough like?",
+    "Do you have a cough?"
+   ]
+  },
+  {
+   "entry_id": "qa_cough_duration",
+   "canonical_question": "How long have you had the cough?",
+   "pre_generated_answer": "Five days. It's a cold, it'll go.",
+   "alt_questions": [
+    "How many days have you had the cough?",
+    "How long has the cough been going on?"
+   ]
+  },
+  {
+   "entry_id": "qa_cough_onset",
+   "canonical_question": "When did the cough start?",
+   "pre_generated_answer": "Five days ago. It's a cold, it'll go.",
+   "alt_questions": [
+    "When did the cough begin?",
+    "When did you first notice the cough?",
+    "When did this start?"
+   ]
+  },
+  {
+   "entry_id": "qa_cough_cause",
+   "canonical_question": "Did the cough start with a cold?",
+   "pre_generated_answer": "I caught a cold off my grandson about a week ago. That's all it is.",
+   "alt_questions": [
+    "Have you had a cold recently?",
+    "Have you been around anyone who is unwell?",
+    "Has anyone around you been ill?"
+   ]
+  },
+  {
+   "entry_id": "qa_cough_course",
+   "canonical_question": "Is the cough getting better or worse?",
+   "pre_generated_answer": "A bit worse, I suppose. That's what colds do.",
+   "alt_questions": [
+    "Has the cough changed since it started?",
+    "Is the cough improving?",
+    "Is the cough getting worse?"
+   ]
+  },
+  {
+   "entry_id": "qa_cough_night",
+   "canonical_question": "Does the cough keep you awake at night?",
+   "pre_generated_answer": "It keeps me up a bit at night. Nothing I can't cope with.",
+   "alt_questions": [
+    "Is the cough worse at night?",
+    "Does the cough wake you up at night?"
+   ]
+  },
+  {
+   "entry_id": "qa_sleep",
+   "canonical_question": "How have you been sleeping?",
+   "pre_generated_answer": "Not brilliantly. It's the cough, that's all.",
+   "alt_questions": [
+    "Are you sleeping okay?",
+    "Have you had trouble sleeping?"
+   ]
+  },
+  {
+   "entry_id": "qa_phlegm",
+   "canonical_question": "Are you bringing anything up when you cough?",
+   "pre_generated_answer": "Some stuff comes up. It's a cold, it does that.",
+   "alt_questions": [
+    "Are you coughing up any phlegm?",
+    "Are you coughing anything up?",
+    "Are you bringing up any phlegm?",
+    "Is it a dry cough or a chesty one?",
+    "Is the cough productive?"
+   ]
+  },
+  {
+   "entry_id": "qa_phlegm_detail",
+   "canonical_question": "What colour is the phlegm?",
+   "pre_generated_answer": "Green, sometimes yellow. Normal with a cold.",
+   "alt_questions": [
+    "What does the phlegm look like?",
+    "Is the phlegm clear, green or yellow?",
+    "Can you describe what you bring up?"
+   ]
+  },
+  {
+   "entry_id": "qa_phlegm_onset",
+   "canonical_question": "When did you start bringing up phlegm?",
+   "pre_generated_answer": "About the third day. Nothing unusual.",
+   "alt_questions": [
+    "Has there been phlegm from the start?",
+    "Was the cough dry at first?"
+   ]
+  },
+  {
+   "entry_id": "qa_blood",
+   "canonical_question": "Have you coughed up any blood?",
+   "pre_generated_answer": "No blood. I did look, before you ask.",
+   "alt_questions": [
+    "Is there any blood in the phlegm?",
+    "Any blood when you cough?",
+    "Have you seen any blood?"
+   ]
+  },
+  {
+   "entry_id": "qa_fever",
+   "canonical_question": "Have you had a fever or felt feverish?",
+   "pre_generated_answer": "I felt a bit warm. Nothing much.",
+   "alt_questions": [
+    "Do you have a fever?",
+    "Have you had a fever?",
+    "Have you had a temperature?",
+    "Have you been feeling hot and cold?",
+    "Have you felt unusually warm?"
+   ]
+  },
+  {
+   "entry_id": "qa_fever_detail",
+   "canonical_question": "Have you had any shivers or chills?",
+   "pre_generated_answer": "A bit shivery, on and off. Nothing much.",
+   "alt_questions": [
+    "Do you get the shivers?",
+    "Have you been shivering?",
+    "Any sweats or chills?"
+   ]
+  },
+  {
+   "entry_id": "qa_fever_duration",
+   "canonical_question": "How long have you had the fever?",
+   "pre_generated_answer": "A few days, on and off. It's nothing.",
+   "alt_questions": [
+    "How many days have you felt feverish?",
+    "How long have you had the shivers?"
+   ]
+  },
+  {
+   "entry_id": "qa_fever_onset",
+   "canonical_question": "When did the shivers start?",
+   "pre_generated_answer": "A few days ago. It's nothing.",
+   "alt_questions": [
+    "When did the fever start?",
+    "When did you start feeling hot and cold?"
+   ]
+  },
+  {
+   "entry_id": "qa_fever_measured",
+   "canonical_question": "Have you taken your temperature?",
+   "pre_generated_answer": "I had a look, yes. Last night.",
+   "alt_questions": [
+    "Did you take your temperature?",
+    "Did you measure your temperature?",
+    "Have you checked your temperature?",
+    "Did you check it with a thermometer?"
+   ]
+  },
+  {
+   "entry_id": "qa_fever_reading",
+   "canonical_question": "What was your temperature?",
+   "pre_generated_answer": "A bit up, I suppose. Nothing to write home about.",
+   "alt_questions": [
+    "What did the thermometer say?"
+   ]
+  },
+  {
+   "entry_id": "qa_fever_pressed",
+   "canonical_question": "What was the exact number on the thermometer?",
+   "pre_generated_answer": "Thirty-eight point six, if you must know. Last night.",
+   "alt_questions": [
+    "What number did it show?",
+    "Can you remember the number?",
+    "Can you be more precise about the temperature?",
+    "Be honest with me, what was the actual number?"
+   ]
+  },
+  {
+   "entry_id": "qa_chest_pain",
+   "canonical_question": "Do you have any chest pain?",
+   "pre_generated_answer": "A bit sore, that's all.",
+   "alt_questions": [
+    "Have you had any pain?",
+    "Does anything hurt?",
+    "Any pain in your chest or side?"
+   ]
+  },
+  {
+   "entry_id": "qa_chest_pain_location",
+   "canonical_question": "Where exactly is the pain?",
+   "pre_generated_answer": "Right side. Here.",
+   "alt_questions": [
+    "Where is the pain?",
+    "Where does it hurt?",
+    "Where does the pain hurt?",
+    "Can you point to where it hurts?",
+    "Which side is the pain on?"
+   ]
+  },
+  {
+   "entry_id": "qa_chest_pain_character",
+   "canonical_question": "What is the pain like?",
+   "pre_generated_answer": "Sharp. Like a stab.",
+   "alt_questions": [
+    "Is the pain sharp or dull?",
+    "How would you describe the pain?",
+    "Is it a stabbing pain?"
+   ]
+  },
+  {
+   "entry_id": "qa_chest_pain_breathing",
+   "canonical_question": "Does the pain get worse when you take a deep breath?",
+   "pre_generated_answer": "It stabs when I cough or take a deep breath. That's all.",
+   "alt_questions": [
+    "Is the pain worse when you breathe in?",
+    "Does it hurt when you take a deep breath?",
+    "Does it hurt when you breathe in?",
+    "Does it hurt to breathe in?",
+    "Is the pain worse when you cough?"
+   ]
+  },
+  {
+   "entry_id": "qa_chest_pain_onset",
+   "canonical_question": "When did the chest pain start?",
+   "pre_generated_answer": "Yesterday.",
+   "alt_questions": [
+    "When did the pain begin?",
+    "When did you first notice the pain?"
+   ]
+  },
+  {
+   "entry_id": "qa_chest_pain_duration",
+   "canonical_question": "How long have you had the chest pain?",
+   "pre_generated_answer": "Yesterday.",
+   "alt_questions": [
+    "How long has the pain been going on?"
+   ]
+  },
+  {
+   "entry_id": "qa_pain_spread",
+   "canonical_question": "Does the pain spread anywhere else?",
+   "pre_generated_answer": "No. It stays put.",
+   "alt_questions": [
+    "Does the pain travel?",
+    "Does it go anywhere else?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_arm",
+   "canonical_question": "Does the pain spread to your arm?",
+   "pre_generated_answer": "No. It stays put.",
+   "alt_questions": [
+    "Does the pain travel to your arm?",
+    "Does the pain go down your arm?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_arm_left",
+   "canonical_question": "Does the pain spread to your left arm?",
+   "pre_generated_answer": "No. It stays put.",
+   "alt_questions": [
+    "Does the pain travel to your left arm?",
+    "Does the pain go down your left arm?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_arm_right",
+   "canonical_question": "Does the pain spread to your right arm?",
+   "pre_generated_answer": "No. It stays put.",
+   "alt_questions": [
+    "Does the pain travel to your right arm?",
+    "Does the pain go down your right arm?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_jaw",
+   "canonical_question": "Does the pain spread to your jaw?",
+   "pre_generated_answer": "No. It stays put.",
+   "alt_questions": [
+    "Does the pain travel to your jaw?",
+    "Does the pain go to your jaw?"
+   ]
+  },
+  {
+   "entry_id": "qa_breathless",
+   "canonical_question": "Are you short of breath?",
+   "pre_generated_answer": "A bit puffed. It's my age.",
+   "alt_questions": [
+    "Are you having any trouble breathing?",
+    "Do you get out of breath?"
+   ]
+  },
+  {
+   "entry_id": "qa_breathless_onset",
+   "canonical_question": "When did the breathlessness start?",
+   "pre_generated_answer": "Yesterday.",
+   "alt_questions": [
+    "When did you first notice the breathlessness?"
+   ]
+  },
+  {
+   "entry_id": "qa_breathless_duration",
+   "canonical_question": "How long have you been short of breath?",
+   "pre_generated_answer": "Yesterday.",
+   "alt_questions": [
+    "How long have you had the breathlessness?"
+   ]
+  },
+  {
+   "entry_id": "qa_breathless_exertion",
+   "canonical_question": "Does it happen when you're resting or only when you walk?",
+   "pre_generated_answer": "Walking to the corner shop. Sitting here I'm fine.",
+   "alt_questions": [
+    "How far can you walk before getting breathless?",
+    "Are you breathless at rest?"
+   ]
+  },
+  {
+   "entry_id": "qa_tired_appetite",
+   "canonical_question": "How has your energy been?",
+   "pre_generated_answer": "A bit run down. It's a cold.",
+   "alt_questions": [
+    "Have you been feeling run down?",
+    "How are you feeling in yourself?",
+    "Have you been feeling tired?"
+   ]
+  },
+  {
+   "entry_id": "qa_tired",
+   "canonical_question": "Have you been more tired than usual?",
+   "pre_generated_answer": "Tired, yes. That's what a cold does.",
+   "alt_questions": [
+    "Are you very tired?"
+   ]
+  },
+  {
+   "entry_id": "qa_appetite",
+   "canonical_question": "Have you lost your appetite?",
+   "pre_generated_answer": "Not much appetite. That's what a cold does.",
+   "alt_questions": [
+    "Have you been eating less?",
+    "Are you eating normally?",
+    "Have you been off your food?"
+   ]
+  },
+  {
+   "entry_id": "qa_tired_duration",
+   "canonical_question": "How long have you been feeling tired?",
+   "pre_generated_answer": "Four days or so. It's a cold.",
+   "alt_questions": [
+    "When did the tiredness start?"
+   ]
+  },
+  {
+   "entry_id": "qa_appetite_duration",
+   "canonical_question": "When did you lose your appetite?",
+   "pre_generated_answer": "Four days or so. It's a cold.",
+   "alt_questions": [
+    "How long have you been off your food?"
+   ]
+  },
+  {
+   "entry_id": "qa_fluids",
+   "canonical_question": "Are you drinking enough?",
+   "pre_generated_answer": "Less than usual. I'm not thirsty.",
+   "alt_questions": [
+    "Have you been drinking fluids?",
+    "How much have you been drinking?"
+   ]
+  },
+  {
+   "entry_id": "qa_past_history",
+   "canonical_question": "Do you have any other medical conditions?",
+   "pre_generated_answer": "Just the usual. Nothing that matters.",
+   "alt_questions": [
+    "Do you have any long-term conditions?",
+    "What is your medical history?",
+    "Any other health problems?"
+   ]
+  },
+  {
+   "entry_id": "qa_past_history_detail",
+   "canonical_question": "Which conditions do you have?",
+   "pre_generated_answer": "Just blood pressure. Nothing else.",
+   "alt_questions": [
+    "What do you mean by the usual for your age?",
+    "Can you tell me more about your medical conditions?",
+    "Any heart conditions or diabetes?"
+   ]
+  },
+  {
+   "entry_id": "qa_bp",
+   "canonical_question": "Do you have high blood pressure?",
+   "pre_generated_answer": "Yes. It's under control.",
+   "alt_questions": [
+    "Do you have hypertension?"
+   ]
+  },
+  {
+   "entry_id": "qa_bp_duration",
+   "canonical_question": "How long have you had high blood pressure?",
+   "pre_generated_answer": "Ten years. It's under control.",
+   "alt_questions": [
+    "When were you diagnosed with high blood pressure?"
+   ]
+  },
+  {
+   "entry_id": "qa_lung_history",
+   "canonical_question": "Do you have any lung problems, like asthma or COPD?",
+   "pre_generated_answer": "No. Never had trouble with my lungs.",
+   "alt_questions": [
+    "Have you had pneumonia or a chest infection before?",
+    "Has anything like this happened before?",
+    "Any history of lung disease?"
+   ]
+  },
+  {
+   "entry_id": "qa_medication",
+   "canonical_question": "What medication do you take regularly?",
+   "pre_generated_answer": "Just a blood pressure tablet.",
+   "alt_questions": [
+    "Are you on any medication?",
+    "Do you take any medication?",
+    "Are you on any tablets?",
+    "What medicines do you take?",
+    "Do you take any prescription medication?"
+   ]
+  },
+  {
+   "entry_id": "qa_medication_name",
+   "canonical_question": "What is the name of your blood pressure tablet?",
+   "pre_generated_answer": "Amlodipine. For blood pressure.",
+   "alt_questions": [
+    "Which tablet is it?",
+    "Which blood pressure medication do you take?",
+    "Can you tell me more about your medication?"
+   ]
+  },
+  {
+   "entry_id": "qa_medication_dose",
+   "canonical_question": "What dose of amlodipine do you take?",
+   "pre_generated_answer": "Five milligrams, once a day.",
+   "alt_questions": [
+    "How much amlodipine do you take?",
+    "How often do you take your blood pressure tablet?"
+   ]
+  },
+  {
+   "entry_id": "qa_tried_anything",
+   "canonical_question": "Have you taken anything for this?",
+   "pre_generated_answer": "Paracetamol, for the last few days. That's all.",
+   "alt_questions": [
+    "Have you tried any painkillers?",
+    "Have you taken anything for the temperature?",
+    "Have you tried anything for it?"
+   ]
+  },
+  {
+   "entry_id": "qa_allergies",
+   "canonical_question": "Do you have any allergies?",
+   "pre_generated_answer": "Just the one, I think.",
+   "alt_questions": [
+    "Any allergies?",
+    "Do you have allergies?",
+    "Are you allergic to anything?",
+    "Do you have any known allergies?"
+   ]
+  },
+  {
+   "entry_id": "qa_allergy_detail",
+   "canonical_question": "What are you allergic to?",
+   "pre_generated_answer": "Penicillin. I came out in a terrible rash as a girl.",
+   "alt_questions": [
+    "Are you allergic to penicillin?",
+    "Are you allergic to any antibiotics?",
+    "Are you allergic to any medicines?"
+   ]
+  },
+  {
+   "entry_id": "qa_vaccines",
+   "canonical_question": "Are your vaccinations up to date?",
+   "pre_generated_answer": "I usually have my jabs.",
+   "alt_questions": [
+    "Have you had your vaccinations?",
+    "Do you keep up with your jabs?",
+    "Have you had any vaccines recently?"
+   ]
+  },
+  {
+   "entry_id": "qa_flu_jab",
+   "canonical_question": "Have you had your flu jab this year?",
+   "pre_generated_answer": "No. I never got round to it. The surgery was busy.",
+   "alt_questions": [
+    "Did you get the flu vaccine this year?",
+    "Are you up to date with your flu vaccine?"
+   ]
+  },
+  {
+   "entry_id": "qa_pneumonia_vaccine",
+   "canonical_question": "Have you ever had the pneumonia vaccine?",
+   "pre_generated_answer": "No. Never had it.",
+   "alt_questions": [
+    "Have you had the pneumococcal vaccine?",
+    "Have you been vaccinated against pneumonia?"
+   ]
+  },
+  {
+   "entry_id": "qa_smoking_status",
+   "canonical_question": "Do you smoke?",
+   "pre_generated_answer": "No. Not for years.",
+   "alt_questions": [
+    "Are you a smoker?",
+    "Do you use tobacco?",
+    "Do you smoke cigarettes?"
+   ]
+  },
+  {
+   "entry_id": "qa_smoking_ever",
+   "canonical_question": "Have you ever smoked?",
+   "pre_generated_answer": "Years ago.",
+   "alt_questions": [
+    "Did you ever smoke?",
+    "Did you used to smoke?",
+    "Are you an ex-smoker?"
+   ]
+  },
+  {
+   "entry_id": "qa_smoking_quit",
+   "canonical_question": "When did you stop smoking?",
+   "pre_generated_answer": "Years ago.",
+   "alt_questions": [
+    "When did you quit?",
+    "How long ago did you stop smoking?"
+   ]
+  },
+  {
+   "entry_id": "qa_smoking_history",
+   "canonical_question": "How much did you smoke?",
+   "pre_generated_answer": "A few, years and years ago. I don't see what that's got to do with it.",
+   "alt_questions": [
+    "How many cigarettes did you smoke a day?",
+    "How heavily did you smoke?"
+   ]
+  },
+  {
+   "entry_id": "qa_smoking_duration",
+   "canonical_question": "How long did you smoke for?",
+   "pre_generated_answer": "A good while, I suppose. I don't see what that's got to do with it.",
+   "alt_questions": [
+    "For how many years did you smoke?"
+   ]
+  },
+  {
+   "entry_id": "qa_smoking_pressed",
+   "canonical_question": "Can you give me a number?",
+   "pre_generated_answer": "Fifteen a day, if you must know. About thirty years. And I stopped.",
+   "alt_questions": [
+    "Can you be more specific about how much you smoked?",
+    "Be honest with me, how much was it?",
+    "Was it more than a few?",
+    "How many pack years?"
+   ]
+  },
+  {
+   "entry_id": "qa_alcohol",
+   "canonical_question": "Do you drink any alcohol?",
+   "pre_generated_answer": "Hardly ever.",
+   "alt_questions": [
+    "Do you drink?",
+    "Do you have alcohol?"
+   ]
+  },
+  {
+   "entry_id": "qa_alcohol_detail",
+   "canonical_question": "How much do you drink?",
+   "pre_generated_answer": "A sherry at Christmas. Why?",
+   "alt_questions": [
+    "What do you drink?",
+    "How many units a week?",
+    "Do you drink wine or beer?"
+   ]
+  },
+  {
+   "entry_id": "qa_lives_with",
+   "canonical_question": "Who do you live with?",
+   "pre_generated_answer": "On my own, with the cats. I manage perfectly well.",
+   "alt_questions": [
+    "Do you live alone?",
+    "Do you live on your own?"
+   ]
+  },
+  {
+   "entry_id": "qa_home_manage",
+   "canonical_question": "How are you managing at home?",
+   "pre_generated_answer": "I manage perfectly well.",
+   "alt_questions": [
+    "How are you coping at the moment?",
+    "How are you getting by?"
+   ]
+  },
+  {
+   "entry_id": "qa_home_support",
+   "canonical_question": "Does anyone help you at home?",
+   "pre_generated_answer": "My daughter pops in every evening. I manage.",
+   "alt_questions": [
+    "Do you have any support at home?",
+    "Does anyone look in on you?",
+    "Is there anyone who can help you at home?"
+   ]
+  },
+  {
+   "entry_id": "qa_who_came",
+   "canonical_question": "Did anyone come with you today?",
+   "pre_generated_answer": "My daughter drove me. She nagged me into it.",
+   "alt_questions": [
+    "How did you get here?",
+    "Who brought you here?"
+   ]
+  },
+  {
+   "entry_id": "qa_occupation",
+   "canonical_question": "What do you do for work?",
+   "pre_generated_answer": "Retired. Primary school teacher, thirty-five years.",
+   "alt_questions": [
+    "Are you retired?",
+    "What did you do before you retired?"
+   ]
+  },
+  {
+   "entry_id": "qa_hobbies",
+   "canonical_question": "What do you like to do in your spare time?",
+   "pre_generated_answer": "Crossword every morning, and choir. I'd like to be home in time for it.",
+   "alt_questions": [
+    "Do you have any hobbies?",
+    "What does a normal day look like for you?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_confusion",
+   "canonical_question": "Have you felt confused?",
+   "pre_generated_answer": "No. My head's perfectly fine.",
+   "alt_questions": [
+    "Have you been muddled or disorientated?",
+    "Any trouble thinking clearly?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_blue",
+   "canonical_question": "Have your lips or skin turned blue?",
+   "pre_generated_answer": "No.",
+   "alt_questions": [
+    "Has anyone said you look blue or grey?",
+    "Have you noticed any colour change in your lips?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_earache",
+   "canonical_question": "Do you have any earache?",
+   "pre_generated_answer": "No.",
+   "alt_questions": [
+    "Any pain in your ears?",
+    "Are your ears bothering you?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_rash",
+   "canonical_question": "Have you noticed a rash?",
+   "pre_generated_answer": "No.",
+   "alt_questions": [
+    "Any rash or spots on your skin?",
+    "Any changes to your skin?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_vomiting",
+   "canonical_question": "Have you been sick?",
+   "pre_generated_answer": "No.",
+   "alt_questions": [
+    "Any vomiting?",
+    "Have you thrown up?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_legs",
+   "canonical_question": "Have your legs been swollen?",
+   "pre_generated_answer": "No. Legs are fine.",
+   "alt_questions": [
+    "Any swelling in your ankles or legs?",
+    "Are your feet or ankles puffy?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_travel",
+   "canonical_question": "Have you travelled abroad recently?",
+   "pre_generated_answer": "No. I've been at home.",
+   "alt_questions": [
+    "Have you been away anywhere lately?",
+    "Any recent trips abroad?"
+   ]
+  },
+  {
+   "entry_id": "qa_concern",
+   "canonical_question": "Is anything worrying you about all this?",
+   "pre_generated_answer": "I don't want any fuss. That's all.",
+   "alt_questions": [
+    "What are you most concerned about?",
+    "Is there something on your mind?",
+    "How are you feeling about all this?"
+   ]
+  }
+ ]
+}

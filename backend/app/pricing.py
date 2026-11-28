@@ -38,6 +38,23 @@ TRANSCRIBE: dict[str, dict[str, float]] = {
     "gpt-4o-transcribe": {"audio_in": 6.00, "text_out": 10.00},
 }
 
+# Text to speech, by audio length. OpenAI quotes ~$0.015 per minute for gpt-4o-mini-tts (token prices:
+# $0.60 / 1M text in, $12 / 1M audio out); re-check on the pricing page. Seconds are rounded up.
+TTS: dict[str, dict[str, float]] = {"gpt-4o-mini-tts": {"per_minute": 0.015}}
+TTS_MAX_CHARS = 1000  # bank answers are one or two sentences; longer text never goes to TTS
+TTS_MAX_SECONDS = 90  # what TTS_MAX_CHARS can take at a slow reading pace: the reservation
+
+
+def tts_micros(model: str, seconds: Decimal) -> int:
+    """Unknown models are charged at the dearest known rate rather than not at all."""
+    per_minute = (TTS.get(model) or {}).get("per_minute") or max(m["per_minute"] for m in TTS.values())
+    return ceil_micros(Decimal(seconds).to_integral_value(rounding="ROUND_CEILING") * Decimal(str(per_minute)) * MICROS_PER_USD / 60)
+
+
+def tts_reservation(model: str) -> int:
+    return tts_micros(model, Decimal(TTS_MAX_SECONDS))
+
+
 REPLY_OUTPUT_LIMIT = 1024
 
 

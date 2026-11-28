@@ -17,7 +17,7 @@ from websockets.asyncio.client import connect
 
 from .budget import MICROS, ceil_micros
 from .config import Settings
-from .pricing import REPLY_OUTPUT_LIMIT, TRANSCRIBE
+from .pricing import REPLY_OUTPUT_LIMIT, TRANSCRIBE, TTS_MAX_CHARS
 
 CAPTURE_RATE = 16_000
 MAX_SECONDS = 30
@@ -129,3 +129,20 @@ async def patient_reply(s: Settings, instructions: str, voice: str, question: st
                     err = event.get("error") or {}
                     raise ValueError(f"The patient model rejected the response: {err.get('code') or err.get('type')}: {err.get('message')}"[:500])
     raise ValueError("The patient model disconnected before reporting usage")
+
+
+async def speak(client: httpx.AsyncClient, s: Settings, text: str, voice: str, style: str) -> tuple[str, Decimal]:
+    """Text to speech for an approved bank answer: (base64 WAV, seconds of audio). Same format as
+    patient_reply's audio (24 kHz, 16-bit mono), so the browser plays both the same way."""
+    if not text.strip() or len(text) > TTS_MAX_CHARS:
+        raise ValueError("Text for speech is empty or too long")
+    r = await client.post(
+        f"{s.openai_base_url}/v1/audio/speech",
+        headers={"Authorization": f"Bearer {s.budget_api_key}"},
+        json={"model": s.tts_model, "voice": voice, "input": text, "response_format": "pcm", "instructions": style},
+    )
+    r.raise_for_status()
+    pcm = r.content
+    if not pcm or len(pcm) % 2:
+        raise ValueError("The speech model returned no usable audio")
+    return _wav_audio(pcm), Decimal(len(pcm)) / 48_000  # 24 kHz x 2 bytes

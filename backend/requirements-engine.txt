@@ -1,0 +1,12 @@
+# Optional: the answer engine (ANSWER_ENGINE=1), imported in-process from vector-retrival/src.
+# Same versions as backend/vector-retrival/pyproject.toml (which pins Python < 3.13; these wheels also exist for 3.13).
+pydantic-settings
+structlog
+orjson
+qdrant-client>=1.20.0
+fastembed>=0.9.1
+onnxruntime>=1.32.0
+tokenizers>=0.23.3
+scikit-learn>=1.9.1
+joblib>=1.6.0
+huggingface_hub

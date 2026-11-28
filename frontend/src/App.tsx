@@ -101,6 +101,7 @@ export function replyMeta(st: ReplyStats | null): { text: string; title: string 
     sv.connect_ms != null && `connect ${fmtSec(sv.connect_ms)}`,
     sv.first_audio_ms != null && `first audio ${fmtSec(sv.first_audio_ms)}`,
     sv.reply_ms != null && `whole reply ${fmtSec(sv.reply_ms)}`,
+    sv.engine_ms != null && `answer lookup ${fmtSec(sv.engine_ms)}`,
     sv.generate_ms != null && `generate ${fmtSec(sv.generate_ms)}`,
     sv.tts_ms != null && `speech ${fmtSec(sv.tts_ms)}`,
   ].filter(Boolean);

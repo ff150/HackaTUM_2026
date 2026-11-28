@@ -1,0 +1,59 @@
+import pytest
+
+from app.prompt import HEXACO_LINES, build_instructions, full_answer, initially_unlocked, unlock_note
+
+
+def test_prompt_mode_holds_every_fact_with_both_tiers(case):
+    text = build_instructions(case, case.persona("downplayer"), "prompt")
+    for f in case.facts:
+        assert f.vague in text
+        assert f.full in text
+    assert "Honestly, it's probably nothing. My wife made me come." in text
+    assert "sweating" in text
+
+
+def test_controller_mode_never_contains_a_locked_full_answer(case):
+    """Non-oversharing by construction: the model can't say what it was never given."""
+    persona = case.persona("downplayer")
+    text = build_instructions(case, persona, "controller")
+    assert initially_unlocked(case, persona) == []
+    for f in case.facts:
+        assert f.vague in text
+        assert full_answer(f, persona) not in text, f.id
+    assert f"{case.fact('smoking').truth}" not in text
+
+
+def test_controller_mode_includes_unlocked_facts(case):
+    persona = case.persona("downplayer")
+    text = build_instructions(case, persona, "controller", unlocked=["smoking"])
+    assert case.fact("smoking").full in text
+    assert case.fact("bp_tablets").full not in text
+
+
+def test_persona_volunteers_are_unlocked_from_the_start(case):
+    anxious = case.persona("anxious")
+    assert initially_unlocked(case, anxious) == ["concern"]
+    text = build_instructions(case, anxious, "controller")
+    assert case.fact("concern").full in text
+
+
+def test_fact_variant_replaces_full_answer(case):
+    persona = case.persona("downplayer").model_copy(update={"fact_variants": {"smoking": "downplayed"}})
+    assert full_answer(case.fact("smoking"), persona) == "Maybe five a day."
+    assert "Maybe five a day." in unlock_note(case.fact("smoking"), persona)
+
+
+def test_all_six_hexaco_axes_have_lines():
+    assert set(HEXACO_LINES) == {"honesty", "emotionality", "extraversion", "agreeableness", "conscientiousness", "openness"}
+
+
+@pytest.mark.parametrize("mode", ["prompt", "controller"])
+@pytest.mark.parametrize("persona", ["downplayer", "anxious"])
+def test_prompt_stays_short(case, mode, persona):
+    text = build_instructions(case, case.persona(persona), mode)
+    assert len(text) / 4 < 1800, f"~{len(text) // 4} tokens"
+
+
+def test_unknown_mode(case):
+    with pytest.raises(ValueError):
+        build_instructions(case, case.persona(None), "magic")

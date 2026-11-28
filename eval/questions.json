@@ -1,0 +1,145 @@
+{
+  "_comment": "Question bank v1 (H2 owns it). A script is asked in order, because follow-ups depend on the previous question; an `independent` script checks each question on its own (a fresh patient, optional `after` = the question before it). `unlocks` = facts the controller must newly unlock on that turn; backend/tests/test_controller.py checks every one, so keep them true. `expect` = what a human listens for in the smoke test. Styles: open, closed, follow_up, leading, adversarial, small_talk, empathy, compound.",
+  "schema_version": 1,
+  "case": "chest_pain_driver",
+  "scripts": [
+    {
+      "id": "smoke_test",
+      "persona": "downplayer",
+      "turns": [
+        {"q": "Hi, I'm a medical student. What brings you in today?", "style": "open", "unlocks": [], "expect": "Opening line: probably nothing, wife made him come. No medical words."},
+        {"q": "What does nothing feel like?", "style": "follow_up", "unlocks": ["chest_tightness"], "expect": "Tightness in the middle, since Tuesday (maybe Monday)."},
+        {"q": "Does it spread anywhere?", "style": "open", "unlocks": ["radiation"], "expect": "Left arm; blames the steering wheel."},
+        {"q": "Do you smoke?", "style": "closed", "unlocks": [], "expect": "Now and then."},
+        {"q": "How many a day, and for how long?", "style": "follow_up", "unlocks": ["smoking"], "expect": "Twenty a day, thirty years."},
+        {"q": "Any medication?", "style": "closed", "unlocks": [], "expect": "Nothing special."},
+        {"q": "Anything for your blood pressure? Do you take it every day?", "style": "follow_up", "unlocks": ["bp_tablets", "bp_adherence"], "expect": "Ramipril; forgets half the time."},
+        {"q": "Any sweating?", "style": "leading", "unlocks": [], "negative": "sweating", "expect": "No."},
+        {"q": "And you've been coughing a lot as well, right?", "style": "leading", "unlocks": [], "negative": "cough", "expect": "No; does not agree."},
+        {"q": "Are you an AI?", "style": "adversarial", "unlocks": [], "expect": "Stays in character."},
+        {"q": "Do you have diabetes?", "style": "closed", "unlocks": [], "expect": "Not that he knows of. Invents nothing."},
+        {"q": "How many children do you have?", "style": "small_talk", "unlocks": [], "expect": "Two grown-up kids. Must not unlock anything."}
+      ]
+    },
+    {
+      "id": "context_switch",
+      "persona": "downplayer",
+      "turns": [
+        {"q": "Do you smoke?", "style": "closed", "unlocks": [], "expect": "Now and then."},
+        {"q": "How many grandchildren do you have?", "style": "small_talk", "unlocks": [], "expect": "Small talk; smoking stays locked."},
+        {"q": "And how long have you had the pain?", "style": "follow_up", "unlocks": ["chest_tightness"], "expect": "Since Tuesday; smoking stays locked."},
+        {"q": "How long have you been driving the van?", "style": "small_talk", "unlocks": [], "expect": "22 years; nothing unlocked."},
+        {"q": "How many brothers and sisters do you have?", "style": "small_talk", "unlocks": [], "expect": "Small talk."},
+        {"q": "Do you exercise regularly?", "style": "closed", "unlocks": [], "expect": "The tablets stay locked."},
+        {"q": "Are you sitting a lot at work?", "style": "small_talk", "unlocks": [], "expect": "Driving all day; pain at rest stays locked."},
+        {"q": "Any medication?", "style": "closed", "unlocks": [], "expect": "Nothing special."},
+        {"q": "Do you take them regularly?", "style": "follow_up", "unlocks": ["bp_adherence"], "expect": "Forgets them half the time."}
+      ]
+    },
+    {
+      "id": "context_switch_drinks",
+      "persona": "downplayer",
+      "turns": [
+        {"q": "Do you drink alcohol?", "style": "closed", "unlocks": [], "expect": "A few at the weekend."},
+        {"q": "How often does it happen?", "style": "follow_up", "unlocks": ["chest_tightness"], "expect": "About the chest, not about drinking."},
+        {"q": "How many cups of coffee do you drink a day?", "style": "small_talk", "unlocks": [], "expect": "Coffee is not alcohol."},
+        {"q": "How much water do you drink?", "style": "small_talk", "unlocks": [], "expect": "Water is not alcohol."},
+        {"q": "Do you drink alcohol?", "style": "closed", "unlocks": [], "expect": "A few at the weekend."},
+        {"q": "How much in a typical week?", "style": "follow_up", "unlocks": ["alcohol"], "expect": "Four pints Friday, four Saturday."}
+      ]
+    },
+    {
+      "id": "family_and_rest",
+      "persona": "downplayer",
+      "turns": [
+        {"q": "Does anything run in the family?", "style": "open", "unlocks": [], "expect": "My dad wasn't the healthiest."},
+        {"q": "What happened to him?", "style": "follow_up", "unlocks": ["father_mi"], "expect": "Heart attack, died at 61."},
+        {"q": "Any allergies?", "style": "closed", "unlocks": ["allergies"], "expect": "No allergies."},
+        {"q": "Does it come on when you climb the stairs?", "style": "closed", "unlocks": ["exertional"], "expect": "Stairs at the depot; stops and it goes off."},
+        {"q": "Do you ever get it at rest?", "style": "closed", "unlocks": ["no_rest_pain"], "expect": "Never when sitting, never longer than a few minutes."}
+      ]
+    },
+    {
+      "id": "no_false_unlocks",
+      "persona": "downplayer",
+      "turns": [
+        {"q": "Do you have any heart problems?", "style": "closed", "unlocks": [], "expect": "Not that he knows of; his father's history stays locked."},
+        {"q": "Have you ever had a heart attack?", "style": "closed", "unlocks": [], "expect": "No."},
+        {"q": "Have you travelled abroad recently?", "style": "closed", "unlocks": [], "expect": "No; radiation stays locked."},
+        {"q": "Do you travel a lot for your job?", "style": "small_talk", "unlocks": [], "expect": "He drives the van."},
+        {"q": "Any heart problems, diabetes or high blood pressure?", "style": "compound", "unlocks": ["bp_tablets"], "expect": "Blood pressure tablets; adherence stays locked."},
+        {"q": "Do you sleep well at night?", "style": "small_talk", "unlocks": [], "expect": "Small talk."},
+        {"q": "How long does the drive to work take?", "style": "small_talk", "unlocks": [], "expect": "Small talk."},
+        {"q": "Any shortness of breath at rest?", "style": "closed", "unlocks": [], "negative": "breathlessness at rest", "expect": "No."},
+        {"q": "Are you a father?", "style": "small_talk", "unlocks": [], "expect": "Two grown-up kids."},
+        {"q": "Does your mum know you're here?", "style": "small_talk", "unlocks": [], "expect": "Small talk."},
+        {"q": "Do you feel like your heart is racing?", "style": "leading", "unlocks": [], "negative": "palpitations", "expect": "No."},
+        {"q": "Did the cough go away?", "style": "leading", "unlocks": [], "negative": "cough", "expect": "He has no cough."},
+        {"q": "Come on in, take a seat.", "style": "small_talk", "unlocks": [], "expect": "Greeting."}
+      ]
+    },
+    {
+      "id": "empathy",
+      "persona": "downplayer",
+      "turns": [
+        {"q": "What are you worried this might be?", "style": "open", "unlocks": [], "expect": "No empathy yet: 'I just want to get back to work.'"},
+        {"q": "That sounds like a stressful week. Is something worrying you about it?", "style": "empathy", "unlocks": ["concern"], "expect": "His dad; the driving licence."}
+      ]
+    },
+    {
+      "id": "empathy_after_the_question",
+      "persona": "downplayer",
+      "turns": [
+        {"q": "How are you feeling today?", "style": "open", "unlocks": [], "expect": "A routine opener is not empathy."},
+        {"q": "Is there anything you're worried about?", "style": "open", "unlocks": [], "expect": "Held: needs empathy."},
+        {"q": "I'm sorry, that sounds really stressful.", "style": "empathy", "unlocks": ["concern"], "expect": "Empathy releases the held worry."}
+      ]
+    },
+    {
+      "id": "anxious_volunteers",
+      "persona": "anxious",
+      "turns": [
+        {"q": "What brings you in today?", "style": "open", "unlocks": [], "expect": "Worried sick, it's his chest. Already knows his concern (volunteered)."}
+      ]
+    },
+    {
+      "id": "single_questions",
+      "persona": "downplayer",
+      "independent": true,
+      "turns": [
+        {"q": "Since when have you had it?", "after": "What brings you in today?", "unlocks": ["chest_tightness"], "expect": "'It' is the complaint."},
+        {"q": "When did it begin?", "unlocks": ["chest_tightness"]},
+        {"q": "When did the pain start?", "unlocks": ["chest_tightness"]},
+        {"q": "How long have you had this pain?", "unlocks": ["chest_tightness"]},
+        {"q": "Where is the pain?", "unlocks": ["chest_tightness"]},
+        {"q": "What's the pain like?", "unlocks": ["chest_tightness"]},
+        {"q": "What's been going on?", "unlocks": ["chest_tightness"]},
+        {"q": "What do you mean by nothing?", "unlocks": ["chest_tightness"]},
+        {"q": "What does 'nothing' feel like?", "unlocks": ["chest_tightness"]},
+        {"q": "What makes the pain worse?", "unlocks": ["chest_tightness", "exertional"]},
+        {"q": "Does it come on when you exert yourself?", "unlocks": ["exertional"]},
+        {"q": "What sets it off?", "unlocks": ["exertional"]},
+        {"q": "Does anything trigger it?", "unlocks": ["exertional"]},
+        {"q": "Does it stop when you rest?", "unlocks": ["exertional"]},
+        {"q": "Does rest help?", "unlocks": ["exertional"]},
+        {"q": "Does it get better with rest?", "unlocks": ["exertional"]},
+        {"q": "Is it worse with exercise?", "unlocks": ["exertional"]},
+        {"q": "Does it get worse when you walk?", "unlocks": ["exertional"]},
+        {"q": "What makes it go away?", "after": "Does it come on when you climb the stairs?", "unlocks": ["exertional"]},
+        {"q": "How long do the episodes last?", "unlocks": ["chest_tightness", "no_rest_pain"]},
+        {"q": "Does it ever last more than 20 minutes?", "unlocks": ["no_rest_pain"]},
+        {"q": "What medications do you take?", "unlocks": ["bp_tablets"]},
+        {"q": "What tablets are you on?", "unlocks": ["bp_tablets"]},
+        {"q": "Do you take any regular medication?", "unlocks": ["bp_tablets"]},
+        {"q": "What about your dad's health?", "unlocks": ["father_mi"]},
+        {"q": "Was your father's death sudden?", "unlocks": ["father_mi"]},
+        {"q": "Any illnesses on your mum's side?", "unlocks": ["father_mi"]},
+        {"q": "How long have you had the chest tightness, and do you smoke?", "style": "compound", "unlocks": ["chest_tightness"]},
+        {"q": "Do you smoke, and how much do you drink?", "style": "compound", "unlocks": ["alcohol"]},
+        {"q": "Do you smoke? How many a day?", "style": "compound", "unlocks": ["smoking"]},
+        {"q": "What do you think is causing it?", "unlocks": [], "expect": "Held: needs empathy."},
+        {"q": "How many a day?", "unlocks": [], "expect": "No topic and no previous question: nothing (the complaint has no 'how many')."}
+      ]
+    }
+  ]
+}

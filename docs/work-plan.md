@@ -1,6 +1,6 @@
 # Work plan
 
-Updated Sat Nov 28, 01:30, after merging the architecture review (disclosure controller, `server_vad`, LLM judge with κ) with the crosscheck. The project splits into 8 work packages; packages 1–5 run in parallel and only meet through the shared formats below. Tick tasks as you go; each task's tag says when it is due.
+Updated Sat Nov 28, 01:30, after merging the architecture review (disclosure controller, `server_vad`, LLM judge with κ) with the crosscheck. Updated again ~03:00: M0 and M1 code is in the repo and tested offline (backend + frontend tests, fake OpenAI server); nothing has run against the live API yet. Items marked *needs a live test* are built but not yet heard. The project splits into 8 work packages; packages 1–5 run in parallel and only meet through the shared formats below. Tick tasks as you go; each task's tag says when it is due.
 
 ## Critical path
 
@@ -8,7 +8,7 @@ This chain decides whether we have a demo; everything else runs alongside it and
 
 1. API key (or a teammate's own key tonight)
 2. Voice call in the browser with a hard-coded case-1 patient
-3. Controller relay: transcript → controller → `response.create` with the unlocked facts
+3. Controller on the server's sideband (browser relay as fallback): transcript → controller → private note with the unlocked fact + `response.create` ([m1-controller.md](m1-controller.md))
 4. Vague / full tiers + negatives rule working for case 1
 5. Second persona for case 1
 6. Controller log + transcripts saved
@@ -44,6 +44,8 @@ Submission deadline Sun 10:00; pitches start 10:15. Sleep in shifts so someone a
 
 ## Shared contracts (agree tonight)
 
+Written down as files: [cases/README.md](../cases/README.md) + `cases/chest_pain_driver.json` (case file, validated by `backend/app/cases.py`), [eval/questions.json](../eval/questions.json) (question bank), [logs/example.jsonl](../logs/example.jsonl) + the log table in [m0-plan.md](m0-plan.md) (transcript + controller log), [eval/example_metrics.json](../eval/example_metrics.json) (metrics). The controller runs inside the backend (sideband), or behind `POST /api/session/{id}/events` (relay), instead of a separate controller API; unlocked facts reach the model as private notes, not as re-sent instructions (keeps the prompt cache).
+
 | Contract | Written by | Read by | Contents |
 | --- | --- | --- | --- |
 | Case file (JSON) | 3 | 2, 4, 5 | Demographics, chief complaint, opening lines; facts (id, category, truth, `vague`, `full`, `variants` downplayed / denied, `triggers`, `good_question`, red flag); negatives; concerns and expectations; one sensitive fact unlocked by empathy; exam rule; per persona: HEXACO levels, humour, CEFR level, conversational style, voice, pace, interruption policy, emotional arc, volunteered facts, 6–8 example patient lines |
@@ -65,9 +67,9 @@ Submission deadline Sun 10:00; pitches start 10:15. Sleep in shifts so someone a
 
 - [ ] **M0** · Request the OpenAI key on Discord (team name, all members, one contact person)
 - [ ] **M0** · If the key hasn't arrived: decide whether to prototype on a teammate's own key with a small spend limit
-- [ ] **M0** · Repo folders: `frontend/`, `backend/`, `cases/`, `eval/`, `deploy/`, `docs/`; README with run commands
-- [ ] **M0** · API key only in the backend `.env`, never committed
-- [ ] **M0** · Contracts as example files: `cases/example.json`, `eval/questions.json`, `logs/example.jsonl`, `eval/example_metrics.json`
+- [x] **M0** · Repo folders: `frontend/`, `backend/`, `cases/`, `eval/`, `docs/`; README with run commands (`deploy/` comes with the server deploy at M1)
+- [x] **M0** · API key only in the backend `.env`, never committed (`.gitignore`; checked that the built frontend holds no key)
+- [x] **M0** · Contracts as example files: `cases/chest_pain_driver.json` + `cases/README.md`, `eval/questions.json`, `logs/example.jsonl`, `eval/example_metrics.json`
 - [ ] **Sat AM** · Register the project before 10:00
 - [ ] **Sat AM** · Ask the mentors the open questions, including pitch length and format and what the submission needs
 - [ ] **Sat AM** · Get two USB headsets
@@ -76,14 +78,14 @@ Submission deadline Sun 10:00; pitches start 10:15. Sleep in shifts so someone a
 
 ## 1 · Voice & web app
 
-- [ ] **M0** · Backend mints a short-lived Realtime key; browser connects over WebRTC (`gpt-realtime-2.1-mini`)
-- [ ] **M0** · `server_vad` with threshold 0.8; log tokens and cost per session from the first call
-- [ ] **M0** · Latency at the ear: browser VAD "student stopped speaking" → first patient audio audible from the playout queue; p50 / p95
-- [ ] **M1** · Controller relay: `create_response: false`; on each committed turn send the transcript to the controller, then `response.create` with the returned instructions
-- [ ] **M1** · English pinned for the student transcription
-- [ ] **M1** · Barge-in: flush playback and send `conversation.item.truncate` with the milliseconds actually played
-- [ ] **M1** · Live transcript on screen; every turn written to the transcript + controller log
-- [ ] **M1** · Patient picker (case + persona); voice set when the session starts
+- [ ] **M0** · Backend creates the call (unified interface, `POST /v1/realtime/calls`, no browser key); browser connects over WebRTC (`gpt-realtime-2.1-mini`) · *built, needs a live test*
+- [ ] **M0** · `server_vad` with threshold 0.8; log tokens and cost per session from the first call · *built, needs a live test*
+- [ ] **M0** · Latency at the ear: local mic level "student stopped speaking" → first patient audio audible; p50 / p95 · *built, needs a live test*
+- [ ] **M1** · Controller: `create_response: false`; on each finished question the controller unlocks facts and sends notes + `response.create` over the sideband (relay as fallback, watchdog against silence) · *built, needs a live test*
+- [x] **M1** · English pinned for the student transcription (`TRANSCRIBE_LANGUAGE=en`)
+- [x] **M1** · Barge-in: automatic over WebRTC (the server truncates unplayed audio); cancelled replies are logged per turn
+- [x] **M1** · Live transcript on screen in conversation order; every turn written to the log (browser `turn` + server `controller` records)
+- [x] **M1** · Patient picker (case + persona + mode); voice set when the session starts
 - [ ] **M2** · Push-to-talk button and text-chat fallback
 - [ ] **M2** · Echo test (laptop speakers vs. headset); WebRTC test on venue Wi-Fi and a phone hotspot
 - [ ] **M2** · "End interview" opens the feedback screen
@@ -92,12 +94,12 @@ Submission deadline Sun 10:00; pitches start 10:15. Sleep in shifts so someone a
 
 ## 2 · Patient engine
 
-- [ ] **M0** · First hard-coded patient prompt (the chest-tightness case from the Avelios slides)
-- [ ] **M1** · Disclosure controller: instructions always hold persona, opening line and every fact's vague answer; a keyword trigger match unlocks the full answer (or the persona's variant); unlocked facts stay unlocked; fixed seed for demo and tests
-- [ ] **Sat AM** · Gating spike (10:00–10:30): measure the controller's added latency from the venue; ≤ 400 ms → option B, otherwise option C (tool-gated `recall(topic)`)
-- [ ] **M1** · Rules in the instructions: never invent a number; negatives and anything not in the case → "no" or "I don't know"; never agree to a leading question; never mention AI or give medical advice
-- [ ] **M1** · Speak-like-a-patient pack in the fixed instructions: CEFR level, conversational style, 6–8 real patient lines, 1–3 short sentences, fillers and hesitation
-- [ ] **M1** · Exam requests ("Can I listen to your chest?"): patient agrees; the screen says this simulation covers history-taking only
+- [x] **M0** · First patient prompt (the chest-tightness case from the Avelios slides), built from the case file rather than hard-coded
+- [ ] **M1** · Disclosure controller: instructions always hold persona, opening line and every fact's vague answer; triggers, on-topic words and topic-aware follow-ups unlock the full answer (or the persona's variant); unlocked facts stay unlocked; deterministic (no randomness to seed) · *built and tested against the question bank, needs a live test*
+- [ ] **Sat AM** · Gating spike (10:00–10:30): measure the controller's added latency from the venue (both modes in the picker; `stt_ms` in the controller log); ≤ 400 ms → option B, otherwise option C (tool-gated `recall(topic)`) · steps in [m1-controller.md](m1-controller.md)
+- [x] **M1** · Rules in the instructions: never invent a number; negatives and anything not in the case → "no" or "I don't know"; never agree to a leading question; never mention AI or give medical advice
+- [ ] **M1** · Speak-like-a-patient pack in the fixed instructions: CEFR level, conversational style, 1–3 short sentences, fillers and hesitation are in; the 6–8 example lines are placeholders until H1 picks real PriMock57 lines
+- [x] **M1** · Exam requests ("Can I listen to your chest?"): patient agrees; the screen says this simulation covers history-taking only
 - [ ] **M2** · Second persona: HEXACO variants (downplayed / denied), voice, pace, interruption policy, concerns
 - [ ] **M2** · Emotion state updated by the controller each turn (e.g. anxiety rises on "heart") and written as a delivery line into `response.create`
 - [ ] **M2** · Revealed-facts ledger re-sent every turn; ledger extractor (small text model, off the hot path) adds invented non-medical details
@@ -107,9 +109,9 @@ Submission deadline Sun 10:00; pitches start 10:15. Sleep in shifts so someone a
 
 ## 3 · Cases & medical content
 
-- [ ] **M0** · Draft case 1 (chest tightness from the slides), based on a public OSCE chest-pain case: facts with vague / full tiers, triggers, good questions, red flags
+- [x] **M0** · Draft case 1 (chest tightness from the slides): facts with vague / full tiers, topics, triggers, good questions, red flags, negatives (`cases/chest_pain_driver.json`)
 - [ ] **Sat AM** · Freeze case-1 facts, negatives, concerns and expectations by 09:00; mentor check by 11:00
-- [ ] **M1** · Two contrasting HEXACO personas for case 1 (downplayer: low Honesty + low Emotionality; anxious: high Emotionality + high Honesty) with variants and volunteered facts
+- [ ] **M1** · Two contrasting HEXACO personas for case 1 (downplayer: low Honesty + low Emotionality; anxious: high Emotionality + high Honesty) with variants and volunteered facts · *the anxious persona is a dev draft so the picker has two; H1 rewrites it*
 - [ ] **M1** · Pick 6–8 real patient lines per persona from the PriMock57 transcripts (fillers, vague timing, hedges)
 - [ ] **M2** · Case 2 with two personas
 - [ ] **M2** · Lay phrases checked against the CHV list ("heart attack", not "myocardial infarction")
@@ -119,7 +121,7 @@ Submission deadline Sun 10:00; pitches start 10:15. Sleep in shifts so someone a
 
 ## 4 · Evaluation & scoring
 
-- [ ] **M1** · Question bank: ~80 questions with 2–3 paraphrases, each tagged with the facts it should unlock
+- [ ] **M1** · Question bank: ~80 questions with 2–3 paraphrases, each tagged with the facts it should unlock · *v1 has 83 questions in 9 scripts (`eval/questions.json`), no paraphrase groups yet; `pytest` checks every tag against the controller, so extend it there*
 - [ ] **M2** · Exact checks from the controller log: leaks (0 by construction, still measured), recall, numbers vs. the case
 - [ ] **M2** · Invented symptoms: the patient agrees to something on the negatives list (leading-question bot style)
 - [ ] **M2** · Five scripted bot styles: thorough, sloppy, topic-jumper, adversarial, leading questions; plus an LLM student with 3 styles (sloppy, jargon-heavy, interrupting)

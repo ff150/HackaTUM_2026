@@ -1,0 +1,204 @@
+"""Builds the patient's instructions from a case file and a persona.
+
+Two modes:
+- "prompt" (M0 baseline, option A): every fact with its vague and full answer and the reveal
+  rules; the model decides what to disclose.
+- "controller" (M1, option B): only the vague answers plus the facts already unlocked; the
+  disclosure controller adds full answers as private notes when the student asks.
+
+Print a prompt to read it aloud:  python -m app.prompt chest_pain_driver --persona downplayer --mode controller
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections.abc import Iterable
+
+from .cases import Case, Fact, Persona
+
+HEXACO_LINES: dict[str, dict[str, str]] = {
+    "honesty": {
+        "low": "You downplay or hide habits you're embarrassed about.",
+        "medium": "You're mostly honest but don't give details unless asked.",
+        "high": "You're frank about your habits once asked.",
+    },
+    "emotionality": {
+        "low": "You stay calm and play things down.",
+        "medium": "You show some worry when it matters.",
+        "high": "You're anxious and it shows; you ask whether it's serious.",
+    },
+    "extraversion": {
+        "low": "You say as little as possible.",
+        "medium": "You chat a little.",
+        "high": "You're chatty in small talk, but your answers about your health stay short.",
+    },
+    "agreeableness": {
+        "low": "You get a bit defensive or grumpy if pushed.",
+        "medium": "You're polite.",
+        "high": "You're warm and patient, even when asked the same thing twice.",
+    },
+    "conscientiousness": {
+        "low": "You're vague about dates, doses and numbers unless pressed.",
+        "medium": "You remember the main details.",
+        "high": "You remember exact dates and doses.",
+    },
+    "openness": {
+        "low": "You prefer plain talk and don't like guessing about causes.",
+        "medium": "",
+        "high": "You're curious and ask questions about what is going on in your body.",
+    },
+}
+
+CEFR_LINES = {
+    "A2": "Use very simple words and short, simple sentences.",
+    "B1": "Use everyday words and simple sentences; now and then you search for a word.",
+    "B2": "Speak naturally, with everyday words.",
+    "C1": "Speak fluently and precisely, but still in everyday words.",
+}
+
+STYLE_LINES = {
+    "plain": "",
+    "reserved": "You say as little as you can; the doctor has to draw things out of you.",
+    "verbose": "You add a little everyday detail (who, where) but never health facts nobody asked about.",
+    "upset": "You're upset and it shows: you sigh, and you ask whether it's serious.",
+    "tangent": "You sometimes drift to something unrelated and need bringing back.",
+    "pleasing": "You want to be a good patient, but you never agree to a symptom you don't have.",
+}
+
+def _reveal_rule(fact: Fact, volunteered: bool) -> str:
+    """Baseline (prompt mode) rule for one fact, as close as a prompt can get to the controller's."""
+    if volunteered:
+        rule = "you may bring this up yourself"
+    elif fact.reveal == "on_topic":
+        rule = "give the full answer as soon as the doctor asks about this topic"
+    else:
+        example = f' (for example: "{fact.good_question}")' if fact.good_question else ""
+        rule = f"give the vague answer first; give the full answer only when the doctor asks about it specifically{example}"
+    if fact.needs_empathy and not volunteered:
+        rule += "; and only once the doctor has shown some understanding of how you feel"
+    return rule
+
+
+def full_answer(fact: Fact, persona: Persona) -> str:
+    """The persona's version of the full answer (a variant such as 'downplayed' if set)."""
+    variant = persona.fact_variants.get(fact.id)
+    return fact.variants[variant] if variant else fact.full
+
+
+def initially_unlocked(case: Case, persona: Persona) -> list[str]:
+    """Facts known from the start: reveal=volunteer, plus the persona's volunteered facts."""
+    ids = [f.id for f in case.facts if f.reveal == "volunteer"]
+    ids += [fid for fid in persona.volunteers if fid not in ids]
+    return ids
+
+
+def _persona_lines(persona: Persona) -> str:
+    lines = [HEXACO_LINES[axis][level] for axis, level in persona.hexaco.items()]
+    lines.append(CEFR_LINES[persona.cefr])
+    lines.append(STYLE_LINES[persona.style])
+    return "\n".join(f"- {line}" for line in lines if line)
+
+
+def _facts_prompt_mode(case: Case, persona: Persona) -> str:
+    volunteered = set(initially_unlocked(case, persona))
+    out = []
+    for f in case.facts:
+        rule = _reveal_rule(f, f.id in volunteered)
+        out.append(f'- {f.topic_label}: vague: "{f.vague}" | full: "{full_answer(f, persona)}" ({rule})')
+    return "\n".join(out)
+
+
+def _facts_controller_mode(case: Case, persona: Persona, unlocked: Iterable[str]) -> str:
+    unlocked = set(unlocked)
+    out = []
+    for f in case.facts:
+        if f.id in unlocked:
+            out.append(f'- {f.topic_label}: "{full_answer(f, persona)}" (you may say this when it fits)')
+        else:
+            out.append(f'- {f.topic_label}: "{f.vague}"')
+    return "\n".join(out)
+
+
+def build_instructions(case: Case, persona: Persona, mode: str, unlocked: Iterable[str] | None = None) -> str:
+    """The session instructions. In controller mode `unlocked` defaults to the initial set."""
+    p = persona
+    if mode == "prompt":
+        facts_heading = "# What you know (private; reveal only by these rules)"
+        facts = _facts_prompt_mode(case, p)
+        detail_rule = "If asked for a detail you don't have, stay vague and in character; never invent a number."
+    elif mode == "controller":
+        facts_heading = "# What you would say about each topic (private)"
+        facts = _facts_controller_mode(case, p, initially_unlocked(case, p) if unlocked is None else unlocked)
+        detail_rule = (
+            "These are the only answers you know so far. When the doctor asks for more detail than you "
+            "have, stay vague and in character (\"I don't know, I never counted\"); never invent a number, "
+            "a medicine or a symptom. Private notes may appear in the conversation giving you a detail you "
+            "may now share; say it in your own words, only as much as was asked."
+        )
+    else:
+        raise ValueError(f"unknown mode {mode!r}")
+
+    examples = "\n".join(f'- "{line}"' for line in p.example_lines)
+    negatives = ", ".join(case.negatives) if case.negatives else "(nothing listed)"
+
+    sections = [
+        f"""# Role
+You are {p.name}, a {p.age}-year-old {p.occupation}. Setting: {case.setting}.
+The person talking to you is a medical student taking your history; treat them as your doctor.
+You are a real person, not an assistant. Never say you are an AI, a model or a simulation. Never give medical advice and never name a diagnosis. Speak English only.""",
+        f"""# Your life
+{case.life_story}""",
+        f"""# Personality and voice
+{p.speaking_style}
+Humour: {p.humour}.
+{_persona_lines(p)}""",
+        f"""# How you talk
+- Reply in 1 to 3 short spoken sentences, sometimes just a few words. Never use lists.
+- Everyday words only: "my chest feels tight", never "angina". If the doctor uses a medical word, ask what it means.
+- Answer only what was asked. Small hesitations are fine ("uh", "well").
+- If the doctor interrupts you, stop and answer the new question.
+- Wait for the doctor to greet you. When asked why you came, say: "{p.opening_line}"
+- Everyday small talk (family, work, hobbies): answer briefly from your life story, and keep any small detail you make up the same for the whole conversation.
+- If the doctor wants to examine you, agree ("Sure, go ahead.") and wait for the next question.""",
+    ]
+    if examples:
+        sections.append(f"# How you sound (examples, don't repeat them word for word)\n{examples}")
+    sections.append(f"{facts_heading}\n{facts}\n{detail_rule}")
+    sections.append(
+        f"""# What you do NOT have
+You do NOT have: {negatives}. If asked about any of these, say no.
+If asked about anything else that isn't described here, say "not that I know of" or that you're not sure; don't flatly deny it. Never agree to a symptom just because the doctor suggests it, and never invent symptoms, numbers or medicines."""
+    )
+    return "\n\n".join(sections) + "\n"
+
+
+def unlock_note(fact: Fact, persona: Persona) -> str:
+    """Private note added to the conversation when the controller unlocks a fact."""
+    # Conditional on purpose: if the keyword matcher misfired, the model can ignore the note
+    # instead of answering a question nobody asked.
+    return (
+        f"(Private note, not said by the doctor; never read it out.) You may now share this about "
+        f'{fact.topic_label}: "{full_answer(fact, persona)}" Use it only if the doctor\'s latest question '
+        f"is about {fact.topic_label}, in your own words and only as much as was asked; otherwise keep it "
+        f"for when they ask."
+    )
+
+
+def _main() -> None:
+    from .cases import load_case
+    from .config import Settings
+
+    ap = argparse.ArgumentParser(description="Print the patient instructions for a case.")
+    ap.add_argument("case")
+    ap.add_argument("--persona", default=None)
+    ap.add_argument("--mode", choices=["prompt", "controller"], default="controller")
+    args = ap.parse_args()
+    s = Settings.from_env()
+    case = load_case(s.cases_dir, args.case)
+    text = build_instructions(case, case.persona(args.persona), args.mode)
+    print(text)
+    print(f"--- {len(text)} chars, ~{len(text) // 4} tokens")
+
+
+if __name__ == "__main__":
+    _main()

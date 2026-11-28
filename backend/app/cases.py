@@ -1,0 +1,194 @@
+"""Case file schema v1 (the contract between the cases track and the engine).
+
+Field-by-field guide for case authors: cases/README.md.
+Keys starting with "_" are comments and are ignored; any other unknown key is an error,
+so a typo like "trigers" fails loudly instead of being silently skipped.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+Level = Literal["low", "medium", "high"]
+HexacoAxis = Literal["honesty", "emotionality", "extraversion", "agreeableness", "conscientiousness", "openness"]
+Category = Literal[
+    "presenting_complaint",
+    "history_present_illness",
+    "past_history",
+    "medication",
+    "allergies",
+    "family_history",
+    "social_history",
+    "systems_review",
+    "ideas_concerns_expectations",
+]
+Reveal = Literal["volunteer", "on_topic", "only_if_asked"]
+
+# Generic follow-up phrases. They unlock a fact's full answer only while that fact's
+# topic is being discussed ("Do you smoke?" ... "How many a day?").
+DEFAULT_FOLLOW_UPS = [
+    "how many", "how much", "how long", "how often", "a day", "per day", "a week", "per week",
+    "how many years", "since when", "tell me more", "more about", "what kind",
+    "which ones", "what are they", "what for", "can you describe", "describe",
+]
+
+# Phrases that count as an empathic remark (needed before a needs_empathy fact unlocks).
+# Deliberately not "how are you feeling" (a routine opener) or "makes sense" (filler).
+DEFAULT_EMPATHY = [
+    "that sounds", "sounds difficult", "sounds hard", "sounds stressful", "sounds worrying",
+    "must be", "i understand", "i can imagine", "i'm sorry", "i am sorry", "sorry to hear",
+    "that's hard", "that is hard", "difficult for you", "worrying for you", "understandable",
+    "i hear you", "no wonder", "anyone would", "take your time",
+]
+
+
+# Words meaning the student changed the subject: a follow-up like "how many" in the same
+# question then does not carry over the previous question's topic
+# ("Do you smoke?" ... "How many children do you have?" must not unlock smoking).
+DEFAULT_SMALL_TALK = [
+    "child*", "grandchild*", "kids", "son", "sons", "daughter*", "wife", "husband", "partner",
+    "job", "work*", "hobb*", "pet", "pets", "dog*", "cat", "cats", "house", "holiday*", "football",
+]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_comments(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items() if not (isinstance(k, str) and k.startswith("_"))}
+        return data
+
+
+class Fact(_Strict):
+    id: str
+    label: str = ""  # how the patient thinks of the topic ("smoking"); defaults to the id
+    category: Category
+    truth: str  # medical ground truth, never spoken as-is
+    vague: str  # first answer to a general question
+    full: str  # answer once the student asks specifically
+    variants: dict[str, str] = {}  # e.g. "downplayed", "denied"; a persona can swap one in for `full`
+    topics: list[str] = []  # words meaning "we are talking about this"; "smok*" = prefix
+    triggers: list[str] = []  # phrases that ask for the detail on their own; "make* ... worse" = gap of up to 3 words
+    follow_ups: list[str] = []  # extra follow-ups for this fact, on top of the case's list
+    default_follow_ups: bool = True  # false: only this fact's own follow_ups count (not "how long" etc.)
+    not_with: list[str] = []  # if any of these is in the question, this fact doesn't match ("water" for alcohol)
+    reveal: Reveal = "only_if_asked"
+    needs_empathy: bool = False  # sensitive: unlocks only after the student said something empathic
+    red_flag: bool = False
+    good_question: str = ""  # shown in feedback when the fact is missed
+
+    @property
+    def topic_label(self) -> str:
+        return self.label or self.id.replace("_", " ")
+
+    @model_validator(mode="after")
+    def _check(self) -> "Fact":
+        if self.reveal == "on_topic" and not (self.topics or self.triggers):
+            raise ValueError(f"fact {self.id!r}: reveal=on_topic needs topics or triggers")
+        if self.reveal == "only_if_asked" and not (self.triggers or self.topics):
+            raise ValueError(f"fact {self.id!r}: only_if_asked needs triggers, or topics for follow-ups")
+        return self
+
+
+class Persona(_Strict):
+    id: str
+    name: str
+    age: int
+    sex: Literal["male", "female"]
+    occupation: str
+    hexaco: dict[HexacoAxis, Level]
+    humour: Literal["none", "dry", "playful"] = "none"
+    cefr: Literal["A2", "B1", "B2", "C1"] = "B2"  # language level
+    style: Literal["plain", "reserved", "verbose", "upset", "tangent", "pleasing"] = "plain"
+    voice: str = "cedar"
+    speaking_style: str  # one paragraph: pace, tone, habits
+    opening_line: str  # answer to "what brings you in?"
+    example_lines: list[str] = []  # 6–8 real patient lines (PriMock57) in this persona's voice
+    volunteers: list[str] = []  # fact ids this persona brings up unprompted (unlocked from the start)
+    fact_variants: dict[str, str] = {}  # fact id -> variant name used instead of `full`
+
+
+class Case(_Strict):
+    schema_version: Literal[1] = 1
+    id: str
+    title: str
+    diagnosis: str
+    setting: str
+    life_story: str
+    negatives: list[str] = []  # symptoms the patient does NOT have; asked about them -> "no"
+    personas: list[Persona] = Field(min_length=1)
+    facts: list[Fact] = Field(min_length=1)
+    follow_ups: list[str] = Field(default_factory=lambda: list(DEFAULT_FOLLOW_UPS))
+    empathy_phrases: list[str] = Field(default_factory=lambda: list(DEFAULT_EMPATHY))
+    small_talk: list[str] = Field(default_factory=lambda: list(DEFAULT_SMALL_TALK))
+
+    @model_validator(mode="after")
+    def _check_refs(self) -> "Case":
+        fact_ids = [f.id for f in self.facts]
+        dupes = {i for i in fact_ids if fact_ids.count(i) > 1}
+        if dupes:
+            raise ValueError(f"duplicate fact ids: {sorted(dupes)}")
+        persona_ids = [p.id for p in self.personas]
+        if len(set(persona_ids)) != len(persona_ids):
+            raise ValueError(f"duplicate persona ids: {persona_ids}")
+        facts = {f.id: f for f in self.facts}
+        for p in self.personas:
+            for fid in p.volunteers:
+                if fid not in facts:
+                    raise ValueError(f"persona {p.id!r} volunteers unknown fact {fid!r}")
+            for fid, variant in p.fact_variants.items():
+                if fid not in facts:
+                    raise ValueError(f"persona {p.id!r} has a variant for unknown fact {fid!r}")
+                if variant not in facts[fid].variants:
+                    raise ValueError(f"persona {p.id!r}: fact {fid!r} has no variant {variant!r}")
+        return self
+
+    def persona(self, persona_id: str | None) -> Persona:
+        if not persona_id:
+            return self.personas[0]
+        for p in self.personas:
+            if p.id == persona_id:
+                return p
+        raise KeyError(f"case {self.id!r} has no persona {persona_id!r}")
+
+    def fact(self, fact_id: str) -> Fact:
+        for f in self.facts:
+            if f.id == fact_id:
+                return f
+        raise KeyError(fact_id)
+
+
+def load_case(cases_dir: Path, case_id: str) -> Case:
+    if not case_id.replace("_", "").replace("-", "").isalnum():
+        raise KeyError(f"invalid case id {case_id!r}")
+    path = cases_dir / f"{case_id}.json"
+    if not path.is_file():
+        raise KeyError(f"no case file {path.name}")
+    case = Case.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    if case.id != case_id:
+        raise ValueError(f"{path.name}: id {case.id!r} does not match the file name")
+    return case
+
+
+def list_cases(cases_dir: Path) -> list[Case]:
+    """Strict: any broken file raises (used by the tests)."""
+    return [load_case(cases_dir, p.stem) for p in sorted(cases_dir.glob("*.json"))]
+
+
+def scan_cases(cases_dir: Path) -> tuple[list[Case], dict[str, str]]:
+    """Lenient: valid cases plus {file name: error} for the rest, so one half-written
+    file doesn't take the app down (the UI lists the errors instead)."""
+    cases, errors = [], {}
+    for p in sorted(cases_dir.glob("*.json")):
+        try:
+            cases.append(load_case(cases_dir, p.stem))
+        except (ValueError, KeyError) as e:  # pydantic's ValidationError is a ValueError
+            errors[p.name] = str(e)[:2000]
+    return cases, errors

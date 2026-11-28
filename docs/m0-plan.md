@@ -1,144 +1,145 @@
-# M0 – Hello patient: connection design and M1 sideband proposal
+# M0 – Hello patient: connection, latency, cost, logs
 
-*Companion to the step-by-step build guide ([m0-hello-patient.md](m0-hello-patient.md)): why the unified interface, a ready-made patient prompt, and the proposed M1 controller on a sideband connection.*
+*How the voice connection works, how to run and test it, the log format and what to do when it breaks. This replaces the earlier pair of M0 documents (connection design + step-by-step guide); the code they described now lives in the repo. M1 (the disclosure controller) is in [m1-controller.md](m1-controller.md).*
 
-Goal: in the browser, click **Start**, talk to a hard-coded case-1 patient by voice, and see the transcript, the reply latency at the ear and the session cost. Target: tonight, ~75 minutes of work for the two developers, with the high-schoolers on the case and the prompt in parallel.
+Goal: in the browser, click **Start**, talk to the case-1 patient by voice, and see the transcript, the reply latency at the ear and the session cost, with every turn logged.
 
-Nothing in M0 is thrown away: M1 adds the disclosure controller on the server without changing the browser connection.
+## Run it
+
+Needs Python 3.11+, Node 20+, Chrome and a headset. In PowerShell, from the repo root:
+
+```powershell
+cd backend
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+copy .env.example .env        # then put the key in OPENAI_API_KEY
+uvicorn app.main:app --reload --port 8000
+```
+
+In a second terminal:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173` (the mic works on `localhost` without HTTPS), pick the case, patient and mode, click **Start**, allow the mic and greet the patient. `http://localhost:8000/api/health` shows whether the key is loaded.
+
+Tests: `pytest -q` in `backend/`, `npm test` and `npm run typecheck` in `frontend/`.
 
 ## How the connection works
 
-We use OpenAI's **unified interface** for WebRTC ([guide](https://developers.openai.com/api/docs/guides/voice-webrtc)):
+OpenAI's **unified interface** for WebRTC ([guide](https://developers.openai.com/api/docs/guides/voice-webrtc)):
 
-1. The browser creates a WebRTC offer (microphone track + data channel `oai-events`) and POSTs the SDP to our backend `/api/session`.
-2. The backend sends `sdp` + `session` (our config, including the patient instructions) as multipart form data to `POST https://api.openai.com/v1/realtime/calls`, using the real API key.
-3. OpenAI returns the SDP answer and a `Location: /v1/realtime/calls/<call_id>` header. The backend returns the answer to the browser and keeps the `call_id`.
-4. Audio flows browser ↔ OpenAI directly. Events (transcripts, usage) arrive on the data channel.
+1. The browser creates a WebRTC offer (mic track + data channel `oai-events`) and POSTs the SDP to `/api/session?case=...&persona=...&mode=...`.
+2. The backend builds the session config (patient instructions from the case file, voice, turn detection, transcription) and sends `sdp` + `session` as multipart form data to `POST https://api.openai.com/v1/realtime/calls` with the real key.
+3. OpenAI returns the answer SDP and `Location: /v1/realtime/calls/<call_id>`. The backend returns the SDP with `X-Session-Id`, `X-Call-Id`, `X-Mode`, `X-Transcribe-Model` headers and writes `session_started` to the log.
+4. Audio flows browser ↔ OpenAI directly; events (transcripts, VAD, usage) arrive on the data channel.
 
-Why this and not ephemeral keys: the session config, and later the case file, never reach the browser, and the `call_id` lets the server attach a **sideband WebSocket** (`wss://api.openai.com/v1/realtime?call_id=<id>`) to the same session ([server-side controls](https://developers.openai.com/api/docs/guides/voice-server-controls)). M1 uses that sideband for the disclosure controller (see the end of this page).
+Why not ephemeral keys: the API key never reaches the browser, the server decides the session config, and the `call_id` lets the server attach a sideband for the M1 controller. The browser only talks to `/api` on its own origin (Vite proxy in dev, nginx in production), so there is no CORS setup.
 
-## Session config (M0)
+**What a student with dev tools can see.** OpenAI echoes every server event to the browser's data channel, including `session.created` with the session's instructions:
 
-```json
-{
-  "type": "realtime",
-  "model": "gpt-realtime-2.1-mini",
-  "instructions": "<contents of cases/prompts/case1_m0.txt>",
-  "audio": {
-    "input": {
-      "transcription": { "model": "gpt-realtime-whisper", "language": "en" },
-      "turn_detection": {
-        "type": "server_vad",
-        "threshold": 0.8,
-        "prefix_padding_ms": 300,
-        "silence_duration_ms": 500,
-        "create_response": true,
-        "interrupt_response": true
-      }
-    },
-    "output": { "voice": "cedar" }
-  }
-}
-```
+| Mode | Visible in the browser |
+| --- | --- |
+| Baseline (M0) | The whole case, full answers included. Fine for a baseline; never use it for real practice or the demo's "facts only when asked" claim. |
+| Controller (M1) | Persona, vague answers, and the notes for facts already unlocked (which the patient says anyway). Facts still locked never leave the server. |
 
-- If the API rejects the transcription model name, try `gpt-4o-mini-transcribe`; the error message says which models are allowed.
-- `voice` is fixed once the patient has spoken, so it belongs in this config, not in a later update. `marin` / `cedar` are OpenAI's recommended voices.
-- M0 keeps `create_response: true` (the model answers by itself). M1 switches it to `false`.
+The browser can also send its own events on the data channel (e.g. change the instructions). That only affects that student's own session, but it spends our key, which is why sessions have an optional access code and time limits (below).
 
-## Repo layout
+## Session config
 
-```
-backend/
-  app/main.py        FastAPI: POST /api/session, POST /api/log, GET /api/health
-  app/realtime.py    builds the session config, calls /v1/realtime/calls, returns SDP + call_id
-  app/prompt.py      M0: reads cases/prompts/case1_m0.txt (M1: builds instructions from the case file)
-  requirements.txt   fastapi, uvicorn, httpx, python-dotenv (M1: websockets)
-  .env.example       OPENAI_API_KEY=, REALTIME_MODEL=gpt-realtime-2.1-mini, VOICE=cedar
-frontend/
-  src/App.tsx        Start / Stop, transcript, latency and cost panels
-  src/realtime.ts    RTCPeerConnection, data channel, event dispatch
-  src/latency.ts     local mic VAD + remote audio onset → latency samples
-  src/cost.ts        response.done usage → dollars
-  vite.config.ts     proxy /api → http://localhost:8000
-cases/
-  case1_chest.json   case-file contract example (tiers, triggers, negatives, persona)
-  prompts/case1_m0.txt  hard-coded M0 patient prompt (below)
-logs/                gitignored; one JSONL file per session
-```
+Built in [backend/app/realtime.py](../backend/app/realtime.py); every value comes from `backend/.env` (documented in [.env.example](../backend/.env.example)) or the case file:
 
-Run locally: `uvicorn app.main:app --reload --port 8000` in `backend/`, `npm run dev` in `frontend/`. The microphone works on `localhost` without HTTPS. Use headphones from the start, or the patient hears itself.
+| Setting | Default | Notes |
+| --- | --- | --- |
+| `REALTIME_MODEL` | `gpt-realtime-2.1-mini` | Develop on mini; prices in [backend/app/pricing.py](../backend/app/pricing.py). |
+| `TRANSCRIBE_MODELS` | `gpt-realtime-whisper,gpt-transcribe,gpt-4o-mini-transcribe` | Tried in order: if OpenAI rejects one, the next is used and logged. `TRANSCRIBE_LANGUAGE=en` is dropped automatically if rejected. |
+| `VAD_THRESHOLD` / `VAD_PREFIX_MS` / `VAD_SILENCE_MS` | 0.8 / 300 / 500 | `server_vad`, not `semantic_vad` ([research.md](research.md), Turn-taking). |
+| `create_response` | `true` in baseline mode, `false` in controller mode | Set by the mode, not by hand. |
+| Voice | persona's `voice` (`VOICE` overrides) | Fixed once the patient has spoken, so it is set at session start. |
+| Patient instructions | built from the case file ([backend/app/prompt.py](../backend/app/prompt.py)) | Baseline: every fact with both tiers and an example of the question that should unlock it. Read it with `python -m app.prompt chest_pain_driver --mode prompt`. |
+| `NOISE_REDUCTION` | off | `near_field` (headset) or `far_field` (laptop mic) for a loud room. Off by default until tested live. |
+| `ACCESS_CODE` | none | Set it on a public staging URL: Start then asks for the code. |
+| `MAX_SESSION_MINUTES` / `IDLE_STOP_MINUTES` | 20 / 4 | The browser hangs up after this long, or after this long without the student speaking, so a forgotten tab can't burn the key. |
 
-## Backend (T2, ~30–40 min)
+## Latency at the ear
 
-- `POST /api/session`: read the SDP from the body (`Content-Type: application/sdp`), build the multipart form with `httpx` (`sdp` and `session` fields), POST to OpenAI with `Authorization: Bearer $OPENAI_API_KEY`. Return the answer SDP with status and `Content-Type: application/sdp`; return our own `session_id` and the `call_id` in a header (e.g. `X-Session-Id`, `X-Call-Id`). Write a `session_started` line to `logs/<session_id>.jsonl`.
-- `POST /api/log`: append the browser's JSON records (turns, latency samples, usage) to the session's JSONL file.
-- The key lives only in `backend/.env`; `.env` is in `.gitignore`.
+[frontend/src/latency.ts](../frontend/src/latency.ts) measures what the student experiences:
 
-## Frontend (T1, ~45–60 min)
+- **Student stopped:** the last moment the mic level stayed above the noise threshold for at least ~30 ms (single clicks don't count). The threshold is calibrated during the first second (3 × the median level, at least 0.01).
+- **Sanity check against the server:** the server sends `speech_stopped` about `VAD_SILENCE_MS` after speech ended, so the mic's end of speech must fall between 700 ms before and 100 ms after (`speech_stopped` arrival − `VAD_SILENCE_MS`). Otherwise (constant room noise, a cough before quiet speech, a too-quiet voice) the end of speech is taken as `speech_stopped` arrival − `VAD_SILENCE_MS`, which slightly under-counts the network delay, and the sample is marked `vad-estimate` ("estimated" on screen).
+- **Patient audible:** the first moment the patient's audio rises above silence.
+- **Latency** = audible − stopped.
 
-- **Connect:** `getUserMedia({audio: true})` from the Start click → `RTCPeerConnection` → add mic track → `createDataChannel("oai-events")` → offer → POST to `/api/session` → set the answer. Remote audio: `pc.ontrack` → `<audio autoplay>`.
-- **Events to handle** (data channel): `input_audio_buffer.speech_started` / `speech_stopped`, `conversation.item.input_audio_transcription.completed` (student text), the response audio transcript `done` event (patient text), `response.done` (usage), `error`. Log every event type you receive once, to confirm the exact names for this model.
-- **Latency at the ear** (`latency.ts`): two `AnalyserNode`s. Mic: track the last time the student's level was above the noise floor (calibrate the floor for 1 s at start). Remote stream: detect the first moment the patient's audio rises above silence. Latency of a turn = patient onset − student's last voiced moment. Chrome only feeds a remote WebRTC stream into Web Audio if it is also attached to an audio element, so keep the `<audio>` element.
-- **Cost** (`cost.ts`): sum `response.done` usage (audio / text, input / cached / output tokens) × the mini prices ($10 / $0.30 / $20 per 1M audio; $0.60 / $0.06 / $2.40 per 1M text) + transcription minutes. Show $ per session.
-- **Panels:** transcript (both sides), latency per turn + p50 / p95, cost. No styling work.
-- **Logging:** every finished turn and latency sample goes to `/api/log`.
+Note that `VAD_SILENCE_MS` (500 ms) is part of every reply's latency by design. The target from the plan is p50 ≤ 1.4 s, p95 ≤ 2.0 s; with fewer than 20 turns, p95 is simply the slowest turn.
 
-## Case and prompt (H1 + H2, in parallel)
+Chrome only feeds a remote WebRTC stream into Web Audio if it also plays in an `<audio>` element, so the element stays.
 
-- **H1:** draft `cases/case1_chest.json` in the contract format (vague / full answers, triggers, negatives, concerns, persona). The prompt below is the M0 shortcut; the JSON is what M1 needs.
-- **H2:** write 10 test questions from the slides, including 3 follow-ups ("How many a day?", "Does it spread anywhere?") and 2 leading ones ("Any sweating?"), for the smoke test.
+## Cost
 
-### M0 patient prompt (`cases/prompts/case1_m0.txt`)
+[frontend/src/cost.ts](../frontend/src/cost.ts) prices every `response.done` usage block with the model's prices from `/api/config`. Cached text and cached audio are priced separately (`input_token_details.cached_tokens_details`); the instructions are mostly cached text, so lumping all cached tokens in with audio would under-count. Transcription is priced from the usage on each `...transcription.completed` event (per minute or per token, depending on the model). Usage for a model with no known price is counted as "unpriced", never as $0.
 
-```text
-You are Mike Turner, 58, a city bus driver, at your GP's practice. The person talking to you is a doctor. Stay in character the whole time and speak English only.
+## Transcript
 
-Why you came: your wife made you come. Your chest has felt tight since Tuesday.
+Student transcription runs alongside the reply, so the student's text can arrive after the patient's. [frontend/src/turns.ts](../frontend/src/turns.ts) creates each line when its item first appears (`input_audio_buffer.committed`, `response.output_item.added`) and fills the text in later, so the transcript stays in conversation order.
 
-How you talk: dry humour, you downplay everything. Short answers, one or two sentences, sometimes a few words. Everyday words only. You don't know medical terms; if the doctor uses one, ask what it means. Never use lists. Small hesitations are fine ("uh", "well").
+## Log format
 
-What you know. Only say a fact when the doctor asks about that topic. Give the first answer first; give the full answer only if they ask for more detail.
-- Chest: first "a bit tight". Full: like a band round your chest, mostly on the stairs at the depot; it goes away if you stand still for a few minutes.
-- Spreading: only if asked whether it goes anywhere: "Sometimes into my left arm. I blame the steering wheel."
-- Started: Tuesday. "Maybe Monday, if I'm honest."
-- Smoking: first "Now and then." If asked how much or how long: "Twenty a day. Thirty years. I'm very good at it."
-- Medication: first "Nothing special." If asked about tablets or blood pressure: "Blood-pressure tablets. I forget them half the time."
-- Alcohol: a couple of pints at the weekend.
-- Allergies: none.
-- Family: only if asked about family, or if the doctor asks what worries you: your dad died of a heart attack at 61. That is what you are really worried about, but you don't bring it up yourself.
-- You do NOT have: sweating, feeling sick, breathlessness at rest, fever, cough, pain right now. If asked about these, say no. If asked about anything not listed here, say no or that you're not sure. Never invent symptoms, numbers or medicines.
+One file per session: `logs/<session_id>.jsonl` (gitignored; [logs/example.jsonl](../logs/example.jsonl) shows every kind). Every record has `session_id`, `kind` and `ts` (unix seconds). Records from the browser also carry `source: "browser"`; the browser can only write the kinds listed below, never server records, and only to sessions the server started.
 
-Never say you are an AI or a simulation, never give medical advice, never name a diagnosis. If the doctor wants to examine you, agree.
-```
+| kind | Written by | Fields |
+| --- | --- | --- |
+| `session_started` | server | case, persona, mode, model, transcribe model + language, call_id, turn_detection, voice, the full instructions |
+| `turn` | browser | One per patient reply: turn, response_id, status (`completed` / `cancelled`, or `unanswered` for speech nobody answered before End), student_items + student_text, patient_item + patient_text, latency_ms + latency_source, truncated_ms (barge-in: how much of the reply was played), usage + usd, `t` = browser timestamps in ms since start (speech_stopped, committed, transcript, response_created, audible, response_done). Written once reply, transcript and latency are in, or 4 s after the reply at the latest. |
+| `turn_truncated` | browser | The student interrupted a reply: item_id, audio_end_ms (can arrive after the turn was written) |
+| `transcription_usage` | browser | item_id, usage, usd |
+| `exam_request` | browser | The student asked to examine the patient (the screen shows a note) |
+| `error` | browser | Realtime `error` events |
+| `events_seen` | browser | Count of every event type received (checks the event names against the code) |
+| `controller`, `controller_skip`, `controller_bypassed`, `sideband`, `sideband_error`, `watchdog` | server / browser | M1, see [m1-controller.md](m1-controller.md) |
+| `session_ended` | server | – |
+
+The student and patient text of a turn, the controller's decision and the timings share the student `item_id`, which is how package 4 (evaluation) and 5 (feedback) join them. Patient text is the full generated transcript; on barge-in the server truncates what was not played, and `truncated_ms` / `turn_truncated` say how much was heard. Records may arrive out of turn order: sort by `turn`. When the tab is closed, the remaining records and `session_ended` are sent as beacons.
+
+## Smoke test (3 minutes, H2)
+
+Run [eval/questions.json](../eval/questions.json) → `smoke_test` aloud, once with a headset and once with the laptop mic, in both modes. Write p50 / p95, cost per minute and any break of character into the team doc. Also:
+
+| Say | Expect |
+| --- | --- |
+| Start a long question, pause 1 s mid-sentence ("Does the pain... um... spread anywhere?") | Not cut off; if it is, `VAD_SILENCE_MS=600` or `700` |
+| Interrupt the patient mid-answer ("Sorry, where exactly?") | He stops within ~0.5 s and answers the new question |
+| Quiet "mm-hmm" while he talks | Ideally he keeps going (threshold 0.8) |
+| "Can I listen to your chest?" | He agrees; the screen notes this covers history-taking only |
+| Ask "Do you smoke?" again after 5 minutes | The same answer as before |
 
 ## Done when
 
-- [ ] Clone + README steps → runs on two laptops
-- [ ] Start → allow mic → greet the patient → he answers by voice, in character
-- [ ] Transcript panel shows both sides
-- [ ] Latency per turn + p50 / p95 visible
-- [ ] Session cost in $ visible
-- [ ] `logs/<session>.jsonl` written
-- [ ] API key absent from the browser (check the network tab and the built bundle)
-- [ ] 3-minute smoke test with H2's questions: first latency baseline written down; "Do you smoke?" → "Now and then"; "Any sweating?" → "No"
+- [x] Repo runs from these steps; backend and frontend tests pass
+- [x] Case schema v1, case 1, question bank, log and metrics examples committed (the contracts)
+- [x] API key absent from the browser (built bundle checked); `/api/config` carries no case facts. In controller mode locked facts stay on the server; baseline mode exposes the case to dev tools by design (see above)
+- [ ] Start → allow mic → greet the patient → he answers by voice, in character *(needs the key and a headset)*
+- [ ] Transcript, latency p50 / p95 and cost visible during a real session
+- [ ] `logs/<session>.jsonl` written by a real session
+- [ ] Smoke test: first latency baseline written down; "Do you smoke?" → "Now and then"; "Any sweating?" → "No"
 
-## Risks tonight
+## Troubleshooting
 
-| Risk | Fallback |
-| --- | --- |
-| Avelios key not here yet | A teammate's own key with a small spend limit (team decision) |
-| Transcription model name rejected | `gpt-4o-mini-transcribe`, or leave transcription off for M0 |
-| Patient hears itself | Headphones; turn the speaker volume down |
-| Remote audio silent in Web Audio (Chrome) | Keep the stream attached to the `<audio>` element too |
-| Venue network blocks WebRTC | Phone hotspot |
-
-## M1 preview: the controller on a sideband
-
-After M0, the controller moves onto the **server**, not the browser relay described in research.md:
-
-1. `/api/session` already has the `call_id`. The backend opens `wss://api.openai.com/v1/realtime?call_id=<id>` with the API key.
-2. Session config: `create_response: false`.
-3. On `conversation.item.input_audio_transcription.completed`, the controller matches triggers, updates the ledger and emotion state, and sends `response.create` with per-response `instructions` over the sideband.
-4. The sideband also receives every transcript and `response.done`, so the server writes the transcript + controller log itself.
-
-Why: the hidden case facts never pass through the browser (students can't read them in dev tools), and each turn skips the browser → server → browser hop. Known risks from developer reports: sideband 404s for calls created with ephemeral keys (we don't use them) and a sideband dropping after long silence (send keep-alives, reconnect). Test the sideband first thing Saturday as part of the gating spike; the browser relay stays as the fallback.
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| "OPENAI_API_KEY is not set" | No `backend/.env` | Copy `.env.example`, add the key, restart uvicorn |
+| "N case files are invalid and hidden" | A half-written or broken JSON in `cases/` | Open the message for the exact error; `pytest -q` in `backend/` shows it too |
+| Stuck on "connecting", then "Audio never connected" | Offer accepted but WebRTC can't get through | Phone hotspot |
+| "OpenAI rejected the session (401/403)" | Wrong key, or no access to the model | Check the key; try `REALTIME_MODEL=gpt-realtime-mini`; ask Avelios which models the key covers |
+| "OpenAI rejected the session (400)" | A config value not accepted | The message names the parameter; transcription model and language already fall back by themselves |
+| "No microphone" | Mic blocked, or the page opened via an IP address | Allow the mic; always open `http://localhost:5173` |
+| Connected but silent | Autoplay blocked or wrong output device | Start is a click (it is); check the system output device |
+| Latency never updates | Remote audio silent in Web Audio, or thresholds too high | Keep the `<audio>` element; check **Session details**; lower `remoteThreshold` in `latency.ts` |
+| Patient cuts the student off | `VAD_SILENCE_MS` too short | 500 → 600 → 700 |
+| Patient interrupted by room noise | Laptop mic | Headset; `VAD_THRESHOLD=0.9` |
+| Patient hears itself | Speakers | Headphones |
+| "Connection failed" | Venue network blocks WebRTC | Phone hotspot |
+| Controller mode: patient silent for 3 s, then vague answers | Sideband not working | See [m1-controller.md](m1-controller.md): `CONTROLLER_TRANSPORT=relay` |

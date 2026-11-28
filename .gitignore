@@ -1,0 +1,23 @@
+# Secrets: the OpenAI key lives only in backend/.env
+.env
+*.env
+!.env.example
+
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# Session logs (one JSONL per session); the example documents the format
+logs/*
+!logs/example.jsonl
+
+# Local tool settings
+.claude/settings.local.json
+.DS_Store
+Thumbs.db

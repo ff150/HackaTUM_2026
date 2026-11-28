@@ -1,0 +1,110 @@
+"""Settings, read once from the environment (backend/.env).
+
+Every knob the team may want to turn lives here; see backend/.env.example for the
+documented list. Tests build Settings(...) directly instead of reading the env.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+REPO_DIR = BACKEND_DIR.parent
+
+MODES = ("prompt", "controller")  # prompt = M0 baseline (option A), controller = M1 (option B)
+TRANSPORTS = ("sideband", "relay")
+DELIVERIES = ("item", "instructions")
+
+
+def _list(value: str) -> tuple[str, ...]:
+    return tuple(v.strip() for v in value.split(",") if v.strip())
+
+
+def _choice(name: str, value: str, allowed: tuple[str, ...]) -> str:
+    if value not in allowed:
+        raise ValueError(f"{name}={value!r} is not one of {', '.join(allowed)}")
+    return value
+
+
+@dataclass(frozen=True)
+class Settings:
+    openai_api_key: str = ""
+    openai_base_url: str = "https://api.openai.com"
+    openai_ws_url: str = "wss://api.openai.com/v1/realtime"
+    realtime_model: str = "gpt-realtime-2.1-mini"
+    # Tried in order; the first one the API accepts is used (and logged).
+    transcribe_models: tuple[str, ...] = ("gpt-realtime-whisper", "gpt-transcribe", "gpt-4o-mini-transcribe")
+    transcribe_language: str = "en"  # empty: let the model detect the language
+    voice: str = ""  # empty: use the persona's voice from the case file
+    vad_threshold: float = 0.8
+    vad_prefix_ms: int = 300
+    vad_silence_ms: int = 500
+    disclosure_mode: str = "controller"
+    allowed_modes: tuple[str, ...] = MODES  # demo: "controller" only (baseline shows the case in dev tools)
+    controller_transport: str = "sideband"
+    unlock_delivery: str = "item"
+    watchdog_ms: int = 3000  # browser sends its own response.create if the controller is silent this long
+    noise_reduction: str = ""  # "" (off) | "near_field" (headset) | "far_field" (laptop mic)
+    access_code: str = ""  # if set, starting a session needs this code (public staging URL)
+    max_session_minutes: int = 20  # the browser hangs up after this long (cost cap)
+    idle_stop_minutes: int = 4  # ... or after this long without anything the student said
+    default_case: str = "chest_pain_driver"
+    cases_dir: Path = field(default_factory=lambda: REPO_DIR / "cases")
+    log_dir: Path = field(default_factory=lambda: REPO_DIR / "logs")
+    cors_origins: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        _choice("DISCLOSURE_MODE", self.disclosure_mode, MODES)
+        for m in self.allowed_modes:
+            _choice("ALLOWED_MODES", m, MODES)
+        if self.disclosure_mode not in self.allowed_modes:
+            raise ValueError(f"DISCLOSURE_MODE={self.disclosure_mode!r} must be one of ALLOWED_MODES")
+        _choice("CONTROLLER_TRANSPORT", self.controller_transport, TRANSPORTS)
+        _choice("UNLOCK_DELIVERY", self.unlock_delivery, DELIVERIES)
+        if not self.transcribe_models:
+            raise ValueError("TRANSCRIBE_MODELS must list at least one model")
+        _choice("NOISE_REDUCTION", self.noise_reduction, ("", "near_field", "far_field"))
+
+    @classmethod
+    def from_env(cls, env_file: Path | None = BACKEND_DIR / ".env") -> "Settings":
+        if env_file is not None:
+            load_dotenv(env_file)
+        e = os.environ
+        d = cls()
+
+        def path(name: str, default: Path) -> Path:
+            raw = e.get(name)
+            if not raw:
+                return default
+            p = Path(raw)
+            return p if p.is_absolute() else (BACKEND_DIR / p).resolve()
+
+        return cls(
+            openai_api_key=e.get("OPENAI_API_KEY", "").strip(),
+            openai_base_url=e.get("OPENAI_BASE_URL", d.openai_base_url).rstrip("/"),
+            openai_ws_url=e.get("OPENAI_WS_URL", d.openai_ws_url),
+            realtime_model=e.get("REALTIME_MODEL", d.realtime_model),
+            transcribe_models=_list(e["TRANSCRIBE_MODELS"]) if e.get("TRANSCRIBE_MODELS") else d.transcribe_models,
+            transcribe_language=e.get("TRANSCRIBE_LANGUAGE", d.transcribe_language),
+            voice=e.get("VOICE", d.voice),
+            vad_threshold=float(e.get("VAD_THRESHOLD", d.vad_threshold)),
+            vad_prefix_ms=int(e.get("VAD_PREFIX_MS", d.vad_prefix_ms)),
+            vad_silence_ms=int(e.get("VAD_SILENCE_MS", d.vad_silence_ms)),
+            disclosure_mode=e.get("DISCLOSURE_MODE", d.disclosure_mode),
+            allowed_modes=_list(e["ALLOWED_MODES"]) if e.get("ALLOWED_MODES") else d.allowed_modes,
+            controller_transport=e.get("CONTROLLER_TRANSPORT", d.controller_transport),
+            unlock_delivery=e.get("UNLOCK_DELIVERY", d.unlock_delivery),
+            watchdog_ms=int(e.get("WATCHDOG_MS", d.watchdog_ms)),
+            noise_reduction=e.get("NOISE_REDUCTION", d.noise_reduction),
+            access_code=e.get("ACCESS_CODE", d.access_code),
+            max_session_minutes=int(e.get("MAX_SESSION_MINUTES", d.max_session_minutes)),
+            idle_stop_minutes=int(e.get("IDLE_STOP_MINUTES", d.idle_stop_minutes)),
+            default_case=e.get("DEFAULT_CASE", d.default_case),
+            cases_dir=path("CASES_DIR", d.cases_dir),
+            log_dir=path("LOG_DIR", d.log_dir),
+            cors_origins=_list(e.get("CORS_ORIGINS", "")),
+        )

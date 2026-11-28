@@ -1,0 +1,30 @@
+{
+  "_comment": "Metrics file contract v1 (package 4 writes it, the dashboard and the pitch read it). One entry per run; null = not measured yet. Values below are placeholders, not results.",
+  "schema_version": 1,
+  "generated_at": "2026-11-28T00:00:00Z",
+  "runs": [
+    {
+      "run_id": "example",
+      "kind": "voice",
+      "case": "chest_pain_driver",
+      "persona": "downplayer",
+      "mode": "controller",
+      "model": "gpt-realtime-2.1-mini",
+      "sessions": 0,
+      "turns": 0,
+      "latency_ms": {"p50": null, "p95": null, "n": 0, "estimated_share": null},
+      "controller_ms": {"stt_p50": null, "stt_p95": null, "decision_p50": null},
+      "false_barge_ins_per_interview": null,
+      "cancelled_replies_per_interview": null,
+      "leaks": null,
+      "recall": null,
+      "invented_symptoms": null,
+      "contradictions": null,
+      "jargon_rate": null,
+      "out_of_character": null,
+      "style_distance_primock57": null,
+      "judge_kappa": null,
+      "usd_per_minute": null
+    }
+  ]
+}

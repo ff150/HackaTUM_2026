@@ -1,0 +1,145 @@
+:root {
+  --bg: #fafaf9;
+  --fg: #1c1917;
+  --muted: #78716c;
+  --line: #e7e5e4;
+  --accent: #0f766e;
+  --student: #f0fdfa;
+  --patient: #fff7ed;
+  --error: #b91c1c;
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1917;
+    --fg: #f5f5f4;
+    --muted: #a8a29e;
+    --line: #44403c;
+    --accent: #2dd4bf;
+    --student: #13312e;
+    --patient: #3b2612;
+    --error: #f87171;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+h1 {
+  font-size: 1.3rem;
+}
+
+.status {
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 0.85rem;
+}
+.status.live {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.status.error {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+}
+.controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.controls select,
+.controls input,
+.controls button {
+  font: inherit;
+  padding: 6px 10px;
+}
+.buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.hint,
+.muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.metrics {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.banner {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-left: 4px solid var(--accent);
+  background: var(--student);
+}
+
+.error {
+  color: var(--error);
+}
+
+.transcript {
+  margin-top: 16px;
+}
+.line {
+  margin: 6px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+.line.student {
+  background: var(--student);
+}
+.line.patient {
+  background: var(--patient);
+}
+.line.pending {
+  opacity: 0.6;
+}
+.line.interrupted {
+  font-style: italic;
+}
+
+details {
+  margin-top: 24px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.events {
+  columns: 2;
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+}

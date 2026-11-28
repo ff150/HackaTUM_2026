@@ -1,0 +1,443 @@
+import { useEffect, useRef, useState } from "react";
+import { beaconEnd, endSession, getConfig, makeLogger, type AppConfig, type Logger, type Mode, type SessionInfo } from "./api";
+import { ControllerClient } from "./controllerClient";
+import { responseCost, transcriptionCost } from "./cost";
+import { isExamRequest } from "./exam";
+import { EarLatency, percentile, type LatencySample } from "./latency";
+import { connect, type RealtimeConnection } from "./realtime";
+import { Conversation, type Line, type TurnRecord } from "./turns";
+
+type Status = "idle" | "connecting" | "live" | "ended" | "error";
+
+// Everything that belongs to one session. A new Start builds a new one, so nothing
+// (meter, ids, transcript) leaks from the previous session.
+type Live = {
+  conn: RealtimeConnection;
+  meter: EarLatency;
+  mic: MediaStream;
+  conv: Conversation;
+  log: Logger;
+  controller: ControllerClient | null; // controller mode only
+  seen: Record<string, number>;
+  timer: number;
+  openTimer: number | null;
+  startedAt: number;
+  lastSpeech: number;
+};
+
+const MODE_LABELS: Record<Mode, string> = {
+  prompt: "Baseline (M0): whole case in the prompt",
+  controller: "Controller (M1): facts unlocked per question",
+};
+
+const OPEN_TIMEOUT_MS = 15_000; // offer accepted but audio never connects: usually a blocked network
+const ACCESS_CODE_KEY = "vip.accessCode";
+
+const fmtMs = (ms: number | null | undefined) => (ms == null ? "–" : `${ms} ms`);
+
+function loadAccessCode(): string {
+  try {
+    return localStorage.getItem(ACCESS_CODE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function saveAccessCode(code: string) {
+  try {
+    localStorage.setItem(ACCESS_CODE_KEY, code);
+  } catch {
+    /* private window: just don't remember it */
+  }
+}
+
+export default function App() {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const live = useRef<Live | null>(null);
+  const [config, setConfig] = useState<AppConfig | null>(null);
+  const [configError, setConfigError] = useState("");
+  const [caseId, setCaseId] = useState("");
+  const [personaId, setPersonaId] = useState("");
+  const [mode, setMode] = useState<Mode>("controller");
+  const [accessCode, setAccessCode] = useState(loadAccessCode);
+  const [status, setStatus] = useState<Status>("idle");
+  const [error, setError] = useState("");
+  const [netWarning, setNetWarning] = useState("");
+  const [lines, setLines] = useState<Line[]>([]);
+  const [lat, setLat] = useState<LatencySample[]>([]);
+  const [cost, setCost] = useState({ usd: 0, unpriced: 0 });
+  const [exam, setExam] = useState(false);
+  const [session, setSession] = useState<SessionInfo | null>(null);
+  const [seen, setSeen] = useState<Record<string, number>>({});
+  const [fallbacks, setFallbacks] = useState(0);
+
+  useEffect(() => {
+    getConfig()
+      .then((cfg) => {
+        setConfig(cfg);
+        const c = cfg.cases.find((x) => x.id === cfg.default_case) ?? cfg.cases[0];
+        setCaseId((prev) => prev || c?.id || "");
+        setPersonaId((prev) => prev || c?.personas[0]?.id || "");
+        setMode(cfg.default_mode);
+      })
+      .catch((e) => setConfigError(String(e?.message ?? e)));
+
+    // Closing the tab: normal fetches may be cancelled, beacons are delivered.
+    const onPageHide = () => {
+      const L = live.current;
+      if (!L) return;
+      for (const r of L.conv.flush(true)) L.log.beacon("turn", r);
+      L.log.beacon("events_seen", { counts: L.seen });
+      beaconEnd(L.conn.session.sessionId);
+    };
+    window.addEventListener("pagehide", onPageHide);
+    // No stop() here: Vite's hot reload re-runs this effect and would kill a live session.
+    return () => window.removeEventListener("pagehide", onPageHide);
+  }, []);
+
+  const currentCase = config?.cases.find((c) => c.id === caseId);
+
+  function addCost(usd: number | null, hadUsage: boolean) {
+    if (!hadUsage) return;
+    setCost((c) => (usd == null ? { ...c, unpriced: c.unpriced + 1 } : { ...c, usd: c.usd + usd }));
+  }
+
+  function emit(L: Live, records: TurnRecord[]) {
+    for (const r of records) void L.log("turn", r);
+  }
+
+  function fail(message: string) {
+    setError(message);
+    void stop("error");
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function onEvent(e: any) {
+    const L = live.current;
+    if (!L || !config) return;
+    L.seen[e.type] = (L.seen[e.type] ?? 0) + 1;
+    switch (e.type) {
+      case "input_audio_buffer.speech_started":
+        L.meter.speechStarted();
+        L.lastSpeech = performance.now();
+        break;
+      case "input_audio_buffer.speech_stopped":
+        L.meter.speechStopped();
+        break;
+      case "conversation.item.input_audio_transcription.completed": {
+        const prices = config.pricing.transcribe[L.conn.session.transcribeModel];
+        const usd = transcriptionCost(e.usage, prices);
+        addCost(usd, !!e.usage);
+        if (e.usage) void L.log("transcription_usage", { item_id: e.item_id, usage: e.usage, usd });
+        if (isExamRequest(e.transcript ?? "")) {
+          setExam(true);
+          void L.log("exam_request", { item_id: e.item_id, text: e.transcript });
+        }
+        break;
+      }
+      case "conversation.item.truncated":
+        void L.log("turn_truncated", { item_id: e.item_id, audio_end_ms: e.audio_end_ms });
+        break;
+      case "response.done":
+        addCost(responseCost(e.response?.usage, config.pricing.realtime), !!e.response?.usage);
+        break;
+      case "error":
+        console.error("realtime error", e);
+        setError(e.error?.message ?? JSON.stringify(e.error));
+        void L.log("error", { error: e.error });
+        break;
+    }
+    L.controller?.onEvent(e);
+    emit(L, L.conv.handle(e));
+    setLines([...L.conv.lines]);
+  }
+
+  async function start() {
+    if (!config || live.current || !audioRef.current) return;
+    setStatus("connecting");
+    setError("");
+    setNetWarning("");
+    setLines([]);
+    setLat([]);
+    setCost({ usd: 0, unpriced: 0 });
+    setExam(false);
+    setSession(null);
+    setSeen({});
+    setFallbacks(0);
+
+    const t0 = performance.now();
+    let opened = false;
+    let mic: MediaStream | null = null;
+    let meter: EarLatency | null = null;
+    try {
+      mic = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      const m = new EarLatency(mic, {
+        silenceMs: config.vad_silence_ms,
+        onSample: (s) => {
+          setLat((xs) => [...xs, s]);
+          const L = live.current;
+          if (L) emit(L, L.conv.latency(s, s.at - t0));
+        },
+      });
+      meter = m;
+      await m.resume();
+      const conv = new Conversation(
+        () => performance.now() - t0,
+        (u) => responseCost(u as Parameters<typeof responseCost>[0], config.pricing.realtime),
+      );
+      const conn = await connect({
+        mic,
+        params: { case: caseId, persona: personaId, mode },
+        accessCode,
+        audioEl: audioRef.current,
+        onRemoteStream: (s) => m.attachRemote(s),
+        onEvent,
+        onState: (state) => {
+          if (state === "failed") fail("Connection failed. If the venue Wi-Fi blocks WebRTC, try a phone hotspot.");
+          else if (state === "disconnected") setNetWarning("Connection unstable, trying to recover…");
+          else if (state === "connected") setNetWarning("");
+        },
+        onOpen: () => {
+          opened = true;
+          const L = live.current;
+          if (L) {
+            if (L.openTimer !== null) clearTimeout(L.openTimer);
+            L.openTimer = null;
+            setStatus("live");
+          }
+        },
+        onClose: () => {
+          if (live.current) fail("The session was closed by the server.");
+        },
+      });
+      const log = makeLogger(conn.session.sessionId);
+      const controller =
+        conn.session.mode === "controller"
+          ? new ControllerClient({
+              sessionId: conn.session.sessionId,
+              transport: conn.session.transport,
+              watchdogMs: config.watchdog_ms,
+              send: conn.send,
+              log,
+              onFallback: setFallbacks,
+            })
+          : null;
+      const now = performance.now();
+      const L: Live = {
+        conn,
+        meter: m,
+        mic,
+        conv,
+        log,
+        controller,
+        seen: {},
+        startedAt: now,
+        lastSpeech: now,
+        openTimer: null,
+        timer: window.setInterval(() => tick(L), 1000),
+      };
+      live.current = L;
+      setSession(conn.session);
+      if (opened) setStatus("live");
+      else L.openTimer = window.setTimeout(() => fail("Audio never connected. The network may block WebRTC: try a phone hotspot."), OPEN_TIMEOUT_MS);
+    } catch (err) {
+      console.error(err);
+      meter?.stop();
+      mic?.getTracks().forEach((t) => t.stop());
+      const name = (err as Error)?.name;
+      setError(
+        name === "NotAllowedError" || name === "NotFoundError"
+          ? "No microphone: allow mic access for this page (open it as http://localhost:5173, not via an IP address) and check a headset is plugged in."
+          : String((err as Error)?.message ?? err),
+      );
+      setStatus("error");
+    }
+  }
+
+  function tick(L: Live) {
+    if (live.current !== L || !config) return;
+    emit(L, L.conv.flush(false));
+    setSeen({ ...L.seen });
+    // Cost caps: a forgotten tab in a loud room would keep answering background chatter.
+    const now = performance.now();
+    if (now - L.startedAt > config.max_session_minutes * 60_000) {
+      fail(`Stopped after ${config.max_session_minutes} minutes (session limit).`);
+    } else if (now - L.lastSpeech > config.idle_stop_minutes * 60_000) {
+      fail(`Stopped after ${config.idle_stop_minutes} minutes without the student speaking.`);
+    }
+  }
+
+  async function stop(final: Status = "ended") {
+    const L = live.current;
+    if (!L) return;
+    live.current = null;
+    clearInterval(L.timer);
+    if (L.openTimer !== null) clearTimeout(L.openTimer);
+    L.controller?.stop();
+    emit(L, L.conv.flush(true));
+    void L.log("events_seen", { counts: L.seen });
+    L.conn.close();
+    L.meter.stop();
+    L.mic.getTracks().forEach((t) => t.stop());
+    setLines([...L.conv.lines]);
+    setSeen({ ...L.seen });
+    setNetWarning("");
+    setStatus(final);
+    await L.log.drain(); // the last turn records before session_ended
+    await endSession(L.conn.session.sessionId);
+  }
+
+  const ms = lat.map((s) => s.ms);
+  const estimated = lat.filter((s) => s.source !== "mic").length;
+  const busy = status === "connecting" || status === "live";
+  const caseErrors = Object.entries(config?.case_errors ?? {});
+
+  return (
+    <main>
+      <header>
+        <h1>VIP – Virtual Interview Patient</h1>
+        <span className={`status ${status}`}>{status}</span>
+      </header>
+
+      {configError && <p className="error">{configError}</p>}
+      {caseErrors.length > 0 && (
+        <details className="error">
+          <summary>
+            {caseErrors.length} case {caseErrors.length === 1 ? "file is" : "files are"} invalid and hidden from the list
+          </summary>
+          {caseErrors.map(([file, msg]) => (
+            <pre key={file}>
+              {file}: {msg}
+            </pre>
+          ))}
+        </details>
+      )}
+
+      <section className="controls">
+        <label>
+          Case
+          <select
+            value={caseId}
+            disabled={busy}
+            onChange={(e) => {
+              setCaseId(e.target.value);
+              setPersonaId(config?.cases.find((c) => c.id === e.target.value)?.personas[0]?.id ?? "");
+            }}
+          >
+            {config?.cases.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Patient
+          <select value={personaId} disabled={busy} onChange={(e) => setPersonaId(e.target.value)}>
+            {currentCase?.personas.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}, {p.age} – {p.id}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Mode
+          <select value={mode} disabled={busy} onChange={(e) => setMode(e.target.value as Mode)}>
+            {config?.modes.map((m) => (
+              <option key={m} value={m}>
+                {MODE_LABELS[m] ?? m}
+              </option>
+            ))}
+          </select>
+        </label>
+        {config?.access_code_required && (
+          <label>
+            Access code
+            <input
+              type="password"
+              value={accessCode}
+              disabled={busy}
+              onChange={(e) => {
+                setAccessCode(e.target.value);
+                saveAccessCode(e.target.value);
+              }}
+            />
+          </label>
+        )}
+        <div className="buttons">
+          <button onClick={start} disabled={!config || !caseId || busy}>
+            Start
+          </button>
+          <button onClick={() => void stop()} disabled={!busy}>
+            End
+          </button>
+        </div>
+      </section>
+      <p className="hint">Use headphones, otherwise the patient hears itself. Then greet the patient.</p>
+
+      <section className="metrics">
+        <div>
+          <b>Reply latency at the ear</b> last {fmtMs(ms.at(-1))} · p50 {fmtMs(percentile(ms, 50))} · p95{" "}
+          {fmtMs(percentile(ms, 95))} · n={ms.length}
+          {estimated > 0 && <span className="muted"> ({estimated} estimated from VAD)</span>}
+        </div>
+        <div>
+          <b>Session cost</b> ≈ ${cost.usd.toFixed(3)}
+          {cost.unpriced > 0 && <span className="muted"> + {cost.unpriced} unpriced usage blocks</span>}
+        </div>
+      </section>
+
+      {netWarning && <p className="muted">{netWarning}</p>}
+      {fallbacks > 0 && (
+        <p className="error">
+          The controller missed {fallbacks} {fallbacks === 1 ? "turn" : "turns"}; the patient answered with vague answers only.
+          If this keeps happening, set CONTROLLER_TRANSPORT=relay (docs/m1-controller.md).
+        </p>
+      )}
+      {exam && (
+        <div className="banner">
+          This simulation covers history-taking only. The patient agrees to the examination; carry on with your questions.
+        </div>
+      )}
+      {error && <p className="error">{error}</p>}
+
+      <section className="transcript">
+        {lines.length === 0 && <p className="muted">The transcript appears here.</p>}
+        {lines.map((l) => (
+          <p key={l.id} className={`line ${l.who} ${l.status}`}>
+            <b>{l.who === "student" ? "You" : "Patient"}:</b> {l.text || "…"}
+          </p>
+        ))}
+      </section>
+
+      <details>
+        <summary>Session details</summary>
+        <ul>
+          <li>Session: {session?.sessionId ?? "–"}</li>
+          <li>Call: {session?.callId || "–"}</li>
+          <li>
+            Mode: {session?.mode ?? "–"}
+            {session?.transport ? ` (controller via ${session.transport})` : ""}
+          </li>
+          <li>Transcription: {session?.transcribeModel || "–"}</li>
+          <li>Model: {config?.pricing.realtime_model ?? "–"}</li>
+        </ul>
+        <p>Event types received (first check that these names match what the code handles):</p>
+        <ul className="events">
+          {Object.entries(seen)
+            .sort()
+            .map(([type, n]) => (
+              <li key={type}>
+                {type} × {n}
+              </li>
+            ))}
+        </ul>
+      </details>
+
+      <audio ref={audioRef} autoPlay />
+    </main>
+  );
+}

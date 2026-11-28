@@ -305,10 +305,12 @@ flowchart LR
 
 Steps 1–4 run every turn: the browser relays each finished question to the controller, which returns persona, unlocked facts, emotion state and ledger; the voice model never holds the rest of the case file. (`architecture.png` shows the original design and is superseded by this diagram.)
 
+**As built (Nov 28, M1):** the backend creates the call itself (unified interface) and attaches to it over a server-side **sideband** WebSocket, so steps 1–4 run between OpenAI and the backend without passing through the browser; the browser relay above remains as a switchable fallback. Unlocked facts are added as private notes in the conversation rather than re-sent instructions, which keeps the prompt cache warm. Details: [m1-controller.md](m1-controller.md).
+
 | Layer | Choice | Why |
 | --- | --- | --- |
 | Frontend | React + TypeScript + Vite, Tailwind | Quick to build; TalkingHead drops in later |
-| Voice | OpenAI Realtime over WebRTC; short-lived session key minted by the backend; `server_vad` 0.8, `create_response: false` | Lowest latency; per-reply control; real key never reaches the browser |
+| Voice | OpenAI Realtime over WebRTC; the backend creates the call (unified interface, `/v1/realtime/calls`) and keeps the `call_id` for the sideband; `server_vad` 0.8, `create_response: false` | Lowest latency; per-reply control; neither the key nor the case file reaches the browser |
 | Patient engine | Disclosure controller (keywords + MiniLM embeddings via fastembed/ONNX), ledger extractor (small text model) | No oversharing by construction; stable details at minute 15 |
 | Backend | Python + FastAPI | Best LLM tooling; Pydantic for the case schema; same code runs the eval scripts |
 | Data | Case files as JSON in git; SQLite for sessions, controller logs and scores | Nothing to set up; high-schoolers can edit cases directly |
@@ -324,7 +326,7 @@ Same pipeline as MontessoriSP, on a server with 4 GB RAM, 20 GB disk and 2 share
 | Part | Where it runs | Notes |
 | --- | --- | --- |
 | Frontend (React build) | Built in GitHub Actions; nginx serves the files | No Node on the server |
-| Backend + disclosure controller (FastAPI) | systemd service on the server, behind nginx | Voice session keys, per-turn trigger matching, ledger, transcript log, feedback |
+| Backend + disclosure controller (FastAPI) | systemd service on the server, behind nginx | Call setup, sideband WebSockets to OpenAI, per-turn trigger matching, ledger, transcript log, feedback |
 | Trigger matcher | Server, every turn | Keywords first; MiniLM via fastembed (ONNX) instead of PyTorch |
 | Ledger extractor, LLM judge, feedback rubric | OpenAI text API, called from the server | Off the hot path |
 | Bot runs, batch scoring, optional heavy models | Team laptops | Only the metrics file is committed |

@@ -9,7 +9,6 @@ from uuid import uuid4
 import httpx
 from fastapi.testclient import TestClient
 
-from app import paid_voice, pricing
 from app.budget import Budget, MICROS
 from app.main import create_app
 
@@ -24,21 +23,38 @@ def wav(seconds):
     return buf.getvalue()
 
 
+SPEECH = b"\x01\x00" * 24_000  # exactly one second of 24 kHz 16-bit mono
+
+
 class Provider:
-    def __init__(self, monkeypatch):
+    """The turn pipeline's OpenAI: transcription, the text model (replies) and speech, over one MockTransport."""
+
+    def __init__(self, monkeypatch=None):
         self.question = "Does it spread anywhere?"
+        self.answer = "Sometimes it does."
         self.seconds = 2.5
         self.transcription_usage = None
-        self.usage = {"input_tokens": 100, "output_tokens": 52,
-                      "input_token_details": {"text_tokens": 100, "cached_tokens": 20},
-                      "output_token_details": {"text_tokens": 12, "audio_tokens": 40}}
-        self.requests = []
-        self.replies = []
+        self.usage = {"input_tokens": 100, "output_tokens": 52, "input_tokens_details": {"cached_tokens": 20}}
+        self.requests = []  # authorization headers of the transcription calls
+        self.replies = []  # (authorization, request body) of the text model calls
+        self.speech = []
         self.interrupt = False
-        monkeypatch.setattr(paid_voice, "connect", self.connect)
 
     def transport(self):
-        return httpx.MockTransport(self.transcribe)
+        return httpx.MockTransport(self.handler)
+
+    def handler(self, request):
+        if request.url.path == "/v1/audio/transcriptions":
+            return self.transcribe(request)
+        if request.url.path == "/v1/audio/speech":
+            self.speech.append(json.loads(request.content))
+            return httpx.Response(200, content=SPEECH, headers={"content-type": "audio/pcm"})
+        assert request.url.path == "/v1/responses"
+        if self.interrupt:
+            raise httpx.ReadTimeout("slow", request=request)
+        body = json.loads(request.content)
+        self.replies.append((request.headers["authorization"], body))
+        return httpx.Response(200, json={"status": "completed", "output_text": self.answer, "usage": self.usage})
 
     def transcribe(self, request):
         assert request.url.path == "/v1/audio/transcriptions"
@@ -47,35 +63,6 @@ class Provider:
         self.requests.append(request.headers["authorization"])
         usage = self.transcription_usage or {"type": "duration", "seconds": self.seconds}
         return httpx.Response(200, json={"text": self.question, "usage": usage})
-
-    def connect(self, url, *, additional_headers, **kwargs):
-        assert "?model=gpt-realtime-2.1-mini" in url
-        provider = self
-
-        class Socket:
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *exc):
-                return None
-
-            async def send(self, raw):
-                data = json.loads(raw)
-                assert data["type"] == "response.create"
-                assert data["response"]["max_output_tokens"] == pricing.REPLY_OUTPUT_LIMIT
-                assert data["response"]["conversation"] == "none"
-                assert data["response"]["audio"]["output"]["format"]["rate"] == 24_000
-                provider.replies.append((additional_headers["Authorization"], data["response"]))
-
-            async def __aiter__(self):
-                yield json.dumps({"type": "response.created", "response": {"id": "r", "instructions": "private"}})
-                if provider.interrupt:
-                    raise TimeoutError
-                yield json.dumps({"type": "response.output_audio.delta", "delta": base64.b64encode(b"\0\0").decode()})
-                yield json.dumps({"type": "response.output_audio_transcript.done", "response_id": "r", "item_id": "p", "transcript": "Sometimes it does."})
-                yield json.dumps({"type": "response.done", "response": {"id": "r", "status": "completed", "usage": provider.usage}})
-
-        return Socket()
 
 
 def start(client, **params):
@@ -101,8 +88,8 @@ def test_live_total_warning_and_persistence(settings, monkeypatch):
     assert result.status_code == 200, result.text
     assert result.json()["error"] is None
     assert result.json()["events"][0]["usd"] == 0.000188
-    assert result.json()["events"][-1]["usd"] == 0.000878
-    assert result.json()["budget"]["spent_usd"] == 16.000966
+    assert result.json()["events"][-1]["usd"] == 0.000368  # text model 118 + speech 250 micros
+    assert result.json()["budget"]["spent_usd"] == 16.000456
     assert result.json()["budget"]["warning"] is True
     assert result.json()["budget"]["pending_usd"] == 0
     assert result.json()["budget"]["input_tokens"] == 100
@@ -120,7 +107,7 @@ def test_live_total_warning_and_persistence(settings, monkeypatch):
     assert turn(client, other_session, wav(2.5)).status_code == 200
     restarted = TestClient(create_app(with_(settings, budget_opening_usd="0"), provider.transport()))
     saved = restarted.get("/api/budget").json()
-    assert saved["spent_usd"] == 16.002032
+    assert saved["spent_usd"] == 16.001012
     assert (saved["input_tokens"], saved["output_tokens"]) == (200, 104)
 
 
@@ -139,7 +126,7 @@ def test_reports_transcription_tokens_when_the_provider_supplies_them(settings, 
 def test_exact_cutoff_closes_other_sessions_and_pitch_uses_own_key(settings, monkeypatch):
     provider = Provider(monkeypatch)
     provider.seconds = 30
-    provider.usage = {"input_tokens": 128_000, "output_tokens": 1024, "output_token_details": {"audio_tokens": 1024}}
+    provider.usage = {"input_tokens": 242_095, "output_tokens": 120}  # 97030 micros + 250 of speech: the cap, to the micro
     prototype = with_(settings, budget_opening_usd="19.90047", pitch_openai_api_key="sk-pitch")
     client = TestClient(create_app(prototype, provider.transport()))
     first = start(client, phase="pitch")
@@ -173,7 +160,7 @@ def test_invalid_wav_and_timeout_cannot_undercount(settings, monkeypatch):
     assert result["error"] == "The patient reply could not be completed."
     assert result["budget"]["spent_usd"] == 0.000188
     recovered = TestClient(create_app(settings, provider.transport())).get("/api/budget").json()
-    assert recovered["pending_usd"] == 0.09728
+    assert recovered["pending_usd"] == 0.006592  # the text call may have gone out: its hold stays; speech never started
 
 
 def test_controller_does_not_pay_for_a_reply_to_noise(settings, monkeypatch):
@@ -195,7 +182,7 @@ def test_atomic_reservations_allow_only_one_of_two_concurrent_turns(tmp_path):
     def reserve(turn_id):
         budget = Budget(path, "prototype", "19.90", amount)
         barrier.wait(timeout=5)
-        return budget.reserve_turn(turn_id, 2250, 97_750)
+        return budget.reserve_turn(turn_id, 2250, {"reply": 97_750})
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(reserve, ["a", "b"])) == ["accepted", "cutoff"]
@@ -210,34 +197,12 @@ def test_every_turn_logs_its_timing(settings, monkeypatch):
     result = turn(client, sid, wav(2.5)).json()
     assert set(result["events"][0]["timing"]) == {"stt_ms"}  # transcription step, shown per question
     reply = result["events"][-1]
-    assert reply["type"] == "response.done" and set(reply["timing"]) == {"connect_ms", "first_audio_ms", "reply_ms", "audio_ms", "generate_ms", "tts_ms"}
+    assert reply["type"] == "response.done" and set(reply["timing"]) == {"engine_ms", "generate_ms", "tts_ms", "audio_ms"}
     log = [json.loads(line) for line in (settings.log_dir / f"{sid}.jsonl").read_text(encoding="utf-8").splitlines()]
     timing = [r for r in log if r["kind"] == "server_timing"][-1]
     assert timing["pipeline"] == "turn" and timing["question_ms"] == 2500
-    assert {"stt_ms", "search_ms", "connect_ms", "first_audio_ms", "generate_ms", "tts_ms", "reply_ms", "server_ms"} <= set(timing)
+    assert {"stt_ms", "search_ms", "generate_ms", "tts_ms", "audio_ms", "server_ms"} <= set(timing)
     assert timing["server_ms"] >= timing["stt_ms"]
-
-
-# The usage block OpenAI really sent for one text-only reply (gpt-realtime-2.1-mini, 28 Nov 2026):
-# input audio tokens although the request had none, reasoning inside the text output.
-REAL_USAGE = {"total_tokens": 1328, "input_tokens": 1079, "output_tokens": 249,
-              "input_token_details": {"text_tokens": 919, "audio_tokens": 160, "image_tokens": 0, "cached_tokens": 1024,
-                                      "cached_tokens_details": {"text_tokens": 896, "audio_tokens": 128, "image_tokens": 0}},
-              "output_token_details": {"text_tokens": 121, "audio_tokens": 128, "reasoning_tokens": 82}}
-
-
-def test_real_usage_with_input_audio_tokens_is_priced_not_rejected(settings, monkeypatch):
-    """Every real reply failed with "The patient reply could not be completed": the price
-    function rejected input audio tokens that OpenAI reports even for text input."""
-    # 23*0.6 + 896*0.06 + 32*10 + 128*0.3 + 121*2.4 + 128*20 = 3276.36 micros, rounded up
-    assert pricing.reply_micros("gpt-realtime-2.1-mini", REAL_USAGE) == 3277
-    provider = Provider(monkeypatch)
-    provider.usage = REAL_USAGE
-    client = TestClient(create_app(settings, provider.transport()))
-    result = turn(client, start(client, mode="controller"), wav(2.5)).json()
-    assert result["error"] is None
-    assert result["events"][-1]["usd"] == 0.003277
-    assert base64.b64decode(result["audio"]).startswith(b"RIFF")
 
 
 def test_the_server_keeps_the_conversation(settings, monkeypatch):

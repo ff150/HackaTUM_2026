@@ -85,9 +85,9 @@ class Budget:
             "can_start": self.limit - spent - held >= self.minimum_turn,
         }
 
-    def reserve_turn(self, turn: str, stt: int, reply: int) -> str:
-        """Atomically reserve both operations before any provider call can start."""
-        return self._reserve({turn + ":stt": stt, turn + ":reply": reply})
+    def reserve_turn(self, turn: str, stt: int, replies: dict[str, int]) -> str:
+        """Atomically reserve the transcription and every reply step (name -> worst case) before any provider call."""
+        return self._reserve({turn + ":stt": stt, **{f"{turn}:{name}": amount for name, amount in replies.items()}})
 
     def reserve_charge(self, charge: str, amount: int) -> str:
         return self._reserve({charge: amount})

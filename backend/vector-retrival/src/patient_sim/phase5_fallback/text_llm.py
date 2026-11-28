@@ -8,7 +8,7 @@ Imports only httpx so the backend can use it without the engine's heavy dependen
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from typing import Any
 
 import httpx
@@ -31,7 +31,7 @@ class FallbackError(Exception):
 def reservation_micros(model: str) -> int:
     """Worst case of one call, in micro-USD (1 token at $1/M = 1 micro-USD)."""
     inp, _, out = RATES[model]
-    return int(-(-(Decimal(MAX_INPUT_CHARS // 3) * inp + MAX_OUTPUT_TOKENS * out) // 1))
+    return int((Decimal(MAX_INPUT_CHARS // 3) * inp + MAX_OUTPUT_TOKENS * out).to_integral_value(ROUND_CEILING))
 
 
 def charge_micros(model: str, usage: dict[str, Any]) -> int:
@@ -40,7 +40,7 @@ def charge_micros(model: str, usage: dict[str, Any]) -> int:
     cached = (usage.get("input_tokens_details") or {}).get("cached_tokens", 0)
     if any(type(n) is not int or n < 0 for n in (n_in, n_out, cached)) or cached > n_in:
         raise ValueError("Invalid fallback token usage")
-    return int(-(-((n_in - cached) * inp + cached * cached_rate + n_out * out) // 1))
+    return int(((n_in - cached) * inp + cached * cached_rate + n_out * out).to_integral_value(ROUND_CEILING))  # Decimal // truncates: not a ceiling
 
 
 async def generate(client: httpx.AsyncClient, base_url: str, api_key: str, model: str, instructions: str,

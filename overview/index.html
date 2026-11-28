@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<title>VIP build status</title>
+<meta name="description" content="What is built so far for VIP – Virtual Interview Patient (Avelios challenge, hackaTUM 2026).">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M9 16h4l2-5 3 10 2-5h3' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #fafaf9; --panel: #ffffff; --fg: #1c1917; --muted: #57534e; --faint: #a8a29e;
+  --line: #e7e5e4; --accent: #0f766e; --accent-soft: #ccfbf1; --accent-fg: #134e4a;
+  --ok: #15803d; --ok-soft: #dcfce7; --wait: #b45309; --wait-soft: #fef3c7; --todo: #57534e; --todo-soft: #f5f5f4;
+  --risk: #b91c1c; --risk-soft: #fee2e2; --code: #f5f5f4;
+  --student: #f0fdfa; --patient: #fff7ed;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141210; --panel: #1c1917; --fg: #f5f5f4; --muted: #a8a29e; --faint: #78716c;
+    --line: #2e2a27; --accent: #2dd4bf; --accent-soft: #123c38; --accent-fg: #99f6e4;
+    --ok: #4ade80; --ok-soft: #12321d; --wait: #fbbf24; --wait-soft: #3a2c0c; --todo: #a8a29e; --todo-soft: #262220;
+    --risk: #f87171; --risk-soft: #3b1414; --code: #262220;
+    --student: #102a27; --patient: #2f1f0f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 980px; margin: 0 auto; padding: 32px 16px 64px; }
+a { color: var(--accent); }
+h1 { font-size: clamp(1.8rem, 4vw, 2.5rem); line-height: 1.15; margin: 8px 0 12px; letter-spacing: -0.02em; }
+h2 { font-size: 1.35rem; margin: 56px 0 6px; letter-spacing: -0.01em; }
+h3 { font-size: 1.02rem; margin: 0 0 6px; }
+p { margin: 0 0 12px; }
+.kicker { color: var(--muted); font-size: .9rem; letter-spacing: .02em; }
+.lead { font-size: 1.12rem; color: var(--fg); max-width: 720px; }
+.sub { color: var(--muted); margin-bottom: 18px; max-width: 720px; }
+code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: .88em; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: .82rem; font-weight: 600; white-space: nowrap; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.wait { background: var(--wait-soft); color: var(--wait); }
+.pill.todo { background: var(--todo-soft); color: var(--todo); }
+.pill.risk { background: var(--risk-soft); color: var(--risk); }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; color: var(--muted); font-size: .9rem; margin-top: 16px; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 28px; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.stat b { display: block; font-size: 1.9rem; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: .9rem; }
+
+.timeline { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 8px; }
+.timeline li { display: grid; grid-template-columns: 140px 1fr auto; gap: 12px; align-items: baseline; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.timeline .when { color: var(--muted); font-size: .88rem; }
+.timeline .what b { display: block; }
+.timeline .what span { color: var(--muted); font-size: .92rem; }
+
+.figure { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 16px; }
+.figure svg { width: 100%; height: auto; display: block; }
+.figure figcaption { color: var(--muted); font-size: .88rem; margin-top: 8px; }
+svg .box { fill: var(--panel); stroke: var(--line); stroke-width: 1.5; }
+svg .box.hl { fill: var(--accent-soft); stroke: var(--accent); }
+svg .t { fill: var(--fg); font: 600 14px system-ui, sans-serif; }
+svg .s { fill: var(--muted); font: 12px system-ui, sans-serif; }
+svg .edge { stroke: var(--faint); stroke-width: 1.6; fill: none; }
+svg .edge.hl { stroke: var(--accent); }
+svg .lbl { fill: var(--muted); font: 11.5px system-ui, sans-serif; }
+svg .arrow { fill: var(--faint); }
+svg .arrow.hl { fill: var(--accent); }
+
+.steps { counter-reset: s; list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 10px; }
+.steps li { counter-increment: s; position: relative; padding-left: 40px; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-fg); font-weight: 700; font-size: .9rem; display: grid; place-items: center; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.card ul { margin: 6px 0 0; padding-left: 18px; }
+.card li { margin: 4px 0; }
+.card li span { color: var(--muted); }
+
+.chat { display: grid; gap: 8px; margin-top: 16px; }
+.turn { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.bubble { border-radius: 10px; padding: 10px 12px; font-size: .95rem; }
+.bubble small { display: block; color: var(--muted); font-size: .78rem; margin-bottom: 2px; }
+.bubble.student { background: var(--student); }
+.bubble.patient { background: var(--patient); }
+.decision { grid-column: 1 / -1; font-size: .84rem; color: var(--muted); padding: 0 4px 6px; border-bottom: 1px dashed var(--line); }
+.decision b { color: var(--accent); font-weight: 600; }
+
+table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: .94rem; }
+th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: .85rem; }
+.scroll { overflow-x: auto; }
+
+.callout { border-left: 4px solid var(--wait); background: var(--wait-soft); padding: 12px 14px; border-radius: 0 10px 10px 0; margin-top: 16px; }
+.callout.ok { border-color: var(--ok); background: var(--ok-soft); }
+
+footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+footer ul { padding-left: 18px; margin: 6px 0 12px; }
+
+@media (max-width: 640px) {
+  main { padding-top: 20px; }
+  h2 { margin-top: 44px; }
+  .timeline li { grid-template-columns: 1fr; gap: 4px; }
+  .timeline .pill { justify-self: start; }
+  .turn { grid-template-columns: 1fr; }
+  .figure { overflow-x: auto; }
+  .figure svg { min-width: 640px; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <div class="kicker">Avelios challenge · hackaTUM 2026 · build status</div>
+  <h1>VIP – Virtual Interview Patient</h1>
+  <p class="lead">A voice patient that medical students can practise history-taking on. The patient answers like a real person, reveals facts only when the student asks for them, and every turn is measured.</p>
+  <div class="meta">
+    <span class="pill ok">M0 + M1 built</span>
+    <span class="pill wait">not yet tested against the live API</span>
+    <span>Status as of Sat 28 Nov, 08:20</span>
+    <span>Build <code>__REVISION__</code></span>
+  </div>
+</header>
+
+<section class="stats" aria-label="At a glance">
+  <div class="stat"><b>2 of 4</b><span>milestones built (M0, M1)</span></div>
+  <div class="stat"><b>137</b><span>automated tests passing (93 backend, 44 frontend)</span></div>
+  <div class="stat"><b>83</b><span>questions in the question bank, each checked by a test</span></div>
+  <div class="stat"><b>2</b><span>independent code reviews, every finding fixed or written down</span></div>
+  <div class="stat"><b>0</b><span>live voice sessions so far: the API key arrives today</span></div>
+</section>
+
+<h2>Where we are</h2>
+<p class="sub">Milestones from the work plan. "Built" means the code is written and passes its tests offline; nobody has talked to the patient yet.</p>
+<ol class="timeline">
+  <li><span class="when">Fri night</span><span class="what"><b>M0 – Hello patient</b><span>Voice call in the browser, transcript, reply latency at the ear, session cost, every turn logged.</span></span><span class="pill wait">built, needs live test</span></li>
+  <li><span class="when">Fri night</span><span class="what"><b>M1 – One real patient</b><span>Disclosure controller: the patient only knows what the student asked for. Case 1 with two personas.</span></span><span class="pill wait">built, needs live test</span></li>
+  <li><span class="when">Sat 10:00</span><span class="what"><b>Gating spike</b><span>First live sessions from the venue: does the server-side controller work, and what does it add to latency?</span></span><span class="pill todo">next</span></li>
+  <li><span class="when">Sat 18:00</span><span class="what"><b>M2 – Variety + feedback</b><span>Second case, emotion state, feedback screen, first scored bot runs, demo build and backup video.</span></span><span class="pill todo">not started</span></li>
+  <li><span class="when">Sat 24:00</span><span class="what"><b>M3 – Measured</b><span>Third case, 100 text + 20 voice bot runs, LLM judge checked against hand labels, dashboard.</span></span><span class="pill todo">not started</span></li>
+</ol>
+
+<h2>How it works</h2>
+<p class="sub">Audio goes straight between the browser and OpenAI. Our server holds the API key and the case file, creates the call, and steers what the patient knows.</p>
+<figure class="figure">
+  <svg viewBox="0 0 920 330" role="img" aria-labelledby="arch-title">
+    <title id="arch-title">Architecture: browser, OpenAI Realtime, backend with disclosure controller and case files</title>
+    <defs>
+      <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrow"/></marker>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrow hl"/></marker>
+    </defs>
+    <!-- browser -->
+    <rect class="box" x="10" y="40" width="250" height="150" rx="12"/>
+    <text class="t" x="28" y="70">Browser (React)</text>
+    <text class="s" x="28" y="94">Microphone + patient audio</text>
+    <text class="s" x="28" y="114">Latency at the ear, cost</text>
+    <text class="s" x="28" y="134">Transcript in turn order</text>
+    <text class="s" x="28" y="154">Watchdog: never goes silent</text>
+    <text class="s" x="28" y="174">No key, no case file</text>
+    <!-- openai -->
+    <rect class="box" x="335" y="40" width="250" height="150" rx="12"/>
+    <text class="t" x="353" y="70">OpenAI Realtime</text>
+    <text class="s" x="353" y="94">gpt-realtime-2.1-mini</text>
+    <text class="s" x="353" y="114">Turn detection: server VAD 0.8</text>
+    <text class="s" x="353" y="134">Speech in, speech out</text>
+    <text class="s" x="353" y="154">Answers only when asked to</text>
+    <text class="s" x="353" y="174">(create_response: false)</text>
+    <!-- backend -->
+    <rect class="box hl" x="660" y="40" width="250" height="150" rx="12"/>
+    <text class="t" x="678" y="70">Our backend (FastAPI)</text>
+    <text class="s" x="678" y="94">Creates the call, holds the key</text>
+    <text class="s" x="678" y="114">Disclosure controller</text>
+    <text class="s" x="678" y="134">Logs every turn and decision</text>
+    <text class="s" x="678" y="154">Access code, session limits</text>
+    <text class="s" x="678" y="174">One JSONL log per session</text>
+    <!-- case -->
+    <rect class="box" x="660" y="250" width="250" height="70" rx="12"/>
+    <text class="t" x="678" y="278">Case file (JSON)</text>
+    <text class="s" x="678" y="302">Facts: vague / full answer, triggers</text>
+    <!-- edges -->
+    <line class="edge" x1="262" y1="100" x2="333" y2="100" marker-end="url(#a)" marker-start="url(#a)"/>
+    <text class="lbl" x="272" y="90">audio</text>
+    <text class="lbl" x="272" y="122">WebRTC</text>
+    <line class="edge hl" x1="658" y1="115" x2="587" y2="115" marker-end="url(#ah)" marker-start="url(#ah)"/>
+    <text class="lbl" x="596" y="105">sideband</text>
+    <text class="lbl" x="594" y="137">WebSocket</text>
+    <path class="edge" d="M135 192 V 215 H 700 V 194" marker-end="url(#a)"/>
+    <text class="lbl" x="150" y="236">Call setup: the browser's offer goes to the backend, which adds the patient's config and the key</text>
+    <line class="edge" x1="840" y1="248" x2="840" y2="194" marker-end="url(#a)"/>
+  </svg>
+  <figcaption>If the server-side "sideband" connection turns out not to work at the venue, a setting switches the controller to a browser relay; nothing else changes.</figcaption>
+</figure>
+
+<h3 style="margin-top:28px">One turn with the controller</h3>
+<ol class="steps">
+  <li>The student stops talking. OpenAI's voice detection ends the turn and transcribes it, but the patient doesn't answer yet.</li>
+  <li>The controller matches the question against the case file: specific phrases, topic words, follow-ups that continue the last topic ("How many a day?"), words that rule a fact out, and an empathy gate for the sensitive fact.</li>
+  <li>For each fact the student just asked for, it adds a private note to the conversation: "you may now share: <i>Twenty a day. Thirty years.</i> Use it only if the latest question is about smoking."</li>
+  <li>It asks for the reply. The patient answers in his own words with only what he has been given; everything else stays vague. The decision is logged with the reason.</li>
+</ol>
+
+<h2>What it looks like</h2>
+<p class="sub">The example interaction from the Avelios slides, as the controller handles it (downplaying persona).</p>
+<div class="chat">
+  <div class="turn">
+    <div class="bubble student"><small>Student</small>What brings you in today?</div>
+    <div class="bubble patient"><small>Patient</small>Honestly, it's probably nothing. My wife made me come.</div>
+    <div class="decision">Nothing unlocked: the opening line and all vague answers are in the patient's instructions from the start.</div>
+  </div>
+  <div class="turn">
+    <div class="bubble student"><small>Student</small>What does "nothing" feel like?</div>
+    <div class="bubble patient"><small>Patient</small>A tightness right here in the middle. Since Tuesday, maybe Monday if I'm honest.</div>
+    <div class="decision">Unlocked <b>chest tightness</b> (trigger "what does nothing feel like").</div>
+  </div>
+  <div class="turn">
+    <div class="bubble student"><small>Student</small>Do you smoke?</div>
+    <div class="bubble patient"><small>Patient</small>Now and then.</div>
+    <div class="decision">Topic only, no detail asked: the patient keeps the vague answer.</div>
+  </div>
+  <div class="turn">
+    <div class="bubble student"><small>Student</small>How many a day, and for how long?</div>
+    <div class="bubble patient"><small>Patient</small>Twenty a day. Thirty years. I'm very good at it.</div>
+    <div class="decision">Unlocked <b>smoking</b> (follow-up "how many" continuing the previous question's topic).</div>
+  </div>
+  <div class="turn">
+    <div class="bubble student"><small>Student</small>How many grandchildren do you have?</div>
+    <div class="bubble patient"><small>Patient</small><i>Small talk from his life story; smoking details are not repeated.</i></div>
+    <div class="decision">Nothing unlocked: "grandchildren" is a new subject, so "how many" doesn't carry the smoking topic over.</div>
+  </div>
+</div>
+<p class="sub" style="margin-top:10px">Patient lines are what the case file allows him to say; the exact wording comes from the voice model.</p>
+
+<h2>What's built</h2>
+<div class="cards">
+  <div class="card">
+    <h3>Voice and web app</h3>
+    <ul>
+      <li>WebRTC call through our backend <span>(OpenAI's unified interface: the key never reaches the browser)</span></li>
+      <li>Reply latency measured at the ear, p50 / p95 live <span>(cross-checked against the server's timing; noisy-room samples marked as estimates)</span></li>
+      <li>Live cost counter <span>(cached text and audio priced separately)</span></li>
+      <li>Transcript in conversation order, even when the student's text arrives late</li>
+      <li>Patient and mode picker: baseline vs. controller on the same build</li>
+      <li>Exam requests ("Can I listen to your chest?") get a note on screen</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Patient engine</h3>
+    <ul>
+      <li>Case file schema v1: facts with vague and full answers, triggers, negatives, red flags, good questions</li>
+      <li>Case 1 (chest tightness, from the slides) with two personas: a downplayer and an anxious draft</li>
+      <li>Prompt built from the case and a HEXACO persona card, language level and style</li>
+      <li>Disclosure controller on a server-side connection, with a browser relay and a watchdog as fallbacks</li>
+      <li>Patient never denies a true fact flatly; "no" only for the listed negatives</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Evaluation groundwork</h3>
+    <ul>
+      <li>One log line per turn and per controller decision, joined by item id</li>
+      <li>Question bank: 83 questions incl. leading, adversarial and small-talk ones, each with the facts it must unlock</li>
+      <li>Report for the gating spike: latency and transcription delay per mode in one command</li>
+      <li>Contract files for packages 4 and 5: question bank, metrics, example log</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Safety and operations</h3>
+    <ul>
+      <li>Locked facts never leave the server <span>(in controller mode)</span></li>
+      <li>Optional access code, 20-minute session cap, stop after 4 idle minutes</li>
+      <li>Baseline mode can be switched off for the demo</li>
+      <li>A broken case file is reported, not fatal; logs can't be forged by the browser</li>
+      <li>This page: same release-and-rollback deploy as our other sites</li>
+    </ul>
+  </div>
+</div>
+
+<h2>How we checked it</h2>
+<p class="sub">Without an API key, everything was checked offline, then reviewed by two independent reviewers who read the code without our conclusions.</p>
+<div class="scroll">
+<table>
+  <thead><tr><th>Check</th><th>What it covers</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td>Backend tests (pytest)</td><td>Case validation, prompt builder (no locked fact in the prompt), session endpoint against a fake OpenAI, log endpoint, controller turn-taking, sideband against a fake OpenAI WebSocket</td><td><span class="pill ok">93 passing</span></td></tr>
+    <tr><td>Question bank</td><td>Every one of 83 questions unlocks exactly the listed facts, incl. every wrong or missed unlock the reviewers found</td><td><span class="pill ok">83 / 83</span></td></tr>
+    <tr><td>Frontend tests (vitest) + type check</td><td>Cost formula, latency logic in a noisy room, transcript order, relay batching, watchdog</td><td><span class="pill ok">44 passing</span></td></tr>
+    <tr><td>Review of M0</td><td>Found: the case visible in dev tools in baseline mode, latency mislabelled in noise, a bad case file taking the app down, lost turn records, "live" shown too early</td><td><span class="pill ok">fixed or documented</span></td></tr>
+    <tr><td>Review of M1</td><td>Found: follow-ups carrying a topic over too eagerly, standard questions unlocking red flags, key diagnostic questions missed, races between controller and watchdog, endless reconnects</td><td><span class="pill ok">fixed, matcher redesigned</span></td></tr>
+    <tr><td>Live voice session</td><td>Real microphone, real API, real latency</td><td><span class="pill wait">today</span></td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>Not done yet, and known risks</h2>
+<div class="cards">
+  <div class="card">
+    <h3><span class="pill risk">risk</span> The sideband is unconfirmed</h3>
+    <p>OpenAI's docs don't say whether the server-side connection sees the browser's audio events and may ask for replies. If not, the patient still answers (watchdog) and we switch to the browser relay with one setting.</p>
+  </div>
+  <div class="card">
+    <h3><span class="pill wait">open</span> Content needs people</h3>
+    <p>The anxious persona and the example patient lines are developer drafts. Real lines from the PriMock57 transcripts and a mentor check of case 1 are next.</p>
+  </div>
+  <div class="card">
+    <h3><span class="pill wait">open</span> The matcher is keyword-based</h3>
+    <p>83 questions pass, but real students will phrase things we haven't seen. Every miss goes into the question bank; an embedding fallback is planned for M2.</p>
+  </div>
+  <div class="card">
+    <h3><span class="pill todo">later</span> The app itself isn't deployed</h3>
+    <p>This page is static. The voice app runs on a laptop for now; a staging URL with HTTPS follows at M2 on the same pipeline.</p>
+  </div>
+</div>
+
+<h2>Next steps today</h2>
+<ol class="steps">
+  <li>Get the API key and a headset; first live call in both modes. Check the event names on screen.</li>
+  <li>10:00 gating spike: read the smoke-test script in both modes and compare latency. If the controller adds more than 400 ms at p50, try a faster transcription model first.</li>
+  <li>11:00 mentor check of case 1; real PriMock57 lines for both personas.</li>
+  <li>Then M2: second case, emotion state, feedback screen, first bot runs.</li>
+</ol>
+
+<footer>
+  <p>Code and design notes: <a href="https://github.com/ff150/HackaTUM_2026">github.com/ff150/HackaTUM_2026</a></p>
+  <ul>
+    <li><a href="https://github.com/ff150/HackaTUM_2026/blob/main/docs/m0-plan.md">M0: connection, latency, cost, log format</a></li>
+    <li><a href="https://github.com/ff150/HackaTUM_2026/blob/main/docs/m1-controller.md">M1: the disclosure controller and the gating spike</a></li>
+    <li><a href="https://github.com/ff150/HackaTUM_2026/blob/main/docs/work-plan.md">Work plan and milestones</a></li>
+  </ul>
+  <p>Built <code>__BUILD_DATE__</code>.</p>
+</footer>
+
+</main>
+</body>
+</html>

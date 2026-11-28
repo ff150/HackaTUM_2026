@@ -1,0 +1,134 @@
+# VIP – checks on every push and pull request; on main also deploys the status page
+# (overview/ → https://avelios-penguins.gymgrebovka.cz). Manually: Actions → Checks and deploy → Run workflow.
+# Server setup and secrets: deploy/README.md.
+name: Checks and deploy
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Checks
+    runs-on: ubuntu-24.04   # = server version
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Backend tests (pytest, fake OpenAI – no key needed)
+        working-directory: backend
+        run: |
+          python3 --version
+          python3 -m venv .venv
+          .venv/bin/pip install -q -r requirements-dev.txt
+          .venv/bin/python -m pytest -q
+
+      - name: Frontend type check, tests, build
+        working-directory: frontend
+        run: |
+          node --version
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npx vite build
+
+      - name: Status page
+        run: |
+          test -f overview/index.html
+          grep -q "__REVISION__" overview/index.html || { echo "::error::overview/index.html lost its __REVISION__ placeholder"; exit 1; }
+          if grep -RIl --include='*.html' -E '<script|https?://[^"]*\.(js|css)' overview; then
+            echo "::error::the status page must stay script-free and self-contained (the server's CSP blocks the rest)"; exit 1
+          fi
+
+      - name: Shell scripts
+        run: |
+          for f in deploy/*.sh; do bash -n "$f"; done
+          shellcheck deploy/*.sh
+
+      - name: nginx config test
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nginx > /dev/null
+          # dummy certificate files so nginx can parse the real config
+          sudo mkdir -p /etc/letsencrypt/live/avelios
+          sudo openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj "/CN=avelios" \
+            -keyout /etc/letsencrypt/live/avelios/privkey.pem \
+            -out /etc/letsencrypt/live/avelios/fullchain.pem 2> /dev/null
+          echo "ssl_protocols TLSv1.2 TLSv1.3;" | sudo tee /etc/letsencrypt/options-ssl-nginx.conf > /dev/null
+          sudo openssl dhparam -dsaparam -out /etc/letsencrypt/ssl-dhparams.pem 2048 2> /dev/null
+          sudo rm -f /etc/nginx/sites-enabled/*
+          bash deploy/render.sh deploy/site.env deploy/nginx/avelios.conf | sudo tee /etc/nginx/sites-enabled/avelios > /dev/null
+          sudo mkdir -p /etc/nginx/snippets
+          sudo cp deploy/nginx/avelios-headers.conf /etc/nginx/snippets/
+          sudo nginx -t
+
+      - name: Assemble upload
+        run: |
+          mkdir -p upload
+          cp -r overview upload/site
+          cp -r deploy upload/deploy
+          BUILT=$(date -u +%Y-%m-%dT%H:%MZ)
+          sed -i -e "s/__REVISION__/${GITHUB_SHA::7}/g" -e "s/__BUILD_DATE__/$BUILT/g" upload/site/index.html
+          echo "${GITHUB_SHA} $BUILT" > upload/REVISION
+          du -sh upload/*
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: avelios-upload
+          path: upload
+          retention-days: 7
+
+  deploy:
+    name: Deploy the status page
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    # never run two deploys at the same time; queue them instead
+    concurrency:
+      group: avelios-production
+      cancel-in-progress: false
+    timeout-minutes: 10
+    environment:
+      name: avelios-production
+      url: https://avelios-penguins.gymgrebovka.cz
+    env:
+      HOST: ${{ secrets.DEPLOY_HOST }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: avelios-upload
+          path: upload
+
+      - name: Prepare SSH key (server identity is pinned via DEPLOY_KNOWN_HOSTS)
+        env:
+          SSH_KEY: ${{ secrets.AVELIOS_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$SSH_KEY" ] || [ -z "$KNOWN_HOSTS" ] || [ -z "$HOST" ]; then
+            echo "::error::Missing secrets DEPLOY_HOST / DEPLOY_KNOWN_HOSTS / AVELIOS_DEPLOY_KEY (see deploy/README.md)"
+            exit 1
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          echo "SSH_OPTS=-i $HOME/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20" >> "$GITHUB_ENV"
+
+      - name: Upload files
+        working-directory: upload
+        # the server only accepts a write-only rsync into ~/incoming (deploy/ssh-gate.sh)
+        run: rsync -rtz --delete -e "ssh $SSH_OPTS" site deploy REVISION "avelios-deploy@$HOST:"
+
+      - name: Deploy (switch, health check, auto-rollback)
+        run: ssh $SSH_OPTS "avelios-deploy@$HOST" "deploy ${GITHUB_SHA::7}"
+
+      - name: Remove key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

@@ -83,15 +83,28 @@ export async function getConfig(): Promise<AppConfig> {
   return r.json();
 }
 
+/** Header-safe access code. Browsers refuse header values outside ISO-8859-1 (fetch throws
+ *  "String contains non ISO-8859-1 code point"), so check it here and say what's wrong. */
+export function accessCodeHeader(code: string): Record<string, string> {
+  const c = code.trim();
+  if (!c) return {};
+  if (/[^\x20-\x7E]/.test(c)) {
+    throw new Error(
+      "The access code contains a character that can't be sent (an accent like č or ř, an emoji or an invisible character). Retype it using plain letters and digits.",
+    );
+  }
+  return { "X-Access-Code": c };
+}
+
 export async function createSession(
   params: { case: string; persona: string; mode: Mode },
   accessCode = "",
 ): Promise<SessionInfo> {
   const q = new URLSearchParams(params);
-  const headers: Record<string, string> = {
+  const headers = {
     "Content-Type": "application/json",
+    ...accessCodeHeader(accessCode),
   };
-  if (accessCode) headers["X-Access-Code"] = accessCode;
   const r = await fetch(`/api/session?${q}`, {
     method: "POST",
     headers,
@@ -258,10 +271,10 @@ async function postJson<T>(
   body: unknown,
   accessCode = "",
 ): Promise<T> {
-  const headers: Record<string, string> = {
+  const headers = {
     "Content-Type": "application/json",
+    ...accessCodeHeader(accessCode),
   };
-  if (accessCode) headers["X-Access-Code"] = accessCode;
   let r: Response;
   try {
     r = await fetch(url, {

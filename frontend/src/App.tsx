@@ -219,7 +219,8 @@ export default function App() {
       const conn = await connect({
         mic,
         params: { case: caseId, persona: personaId, mode },
-        accessCode,
+        // a code remembered from another server must not be sent where none is needed
+        accessCode: config.access_code_required ? accessCode : "",
         audioEl: audioRef.current,
         vad,
         onPlayback: () => m.playbackStarted(),
@@ -472,7 +473,11 @@ export default function App() {
 
       {/* after the interview (ended, or stopped by a cap): diagnosis, then the feedback screen */}
       {session && feedbackSession === session.sessionId && (status === "ended" || status === "error") && lines.length > 0 && (
-        <Feedback sessionId={session.sessionId} accessCode={accessCode} llmEnabled={!!config?.feedback_llm} />
+        <Feedback
+          sessionId={session.sessionId}
+          accessCode={config?.access_code_required ? accessCode : ""}
+          llmEnabled={!!config?.feedback_llm}
+        />
       )}
 
       <details>

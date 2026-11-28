@@ -40,10 +40,14 @@ class FakeOpenAI:
         self.reject_language = reject_language
         self.status = status
         self.requests: list[dict] = []
+        self.hangups: list[str] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/v1/realtime/calls"
         assert request.headers["authorization"] == "Bearer sk-test"
+        if request.url.path.endswith("/hangup"):  # the server ends a live call (budget cap)
+            self.hangups.append(request.url.path.split("/")[-2])
+            return httpx.Response(200, json={})
+        assert request.url.path == "/v1/realtime/calls"
         fields = parse_multipart(request)
         session = json.loads(fields["session"])
         self.requests.append({"sdp": fields["sdp"], "session": session})

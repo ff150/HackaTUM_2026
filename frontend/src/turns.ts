@@ -42,6 +42,15 @@ export type TurnRecord = {
 
 type PendingTurn = TurnRecord & { done: boolean; emitted: boolean };
 
+/** What one patient reply took and cost, for the chat (see replyStats). */
+export type ReplyStats = {
+  latency_ms: number | null; // end of the student's speech -> heard (browser)
+  latency_source: LatencySample["source"] | null;
+  usd: number | null; // the reply
+  stt_usd: number | null; // transcribing the question(s) it answers
+  server: Record<string, number | null>; // turn pipeline: stt_ms, connect_ms, first_audio_ms, reply_ms
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Event = any;
 
@@ -56,6 +65,9 @@ export class Conversation {
   private openTimes: TurnTimes = {};
   private turns: PendingTurn[] = [];
   private turnNo = 0;
+  private itemCost = new Map<string, number>(); // student item -> transcription cost
+  private itemTiming = new Map<string, Record<string, number | null>>(); // student item -> server timing
+  private replyTiming = new Map<string, Record<string, number | null>>(); // response id -> server timing
 
   constructor(
     private now: () => number,
@@ -81,6 +93,10 @@ export class Conversation {
         line.text = (e.transcript ?? "").trim();
         line.status = "done";
         this.timesFor(e.item_id).transcript = t;
+        if (e.ignored) {
+          this.openItems = this.openItems.filter((id) => id !== e.item_id);
+          if (!this.openItems.length) this.openTimes = {};
+        }
         break;
       }
       case "conversation.item.input_audio_transcription.failed": {
@@ -138,7 +154,7 @@ export class Conversation {
         if (turn) {
           turn.status = r.status ?? "unknown";
           turn.usage = r.usage ?? null;
-          turn.usd = r.usage ? this.cost(r.usage) : null;
+          turn.usd = typeof e.usd === "number" ? e.usd : r.usage ? this.cost(r.usage) : null;
           turn.t.response_done = t;
           turn.done = true;
           if (turn.status !== "completed" && turn.patient_item) {
@@ -162,6 +178,33 @@ export class Conversation {
       }
     }
     return this.flush(false);
+  }
+
+  /** The App prices each transcription (the live pipeline sends usage, the turn pipeline usd). */
+  noteCost(itemId: string, usd: number) {
+    this.itemCost.set(itemId, (this.itemCost.get(itemId) ?? 0) + usd);
+  }
+
+  /** Server-side timing the turn pipeline sends with its events. */
+  noteTiming(e: Event) {
+    if (!e?.timing || typeof e.timing !== "object") return;
+    if (e.type === "conversation.item.input_audio_transcription.completed" && e.item_id) this.itemTiming.set(e.item_id, e.timing);
+    if (e.type === "response.done" && e.response?.id) this.replyTiming.set(e.response.id, e.timing);
+  }
+
+  /** Reply time, cost and server timing behind one patient line. */
+  replyStats(lineId: string): ReplyStats | null {
+    const turn = this.turns.find((x) => x.patient_item === lineId);
+    if (!turn) return null;
+    const stt = turn.student_items.reduce((sum, id) => sum + (this.itemCost.get(id) ?? 0), 0);
+    const sttTiming = turn.student_items.map((id) => this.itemTiming.get(id)).find((t) => t) ?? {};
+    return {
+      latency_ms: turn.latency_ms,
+      latency_source: turn.latency_source,
+      usd: turn.usd,
+      stt_usd: stt > 0 ? stt : null,
+      server: { ...sttTiming, ...(this.replyTiming.get(turn.response_id) ?? {}) },
+    };
   }
 
   /** A latency sample belongs to the newest turn that has none yet. */

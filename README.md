@@ -28,9 +28,9 @@ Tests: `pytest -q` in `backend/`; `npm test` and `npm run typecheck` in `fronten
 ## Layout
 
 ```
-backend/app/       FastAPI: session endpoint, prompt builder, disclosure controller, sideband
+backend/app/       FastAPI: live calls + sideband, interview turns, budget ledger, prompt builder, disclosure controller
 backend/tests/     pytest, incl. the question bank and a fake OpenAI WebSocket
-frontend/src/      React: WebRTC connection, latency at the ear, cost, transcript, watchdog
+frontend/src/      React: live call (liveCall.ts) or turn by turn (turnCall.ts), latency, budget, transcript
 cases/             case files (JSON) + how to write one
 eval/              question bank (also the controller's test) + metrics file format
 logs/              one JSONL per session (gitignored) + example.jsonl
@@ -38,6 +38,35 @@ docs/              plan, research, design notes
 ```
 
 All settings are in `backend/.env` ([.env.example](backend/.env.example) documents each one); patients are edited in `cases/*.json` ([guide](cases/README.md)), not in code.
+
+## Two voice pipelines
+
+The "Voice" picker chooses per interview (`VOICE_PIPELINE` is the default, `ALLOWED_PIPELINES` what the server offers):
+
+- **Live call** (`frontend/src/liveCall.ts`): one WebRTC call with the Realtime model. The model hears the student directly, the reply streams as it is generated, and the student can interrupt. The server's sideband runs the disclosure controller and books every reply's real cost; at the cap it hangs up the call.
+- **Turn by turn** (`frontend/src/turnCall.ts`, `backend/app/paid_voice.py`): the browser records each question, the server transcribes it with gpt-transcribe and returns the whole reply as one audio file. Every paid call is reserved in the budget before it starts. Works on networks that block WebRTC.
+
+Both share the case files, the controller, the feedback screen and one budget. Comparing them is the point of having both; see the session details and `python -m app.report`.
+
+## Random patient
+
+"Random patient" asks the server for `case=random&persona=random`: it picks a case and a personality (avoiding the case you just played), logs the pick, and the call screen hides the complaint until the feedback screen, so you find out why they came by asking.
+
+## Cost and latency, everywhere
+
+- **Each patient reply** in the chat: time until you heard it and what it cost; hover for the breakdown (reply, transcription, and on the turn pipeline the server steps).
+- **Call screen**: last and typical reply time, cost so far. **Session stats**: p50/p95 at the ear, cost per reply, shared budget.
+- **Feedback screen**: one line under the score: voice, duration, replies, reply time, cost (`backend/app/metrics.py`).
+- **Server log** (`logs/<id>.jsonl`): every paid call with its cost (`reply_usage`, `transcription_usage`, `coach_usage`) and a `server_timing` record per reply; live calls via the sideband, turn by turn per step.
+- **`python -m app.report`** (in `backend/`): per voice pipeline and mode: latency at the ear and on the server, cost per session and per reply.
+
+## Prototype and pitch budget
+
+The backend stores shared spend in `LOG_DIR/budget.sqlite3`. It warns at $16. On the turn pipeline it reserves the maximum price of each question and reply before sending either to OpenAI, and ends the interview when the next turn cannot fit under $20; pending usage stays reserved if a provider response is lost. A live call can't be reserved per turn (audio flows straight to OpenAI), so its sideband books each reply's real cost as OpenAI reports it and the server hangs up every call once the cap is reached; the overshoot is at most the replies running at that moment. A live call whose sideband can't connect is hung up, since nobody could book its cost.
+
+Use one persistent ledger for each phase's key and route all spending on that key through the budgeted backend. Set `BUDGET_OPENING_USD` to the phase's spend before starting its ledger, including earlier prototype calls. Keep the database across restarts and deployments.
+
+For the pitch, set `BUDGET_PHASE=pitch` in the backend environment and provide `PITCH_OPENAI_API_KEY` from a separate OpenAI project. The pitch ledger has its own $10 allowance. Keep the prototype key on the prototype deployment and use the pitch key only for the presentation.
 
 ## Docs
 

@@ -95,27 +95,20 @@ function rms(analyser: AnalyserNode, buf: Float32Array): number {
 export class EarLatency {
   private ctx = new AudioContext();
   private mic: AnalyserNode;
-  private remote: AnalyserNode | null = null;
+  private remote: AnalyserNode | null = null; // live pipeline: the patient's WebRTC stream
   private buf = new Float32Array(1024);
   private timer: number;
   private logic: LatencyLogic;
 
-  constructor(micStream: MediaStream, opts: { silenceMs: number; onSample: (s: LatencySample) => void }) {
+  constructor(micStream: MediaStream, private opts: { silenceMs: number; onSample: (s: LatencySample) => void }) {
     this.logic = new LatencyLogic({ startedAt: performance.now(), silenceMs: opts.silenceMs });
     this.mic = this.ctx.createAnalyser();
     this.mic.fftSize = 1024;
     this.ctx.createMediaStreamSource(micStream).connect(this.mic);
     this.timer = window.setInterval(() => {
       const sample = this.logic.tick(performance.now(), rms(this.mic, this.buf), this.remote ? rms(this.remote, this.buf) : 0);
-      if (sample) opts.onSample(sample);
+      if (sample) this.opts.onSample(sample);
     }, 10);
-  }
-
-  /** Chrome only feeds a remote WebRTC stream into Web Audio if it also plays in an <audio> element. */
-  attachRemote(stream: MediaStream) {
-    this.remote = this.ctx.createAnalyser();
-    this.remote.fftSize = 1024;
-    this.ctx.createMediaStreamSource(stream).connect(this.remote);
   }
 
   resume() {
@@ -128,6 +121,19 @@ export class EarLatency {
 
   speechStopped() {
     this.logic.speechStopped(performance.now());
+  }
+
+  /** Live pipeline. Chrome only feeds a remote WebRTC stream into Web Audio if it also plays in an <audio> element. */
+  attachRemote(stream: MediaStream) {
+    this.remote = this.ctx.createAnalyser();
+    this.remote.fftSize = 1024;
+    this.ctx.createMediaStreamSource(stream).connect(this.remote);
+  }
+
+  /** Turn pipeline: the reply file started playing. */
+  playbackStarted() {
+    const sample = this.logic.tick(performance.now(), 0, 1);
+    if (sample) this.opts.onSample(sample);
   }
 
   get micThreshold() {

@@ -4,6 +4,9 @@
   "id": "breathless_after_flight",
   "title": "Breathless after a long flight",
   "diagnosis": "Pulmonary embolism (provoked: long-haul flight, combined oral contraceptive pill)",
+  "_diagnosis_scoring": "Feedback scoring of the student's ranked guesses (docs/feedback.md). Mentor check pending.",
+  "diagnosis_accepts": ["pulmonary embol*", "pulmonary thromboembol*", "pe", "clot in the lung*", "clot in her lung*", "clot on the lung*", "lung clot*", "lung embol*"],
+  "diagnosis_close": ["deep vein thrombosis", "deep venous thrombosis", "dvt", "venous thromboembol*", "vte", "blood clot*", "thrombo*", "embol*"],
   "setting": "GP practice, same-day urgent appointment",
   "life_story": "Hannah has worked as a management consultant for eight years. She lives with her partner Tom in a flat in the city and runs twice a week; she's training for a half marathon. She came today because Tom insisted.",
   "sources": [

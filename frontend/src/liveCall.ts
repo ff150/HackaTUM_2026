@@ -1,13 +1,15 @@
-// WebRTC connection through our backend (OpenAI "unified interface"): the browser makes the
-// offer, the backend adds the session config + API key and returns OpenAI's answer.
-// Audio then flows browser <-> OpenAI directly; events arrive on the "oai-events" channel.
+// Live pipeline: one WebRTC call through our backend (OpenAI "unified interface"). The browser
+// makes the offer, the backend adds the session config + API key and returns OpenAI's answer.
+// Audio then flows browser <-> OpenAI directly and streams as it is generated; the student can
+// interrupt. Events arrive on the "oai-events" channel. The backend's sideband books the cost.
+// The other pipeline (record a question, get the reply as a file) is turnCall.ts.
 //
 // Note: the data channel carries every server event, including session.created with the
 // session's instructions. In baseline (prompt) mode that is the whole case; in controller
 // mode only the vague answers and the facts already unlocked. Don't put secrets in either.
-import { createSession, endSession, type Mode, type SessionInfo } from "./api";
+import { createLiveSession, endSession, type SessionInfo, type SessionParams } from "./api";
 
-export type RealtimeConnection = {
+export type LiveConnection = {
   pc: RTCPeerConnection;
   dc: RTCDataChannel;
   session: SessionInfo;
@@ -15,9 +17,9 @@ export type RealtimeConnection = {
   close: () => void;
 };
 
-export async function connect(opts: {
+export async function connectLive(opts: {
   mic: MediaStream;
-  params: { case: string; persona: string; mode: Mode };
+  params: SessionParams;
   accessCode: string;
   audioEl: HTMLAudioElement;
   onRemoteStream: (s: MediaStream) => void;
@@ -25,9 +27,10 @@ export async function connect(opts: {
   onState: (state: RTCPeerConnectionState) => void;
   onOpen: () => void;
   onClose: () => void;
-}): Promise<RealtimeConnection> {
+}): Promise<LiveConnection> {
   const pc = new RTCPeerConnection();
   pc.onconnectionstatechange = () => opts.onState(pc.connectionState);
+  opts.audioEl.removeAttribute("src"); // a reply file left by the turn pipeline
 
   // Patient audio: the <audio> element plays it (and Chrome needs it there for Web Audio).
   pc.ontrack = (e) => {
@@ -53,8 +56,9 @@ export async function connect(opts: {
   try {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    session = await createSession(offer.sdp ?? "", opts.params, opts.accessCode);
-    await pc.setRemoteDescription({ type: "answer", sdp: session.answer });
+    const started = await createLiveSession(offer.sdp ?? "", opts.params, opts.accessCode);
+    session = started.session;
+    await pc.setRemoteDescription({ type: "answer", sdp: started.answer });
     return {
       pc,
       dc,
@@ -67,6 +71,7 @@ export async function connect(opts: {
       close: () => {
         dc.close();
         pc.close();
+        opts.audioEl.srcObject = null;
       },
     };
   } catch (err) {

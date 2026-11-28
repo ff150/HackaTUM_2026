@@ -95,7 +95,7 @@ async def create_call(
         config = session_config(s, persona, mode, instructions, model, language)
         r = await client.post(
             f"{s.openai_base_url}/v1/realtime/calls",
-            headers={"Authorization": f"Bearer {s.openai_api_key}"},
+            headers={"Authorization": f"Bearer {s.budget_api_key}"},
             files={"sdp": (None, sdp_offer), "session": (None, json.dumps(config))},
         )
         if r.status_code < 400:
@@ -111,3 +111,17 @@ async def create_call(
             model = models.pop(0)
             continue
         raise RealtimeError(r.status_code, r.text)
+
+
+async def hangup_call(client: httpx.AsyncClient, s: Settings, call_id: str) -> bool:
+    """End a live call from the server (budget cap, or no budget accounting possible)."""
+    try:
+        r = await client.post(f"{s.openai_base_url}/v1/realtime/calls/{call_id}/hangup",
+                              headers={"Authorization": f"Bearer {s.budget_api_key}"})
+    except httpx.HTTPError as e:
+        log.warning("hangup of %s failed: %s", call_id, type(e).__name__)
+        return False
+    if r.status_code >= 400 and r.status_code != 404:  # 404: already over
+        log.warning("hangup of %s rejected (%s): %s", call_id, r.status_code, r.text[:300])
+        return False
+    return True

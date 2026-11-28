@@ -4,6 +4,9 @@
   "id": "burning_chest_after_meals",
   "title": "Burning chest pain after meals",
   "diagnosis": "Gastro-oesophageal reflux disease (GERD)",
+  "_diagnosis_scoring": "Feedback scoring of the student's ranked guesses (docs/feedback.md). Mentor check pending.",
+  "diagnosis_accepts": ["gerd", "gord", "reflux", "acid reflux", "reflux disease", "gastro oesophageal reflux*", "gastroesophageal reflux*", "gastro esophageal reflux*", "gastrooesophageal reflux*", "reflux oesophagitis", "reflux esophagitis"],
+  "diagnosis_close": ["heartburn", "oesophagitis", "esophagitis", "hiatus hernia", "hiatal hernia", "gastritis", "dyspepsia", "indigestion", "peptic ulcer*", "stomach ulcer*", "gastric ulcer*", "duodenal ulcer*"],
   "setting": "GP practice, routine appointment",
   "life_story": "Daniel has been a head chef for fifteen years and runs a busy restaurant kitchen in the city centre. He's divorced and sees his teenage daughter every other weekend. He works long evening shifts.",
   "sources": [

@@ -4,6 +4,10 @@
   "id": "chest_pain_driver",
   "title": "Chest tightness on exertion",
   "diagnosis": "Stable angina pectoris",
+  "_diagnosis_scoring": "Feedback scoring of the student's ranked guesses (docs/feedback.md). Mentor check pending.",
+  "diagnosis_accepts": ["angina", "angina pectoris", "stable angina", "exertional angina", "effort angina", "chronic coronary syndrome"],
+  "diagnosis_close": ["coronary artery disease", "coronary heart disease", "ischaemic heart disease", "ischemic heart disease", "cad", "chd", "ihd", "acute coronary syndrome", "acs", "unstable angina", "heart attack", "myocardial infarction", "mi", "nstemi", "stemi", "cardiac chest pain", "cardiac ischaemia", "cardiac ischemia", "myocardial ischaemia", "myocardial ischemia"],
+  "diagnosis_not": ["unstable", "prinzmetal", "vasospastic", "variant"],
   "setting": "GP practice, Saturday morning appointment",
   "life_story": "Gary has driven a delivery van for a parcel depot for 22 years. Married to Linda, two grown-up kids. Lives in a terraced house in town and watches the football on Saturdays. He came because Linda insisted.",
   "sources": [

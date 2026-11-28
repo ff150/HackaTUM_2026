@@ -134,4 +134,28 @@ describe("Conversation", () => {
     conv.handle({ type: "conversation.item.input_audio_transcription.failed", item_id: "u1" });
     expect(conv.lines[0]).toMatchObject({ status: "failed", text: "(not understood)" });
   });
+
+  it("knows what each reply took and cost, after the call too", () => {
+    const { conv } = make();
+    conv.handle(committed("u1"));
+    const stt = { ...transcript("u1", "Do you smoke?"), timing: { stt_ms: 600 } };
+    conv.noteTiming(stt);
+    conv.handle(stt);
+    conv.noteCost("u1", 0.0002);
+    conv.handle(created("r1"));
+    conv.handle(outItem("r1", "a1"));
+    conv.handle(said("r1", "a1", "Now and then."));
+    const reply = { ...done("r1"), timing: { first_audio_ms: 900, reply_ms: 1800 } };
+    conv.noteTiming(reply);
+    conv.handle(reply);
+    conv.latency({ ms: 2400, source: "mic", at: 0 });
+    expect(conv.replyStats("a1")).toEqual({
+      latency_ms: 2400,
+      latency_source: "mic",
+      usd: 0.001,
+      stt_usd: 0.0002,
+      server: { stt_ms: 600, first_audio_ms: 900, reply_ms: 1800 },
+    });
+    expect(conv.replyStats("u1")).toBeNull(); // a student line has no reply stats
+  });
 });

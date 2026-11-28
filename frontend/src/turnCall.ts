@@ -2,12 +2,16 @@ import { BudgetCutoff, createSession, endSession, submitQuestion, type BudgetSna
 import { captureQuestions } from "./questionCapture";
 import type { VadOptions } from "./questionVad";
 
-export type RealtimeConnection = {
+// Turn pipeline: the browser records each question (browser VAD), the server transcribes it and
+// returns the patient's whole reply as one audio file, booking every paid call in advance.
+// The other pipeline (one streaming WebRTC call) is liveCall.ts.
+
+export type TurnConnection = {
   session: SessionInfo;
   close: () => void;
 };
 
-export async function connect(opts: {
+export async function connectTurn(opts: {
   mic: MediaStream;
   params: { case: string; persona: string; mode: Mode };
   accessCode: string;
@@ -19,7 +23,7 @@ export async function connect(opts: {
   onCutoff: () => void;
   onError: (message: string) => void;
   onPlayback: () => void;
-}): Promise<RealtimeConnection> {
+}): Promise<TurnConnection> {
   const ctx = new AudioContext({ sampleRate: 16_000 });
   const controller = new AbortController();
   let session: SessionInfo | undefined;

@@ -1,5 +1,7 @@
-"""M1 sideband: the server attaches to the browser's call over WebSocket and runs the
-disclosure controller there, so facts that are still locked never leave the server.
+"""Sideband: the server attaches to the browser's live call over WebSocket. It books every
+reply's real cost against the budget (all live calls), and in controller mode with
+CONTROLLER_TRANSPORT=sideband it also runs the disclosure controller there, so facts that are
+still locked never leave the server.
 Guide: https://developers.openai.com/api/docs/guides/voice-server-controls
 
 Not verified against the live API yet (no key at the time of writing): whether the sideband
@@ -13,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from websockets.asyncio.client import ClientConnection, connect
@@ -53,11 +55,22 @@ async def _send_all(ws: ClientConnection, events: list[dict[str, Any]], outbox: 
             raise
 
 
-async def run_sideband(session: Session, s: Settings) -> None:
-    """Attach to the call and pump events through the controller until the call ends."""
+def _no_events(session: Session, fn: Callable[..., list[dict[str, Any]]], *args: Any) -> list[dict[str, Any]]:
+    return []
+
+
+async def run_sideband(
+    session: Session,
+    s: Settings,
+    on_event: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
+    run_controller: bool = True,
+) -> None:
+    """Attach to the call and pump events until the call ends: every event goes to on_event
+    (budget accounting), and through the controller if there is one and run_controller."""
     url = f"{s.openai_ws_url}?call_id={session.call_id}"
-    headers = {"Authorization": f"Bearer {s.openai_api_key}"}
-    controller = session.controller
+    headers = {"Authorization": f"Bearer {s.budget_api_key}"}
+    controller = session.controller if run_controller else None
+    pump = _safe if controller is not None else _no_events
     loop = asyncio.get_running_loop()
     outbox: list[dict[str, Any]] = []
     failures = 0
@@ -66,6 +79,7 @@ async def run_sideband(session: Session, s: Settings) -> None:
     try:
         while not session.ended:
             if connections >= MAX_CONNECTIONS:
+                session.info["sideband"] = "gave_up"
                 session.log.write("sideband", state="gave_up", reason="too many connections")
                 return
             connections += 1
@@ -75,7 +89,7 @@ async def run_sideband(session: Session, s: Settings) -> None:
                     up_since = loop.time()
                     session.log.write("sideband", state="connected", connection=connections)
                     session.info["sideband"] = "connected"
-                    resend = [*outbox, *(controller.after_reconnect() if was_connected else [])]
+                    resend = [*outbox, *(controller.after_reconnect() if controller and was_connected else [])]
                     outbox.clear()
                     was_connected = True
                     await _send_all(ws, resend, outbox)
@@ -83,7 +97,8 @@ async def run_sideband(session: Session, s: Settings) -> None:
                         try:
                             raw = await asyncio.wait_for(ws.recv(), TICK_S)
                         except TimeoutError:
-                            await _send_all(ws, _safe(session, controller.tick), outbox)
+                            if controller is not None:
+                                await _send_all(ws, _safe(session, controller.tick), outbox)
                             continue
                         try:
                             event: dict[str, Any] = json.loads(raw)
@@ -91,7 +106,15 @@ async def run_sideband(session: Session, s: Settings) -> None:
                             continue
                         if event.get("type") == "error":
                             session.log.write("sideband_error", error=event.get("error"))
-                        await _send_all(ws, _safe(session, controller.handle, event), outbox)
+                        if on_event is not None:
+                            try:
+                                await on_event(event)
+                            except Exception as e:  # accounting must not end the call's sideband
+                                log.exception("sideband on_event failed")
+                                session.log.write("budget_error", event_type=event.get("type"), error=repr(e)[:300])
+                        if session.ended:
+                            return
+                        await _send_all(ws, pump(session, controller.handle if controller else None, event), outbox)
             except ConnectionClosedOK:
                 session.log.write("sideband", state="closed")  # usually: the call ended
             except InvalidStatus as e:
@@ -114,6 +137,7 @@ async def run_sideband(session: Session, s: Settings) -> None:
             if up_since is not None and loop.time() - up_since >= STABLE_AFTER_S:
                 failures = 0  # it worked for a while: a fresh budget
             if failures >= len(RETRY_DELAYS):
+                session.info["sideband"] = "gave_up"
                 session.log.write("sideband", state="gave_up", reason="kept failing")
                 return
             await asyncio.sleep(RETRY_DELAYS[failures])

@@ -49,8 +49,9 @@ def test_bad_inputs(settings, fake_openai):
     assert start(c, mode="magic").status_code == 400
     assert start(c, case="nope").status_code == 404
     assert start(c, persona="nobody").status_code == 404
-    # The old direct WebRTC route cannot allocate a billable connection.
-    assert c.post("/api/session", content=SDP_OFFER, headers={"Content-Type": "application/sdp"}).status_code == 415
+    # With the live pipeline switched off, an SDP offer can't open a billable call.
+    turn_only = client_for(with_(settings, allowed_pipelines=("turn",), voice_pipeline="turn"), fake_openai)
+    assert turn_only.post("/api/session", content=SDP_OFFER, headers={"Content-Type": "application/sdp"}).status_code == 403
     assert c.post("/api/session", content="hello", headers={"Content-Type": "text/plain"}).status_code == 415
     assert fake_openai.requests == []
 

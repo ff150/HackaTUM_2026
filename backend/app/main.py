@@ -4,24 +4,31 @@ Routes (all under /api, proxied by Vite in dev and nginx in production):
   GET  /api/health                 key present? which model and mode?
   GET  /api/config                 cases + personas for the picker, modes, prices
   GET  /api/budget                 Shared spend and cutoff status
-  POST /api/session                Start an interview without making a billable call
-  POST /api/session/{id}/turn/{turn_id}   WAV question in, transcript and patient reply out
+  POST /api/session                Start an interview. Two voice pipelines (VOICE_PIPELINE, ALLOWED_PIPELINES):
+                                     live: SDP offer in (application/sdp), SDP answer out; one WebRTC call
+                                       (headers X-Session-Id, X-Call-Id, ...), cost booked by the sideband
+                                     turn: JSON in, no billable call yet; each question goes to /turn
+  POST /api/session/{id}/turn/{turn_id}   turn: WAV question in, transcript and patient reply out
+  POST /api/session/{id}/events    live + relay transport only: Realtime events in, client events out
   POST /api/session/{id}/end       browser hung up
   POST /api/log                    browser records (turns, latency, usage) -> logs/<id>.jsonl
   POST /api/session/{id}/feedback      {"diagnosis": [up to 3, most likely first]} -> rule-based report
   POST /api/session/{id}/feedback/llm  same body -> LLM coach panel (or {"enabled": false})
 
-Run a single worker: live interviews are kept in this process. Budget state persists in SQLite.
+Run a single worker: live interviews (controller state, sideband) are kept in this process.
+Budget state persists in SQLite.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import logging
 import re
 import secrets
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -36,13 +43,16 @@ from .config import MODES, Settings
 from .controller import NOISE_PHRASES, NOISE_WORDS, ControllerSession, is_noise
 from .feedback import build_feedback, clean_guesses, read_records
 from .feedback_llm import LlmError, coach, coach_charge, coach_reservation
+from .live_budget import make_accountant
 from .logs import SessionLog, existing_log, new_session_id
 from .paid_voice import (
     MAX_STT_RESERVATION, MAX_WAV_BYTES, TRANSCRIBE_MODEL, patient_reply, transcribe,
     transcription_charge, transcription_reservation, wav_seconds,
 )
 from .prompt import build_instructions
+from .realtime import RealtimeError, create_call, hangup_call
 from .sessions import Session, SessionStore
+from .sideband import run_sideband
 
 log = logging.getLogger("vip")
 
@@ -54,7 +64,11 @@ RESERVED_KEYS = {"session_id", "kind", "ts", "source"}
 LOG_KEY_RE = re.compile(r"[a-z_]{1,40}")
 MAX_LOG_BYTES = 64 * 1024
 MAX_FEEDBACK_BYTES = 4 * 1024
+MAX_SDP_BYTES = 64 * 1024
+MAX_RELAY_BYTES = 64 * 1024
+MAX_RELAY_EVENTS = 20
 TURN_ID_RE = re.compile(r"[a-f0-9-]{36}")
+_KEY_RE = re.compile(r"sk-[A-Za-z0-9_*\-]{4,}")
 
 
 async def _read_limited(request: Request, limit: int) -> bytes:
@@ -70,6 +84,16 @@ async def _read_limited(request: Request, limit: int) -> bytes:
     return bytes(body)
 
 
+def _report_task_error(task: asyncio.Task) -> None:
+    if not task.cancelled() and task.exception() is not None:
+        log.error("sideband task failed", exc_info=task.exception())
+
+
+def _redact(text: str) -> str:
+    """OpenAI's 401 message quotes the masked key; keep it off the projector."""
+    return _KEY_RE.sub("sk-…", text)
+
+
 def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     s = settings or Settings.from_env()
     sessions = SessionStore()
@@ -79,7 +103,18 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
     coach_limit = coach_reservation(s.feedback_model)
     budget = Budget(s.log_dir / "budget.sqlite3", s.budget_phase, s.budget_opening_usd,
                     (reply_limit or 0) + MAX_STT_RESERVATION)
-    app = FastAPI(title="VIP – Virtual Interview Patient")
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        # Server shutting down (or --reload): close the sidebands and let them log it.
+        tasks = [t for t in (x.sideband_task for x in sessions.all()) if t and not t.done()]
+        for session in sessions.all():
+            session.stop()
+        if tasks:
+            await asyncio.wait(tasks, timeout=2)
+
+    app = FastAPI(title="VIP – Virtual Interview Patient", lifespan=lifespan)
     app.state.settings = s
     app.state.sessions = sessions
     app.state.http_transport = http_transport
@@ -89,6 +124,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             allow_origins=list(s.cors_origins),
             allow_methods=["*"],
             allow_headers=["*"],
+            expose_headers=["X-Session-Id", "X-Call-Id", "X-Mode", "X-Transcribe-Model", "X-Transport", "X-Pipeline"],
         )
 
     @app.get("/api/health")
@@ -98,8 +134,10 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             "has_key": bool(s.budget_api_key),
             "model": s.realtime_model,
             "mode": s.disclosure_mode,
-            "transport": "server",
-            "delivery": "instructions",
+            "pipelines": list(s.allowed_pipelines),
+            "default_pipeline": s.voice_pipeline,
+            "transport": s.controller_transport,  # live pipeline, controller mode
+            "delivery": s.unlock_delivery,  # live pipeline; the turn pipeline re-sends instructions
             "live_sessions": len(sessions.all()),
         }
 
@@ -122,6 +160,10 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             "default_case": s.default_case,
             "default_mode": s.disclosure_mode,
             "modes": list(s.allowed_modes),
+            "pipelines": list(s.allowed_pipelines),
+            "default_pipeline": s.voice_pipeline,
+            "transport": s.controller_transport,
+            "watchdog_ms": s.watchdog_ms,
             "cases": cases,
             "case_errors": case_errors,
             "has_key": bool(s.budget_api_key),
@@ -140,8 +182,38 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             },
         }
 
+    async def end_live_call(session: Session, reason: str) -> None:
+        """Hang up a live call from the server, then stop the session."""
+        if session.call_id and not session.info.get("hung_up"):
+            session.info["hung_up"] = reason
+            async with httpx.AsyncClient(timeout=10, transport=app.state.http_transport) as client:
+                ok = await hangup_call(client, s, session.call_id)
+            session.log.write("call_hung_up", reason=reason, ok=ok)
+        session.stop()
+
+    async def cutoff_all() -> None:
+        """The cap is reached: end every interview, live calls included."""
+        for other in sessions.all():
+            if other.call_id:
+                await end_live_call(other, "budget")
+            else:
+                other.stop()
+
+    def start_cutoff() -> None:
+        # Its own task: stopping a session cancels that session's sideband task, which may be
+        # the one that noticed the cap.
+        asyncio.create_task(cutoff_all())
+
+    async def live_sideband(session: Session) -> None:
+        run_controller = session.controller is not None and s.controller_transport == "sideband"
+        account = make_accountant(session, s.realtime_model, budget, start_cutoff)
+        await run_sideband(session, s, on_event=account, run_controller=run_controller)
+        if not session.ended and session.info.get("sideband") in ("failed", "gave_up"):
+            # Nobody books this call's cost any more: end it rather than let it run unmetered.
+            await end_live_call(session, "no budget accounting")
+
     @app.post("/api/session")
-    async def create_session(request: Request, case: str | None = None, persona: str | None = None, mode: str | None = None) -> dict:
+    async def create_session(request: Request, case: str | None = None, persona: str | None = None, mode: str | None = None) -> Any:
         if s.require_access_code and not s.access_code:
             # public server: never let anyone on the internet spend the key
             raise HTTPException(503, "this server needs ACCESS_CODE in /etc/avelios/secrets.env before sessions can start")
@@ -149,11 +221,18 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             raise HTTPException(401, "access code required")
         if not s.budget_api_key:
             raise HTTPException(503, "The OpenAI key for this budget phase is missing")
-        if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
-            raise HTTPException(415, "expected Content-Type: application/json")
-        if reply_limit is None:
+        # The body's type picks the pipeline. Neither is a "simple" content type, so another
+        # website can't make a visitor's browser start interviews on our key without a CORS
+        # preflight (which we refuse).
+        content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        pipeline = {"application/sdp": "live", "application/json": "turn"}.get(content_type)
+        if pipeline is None:
+            raise HTTPException(415, "expected Content-Type: application/sdp (live call) or application/json (turn by turn)")
+        if pipeline not in s.allowed_pipelines:
+            raise HTTPException(403, f"the {pipeline!r} voice pipeline is switched off on this server (ALLOWED_PIPELINES)")
+        if s.realtime_model not in pricing.REALTIME:
             raise HTTPException(503, "The configured voice model has no verified budget limit")
-        if TRANSCRIBE_MODEL not in s.transcribe_models:
+        if pipeline == "turn" and TRANSCRIBE_MODEL not in s.transcribe_models:
             raise HTTPException(503, "TRANSCRIBE_MODELS must include gpt-transcribe for budgeted audio uploads")
         mode = mode or s.disclosure_mode
         if mode not in MODES:
@@ -171,14 +250,19 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         if not snapshot["can_start"]:
             raise HTTPException(402, "The budget cannot cover another interview turn")
         sessions.sweep(max_age_s)
+        if pipeline == "live":
+            return await start_live(request, the_case, the_persona, mode)
+
         sid = new_session_id()
         slog = SessionLog(s.log_dir, sid)
         session = Session(sid, the_case, the_persona, mode, slog, transcribe_model=TRANSCRIBE_MODEL)
+        session.info["pipeline"] = "turn"
         slog.write(
             "session_started",
             case=the_case.id,
             persona=the_persona.id,
             mode=mode,
+            pipeline="turn",
             transport="server",
             delivery="instructions" if mode == "controller" else "",
             model=s.realtime_model,
@@ -194,7 +278,69 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
                 the_case, the_persona, delivery="instructions", log=lambda kind, **f: slog.write(kind, **f)
             )
         sessions.add(session)
-        return {"sessionId": sid, "mode": mode, "transcribeModel": TRANSCRIBE_MODEL, "budget": snapshot}
+        return {"sessionId": sid, "mode": mode, "pipeline": "turn", "transcribeModel": TRANSCRIBE_MODEL, "budget": snapshot}
+
+    async def start_live(request: Request, the_case: Any, the_persona: Any, mode: str) -> Response:
+        body = await _read_limited(request, MAX_SDP_BYTES)
+        sdp_offer = body.decode("utf-8", errors="replace")
+        if not sdp_offer.startswith("v="):
+            raise HTTPException(400, "expected an SDP offer in the request body")
+        instructions = build_instructions(the_case, the_persona, mode)
+        try:
+            async with httpx.AsyncClient(timeout=20, transport=app.state.http_transport) as client:
+                call = await create_call(client, s, the_case, the_persona, mode, instructions, sdp_offer)
+        except RealtimeError as e:
+            log.error("realtime call failed: %s", e)
+            raise HTTPException(502, f"OpenAI rejected the session ({e.status}): {_redact(e.body[:1000])}")
+        except httpx.HTTPError as e:
+            raise HTTPException(502, f"Could not reach OpenAI: {type(e).__name__}")
+
+        sid = new_session_id()
+        slog = SessionLog(s.log_dir, sid)
+        session = Session(sid, the_case, the_persona, mode, slog, call.call_id, call.transcribe_model)
+        session.info["pipeline"] = "live"
+        transport = s.controller_transport if mode == "controller" else ""
+        metered = s.controller_transport == "sideband" and bool(call.call_id)
+        slog.write(
+            "session_started",
+            case=the_case.id,
+            persona=the_persona.id,
+            mode=mode,
+            pipeline="live",
+            transport=transport,
+            delivery=s.unlock_delivery if mode == "controller" else "",
+            model=s.realtime_model,
+            transcribe_model=call.transcribe_model,
+            transcribe_language=call.transcribe_language,
+            call_id=call.call_id,
+            turn_detection=call.config["audio"]["input"]["turn_detection"],
+            voice=call.config["audio"]["output"]["voice"],
+            instructions=instructions,
+            budget_phase=s.budget_phase,
+            metered=metered,
+        )
+        if mode == "controller":
+            session.controller = ControllerSession(
+                the_case, the_persona, delivery=s.unlock_delivery, log=lambda kind, **f: slog.write(kind, **f)
+            )
+        if metered:
+            # The sideband books the call's cost (every mode) and runs the controller (controller mode).
+            session.sideband_task = asyncio.create_task(live_sideband(session))
+            session.sideband_task.add_done_callback(_report_task_error)
+        else:
+            # relay transport (a dev fallback): the browser feeds the controller, nobody books the cost
+            session.info["sideband"] = "off" if call.call_id else "failed"
+            slog.write("sideband", state="off" if call.call_id else "no_call_id", metered=False)
+        sessions.add(session)
+        headers = {
+            "X-Session-Id": sid,
+            "X-Call-Id": call.call_id or "",
+            "X-Mode": mode,
+            "X-Transcribe-Model": call.transcribe_model,
+            "X-Transport": transport,
+            "X-Pipeline": "live",
+        }
+        return Response(content=call.answer_sdp, media_type="application/sdp", headers=headers)
 
     @app.get("/api/budget")
     def get_budget(response: Response) -> dict:
@@ -206,6 +352,8 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         session = sessions.get(session_id)
         if session is None:
             raise HTTPException(404, "unknown session")
+        if session.call_id:
+            raise HTTPException(409, "this interview is a live call; questions go over WebRTC")
         if session.ended:
             raise HTTPException(402, "The budget cannot cover another interview turn")
         if not TURN_ID_RE.fullmatch(turn_id):
@@ -291,6 +439,27 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             for active_session in sessions.all():
                 active_session.stop()
         return {"events": events, "audio": audio, "budget": snapshot, "error": error}
+
+    @app.post("/api/session/{session_id}/events")
+    async def relay_events(session_id: str, request: Request) -> dict[str, Any]:
+        """Live pipeline, relay transport: the browser forwards Realtime events; we answer with client events."""
+        session = sessions.get(session_id)
+        if session is None or session.controller is None or not session.call_id:
+            raise HTTPException(404, "unknown session, or not a live call in controller mode")
+        if s.controller_transport != "relay":
+            raise HTTPException(409, "this server uses the sideband; the browser must not relay")
+        try:
+            body = json.loads(await _read_limited(request, MAX_RELAY_BYTES))
+            events = body["events"]
+        except (ValueError, KeyError, TypeError):
+            raise HTTPException(400, 'expected {"events": [...]}')
+        if not isinstance(events, list) or len(events) > MAX_RELAY_EVENTS:
+            raise HTTPException(400, f"events must be a list of at most {MAX_RELAY_EVENTS}")
+        out: list[dict[str, Any]] = []
+        for e in events:
+            if isinstance(e, dict) and isinstance(e.get("type"), str):
+                out += session.controller.handle(e)
+        return {"client_events": out}
 
     @app.post("/api/session/{session_id}/end")
     async def end_session(session_id: str) -> dict[str, Any]:

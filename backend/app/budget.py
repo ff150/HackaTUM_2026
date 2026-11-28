@@ -83,6 +83,13 @@ class Budget:
             ])
         return "accepted"
 
+    def record(self, charge: str, amount: int, usage: dict | None = None) -> None:
+        """Book money that is already spent (a live call's reply). It counts even past the cap,
+        so the cutoff sees it; the same id twice is booked once."""
+        with self._db() as db:
+            db.execute("INSERT OR IGNORE INTO budget_charge VALUES (?, ?, ?, ?, ?)",
+                       (self.phase, charge, amount, amount, json.dumps(usage) if usage is not None else None))
+
     def settle(self, charge: str, amount: int, usage: dict | None = None) -> None:
         with self._db() as db:
             db.execute("UPDATE budget_charge SET charged = ?, usage = ? WHERE phase = ? AND id = ? AND charged IS NULL",

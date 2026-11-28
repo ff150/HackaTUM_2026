@@ -3,6 +3,7 @@ import type { RealtimePrices, TranscribePrices } from "./cost";
 import type { NoiseLists } from "./noise";
 
 export type Mode = "prompt" | "controller";
+export type Pipeline = "live" | "turn";
 
 export type AppConfig = {
   default_case: string;
@@ -25,6 +26,10 @@ export type AppConfig = {
   access_code_required: boolean;
   vad_threshold: number;
   vad_prefix_ms: number;
+  pipelines?: Pipeline[]; // voice pipelines this server allows (older backends: missing)
+  default_pipeline?: Pipeline;
+  transport?: string; // live pipeline, controller mode: "sideband" or "relay"
+  watchdog_ms?: number; // live pipeline: the browser asks for a reply itself after this long
   noise?: NoiseLists;
   vad_silence_ms: number;
   max_session_minutes: number;
@@ -40,8 +45,11 @@ export type AppConfig = {
 export type SessionInfo = {
   sessionId: string;
   mode: Mode;
+  pipeline: Pipeline;
   transcribeModel: string;
-  budget: BudgetSnapshot;
+  budget?: BudgetSnapshot; // turn pipeline: the budget when the interview started
+  callId?: string; // live pipeline
+  transport?: string; // live pipeline, controller mode
 };
 
 export type BudgetSnapshot = {
@@ -115,6 +123,42 @@ export async function createSession(
   if (!r.ok)
     throw new Error(`Session failed (${r.status}): ${await errorText(r)}`);
   return r.json();
+}
+
+const LIVE_SESSION_TIMEOUT_MS = 45_000; // the backend may retry OpenAI a few times (transcription fallback)
+
+/** Live pipeline: SDP offer in, OpenAI's SDP answer out; ids come back in headers. */
+export async function createLiveSession(
+  sdp: string,
+  params: { case: string; persona: string; mode: Mode },
+  accessCode = "",
+): Promise<{ answer: string; session: SessionInfo }> {
+  const q = new URLSearchParams(params);
+  const headers: Record<string, string> = { "Content-Type": "application/sdp", ...accessCodeHeader(accessCode) };
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), LIVE_SESSION_TIMEOUT_MS);
+  let r: Response;
+  try {
+    r = await fetch(`/api/session?${q}`, { method: "POST", body: sdp, headers, signal: abort.signal });
+  } catch (err) {
+    throw new Error(abort.signal.aborted ? "Session setup timed out; check the network and try again." : String(err));
+  } finally {
+    clearTimeout(timer);
+  }
+  if (r.status === 401) throw new Error("Wrong or missing access code.");
+  if (r.status === 402) throw new BudgetCutoff(await errorText(r));
+  if (!r.ok) throw new Error(`Session failed (${r.status}): ${await errorText(r)}`);
+  return {
+    answer: await r.text(),
+    session: {
+      sessionId: r.headers.get("X-Session-Id") ?? "",
+      callId: r.headers.get("X-Call-Id") ?? "",
+      mode: (r.headers.get("X-Mode") as Mode) ?? params.mode,
+      pipeline: "live",
+      transcribeModel: r.headers.get("X-Transcribe-Model") ?? "",
+      transport: r.headers.get("X-Transport") ?? "",
+    },
+  };
 }
 
 export async function getBudget(): Promise<BudgetSnapshot> {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { beaconEnd, endSession, getBudget, getConfig, makeLogger, type AppConfig, type BudgetSnapshot, type Logger, type Mode, type SessionInfo } from "./api";
+import { beaconEnd, endSession, getBudget, getConfig, makeLogger, type AppConfig, type BudgetSnapshot, type Logger, type Mode, type Pipeline, type SessionInfo } from "./api";
+import { ControllerClient } from "./controllerClient";
 import { responseCost, transcriptionCost } from "./cost";
 import { isExamRequest } from "./exam";
 import Feedback from "./Feedback";
@@ -7,7 +8,8 @@ import { ChartIcon, HangUpIcon, MicIcon, PhoneIcon, StethoscopeIcon } from "./ic
 import { EarLatency, percentile, type LatencySample } from "./latency";
 import MicCheck, { MIC_CONSTRAINTS } from "./MicCheck";
 import { makeIsNoise } from "./noise";
-import { connect, type RealtimeConnection } from "./realtime";
+import { connectLive, type LiveConnection } from "./liveCall";
+import { connectTurn, type TurnConnection } from "./turnCall";
 import { Conversation, type Line, type TurnRecord } from "./turns";
 
 type Status = "idle" | "connecting" | "live" | "ended" | "error";
@@ -17,13 +19,15 @@ type Voice = "idle" | "student" | "thinking" | "patient";
 // Everything that belongs to one session. A new Start builds a new one, so nothing
 // (meter, ids, transcript) leaks from the previous session.
 type Live = {
-  conn: RealtimeConnection;
+  conn: LiveConnection | TurnConnection;
   meter: EarLatency;
   mic: MediaStream;
   conv: Conversation;
   log: Logger;
+  controller: ControllerClient | null; // live pipeline, controller mode
   seen: Record<string, number>;
   timer: number;
+  openTimer: number | null; // live pipeline: offer accepted but audio never connects
   startedAt: number;
   lastSpeech: number;
 };
@@ -50,7 +54,14 @@ const STYLE_LABELS: Record<string, string> = {
   pleasing: "eager to please",
 };
 
+const PIPELINE_LABELS: Record<Pipeline, string> = {
+  live: "Live call: streams, can interrupt",
+  turn: "Turn by turn: record, then reply",
+};
+
+const OPEN_TIMEOUT_MS = 15_000; // live: offer accepted but audio never connects, usually a blocked network
 const ACCESS_CODE_KEY = "vip.accessCode";
+const PIPELINE_KEY = "vip.pipeline";
 const MIC_KEY = "vip.micDeviceId";
 const BUDGET_STOP = "Interview ended because the budget cannot cover another question.";
 const fmtUsd = (usd: number) => `$${usd.toFixed(2)}`;
@@ -92,6 +103,9 @@ export default function App() {
   const [caseId, setCaseId] = useState("");
   const [personaId, setPersonaId] = useState("");
   const [mode, setMode] = useState<Mode>("controller");
+  const [pipeline, setPipeline] = useState<Pipeline>("live");
+  const [netWarning, setNetWarning] = useState("");
+  const [fallbacks, setFallbacks] = useState(0);
   const [accessCode, setAccessCode] = useState(() => loadPref(ACCESS_CODE_KEY));
   const [micDeviceId, setMicDeviceId] = useState(() => loadPref(MIC_KEY));
   const [status, setStatus] = useState<Status>("idle");
@@ -116,6 +130,9 @@ export default function App() {
         setCaseId((prev) => prev || c?.id || "");
         setPersonaId((prev) => prev || c?.personas[0]?.id || "");
         setMode(cfg.default_mode);
+        const allowed = cfg.pipelines ?? ["turn"];
+        const remembered = loadPref(PIPELINE_KEY) as Pipeline;
+        setPipeline(allowed.includes(remembered) ? remembered : (cfg.default_pipeline ?? allowed[0]));
       })
       .catch((e) => setConfigError(String(e?.message ?? e)));
 
@@ -132,12 +149,17 @@ export default function App() {
     return () => window.removeEventListener("pagehide", onPageHide);
   }, []);
 
-  // The patient's reply plays in the <audio> element: that is when he "speaks".
+  // Turn pipeline: the patient's reply plays in the <audio> element, that is when he "speaks".
+  // A live call's stream plays all the time; there the output_audio_buffer events decide.
   useEffect(() => {
     const a = audioRef.current;
     if (!a) return;
-    const onPlaying = () => setVoice("patient");
-    const onStopped = () => setVoice((v) => (v === "patient" ? "idle" : v));
+    const onPlaying = () => {
+      if (!a.srcObject) setVoice("patient");
+    };
+    const onStopped = () => {
+      if (!a.srcObject) setVoice((v) => (v === "patient" ? "idle" : v));
+    };
     a.addEventListener("playing", onPlaying);
     a.addEventListener("ended", onStopped);
     a.addEventListener("pause", onStopped);
@@ -233,6 +255,14 @@ export default function App() {
       case "conversation.item.truncated":
         void L.log("turn_truncated", { item_id: e.item_id, audio_end_ms: e.audio_end_ms });
         break;
+      // live pipeline (WebRTC): when the patient's audio starts and stops playing
+      case "output_audio_buffer.started":
+        setVoice("patient");
+        break;
+      case "output_audio_buffer.stopped":
+      case "output_audio_buffer.cleared":
+        setVoice((v) => (v === "patient" ? "idle" : v));
+        break;
       case "response.done":
         addCost(typeof e.usd === "number" ? e.usd : responseCost(e.response?.usage, config.pricing.realtime), !!e.response?.usage);
         break;
@@ -243,6 +273,7 @@ export default function App() {
         setVoice("idle");
         break;
     }
+    L.controller?.onEvent(e);
     emit(L, L.conv.handle(e));
     setLines([...L.conv.lines]);
   }
@@ -260,9 +291,11 @@ export default function App() {
     setSeen({});
     setVoice("idle");
     setElapsed(0);
+    setNetWarning("");
+    setFallbacks(0);
 
     const t0 = performance.now();
-    let ready = false;
+    let ready = false; // turn: capture is calibrated; live: the data channel is open
     let mic: MediaStream | null = null;
     let meter: EarLatency | null = null;
     try {
@@ -281,24 +314,60 @@ export default function App() {
         () => performance.now() - t0,
         (u) => responseCost(u as Parameters<typeof responseCost>[0], config.pricing.realtime),
       );
-      const conn = await connect({
+      const common = {
         mic,
         params: { case: caseId, persona: personaId, mode },
         // a code remembered from another server must not be sent where none is needed
         accessCode: config.access_code_required ? accessCode : "",
         audioEl: audioRef.current,
-        vad,
-        onPlayback: () => m.playbackStarted(),
         onEvent,
-        onReady: () => {
-          ready = true;
-          if (live.current) setStatus("live");
-        },
-        onBudget: applyBudget,
-        onCutoff: budgetCutoff,
-        onError: fail,
-      });
+      };
+      const onReady = () => {
+        ready = true;
+        const L = live.current;
+        if (!L) return;
+        if (L.openTimer !== null) clearTimeout(L.openTimer);
+        L.openTimer = null;
+        setStatus("live");
+      };
+      let liveConn: LiveConnection | null = null;
+      const conn =
+        pipeline === "live"
+          ? (liveConn = await connectLive({
+              ...common,
+              onRemoteStream: (s) => m.attachRemote(s),
+              onState: (state) => {
+                if (state === "failed") fail("Connection failed. If the venue Wi-Fi blocks WebRTC, try a phone hotspot or the turn-by-turn voice.");
+                else if (state === "disconnected") setNetWarning("Connection unstable, trying to recover…");
+                else if (state === "connected") setNetWarning("");
+              },
+              onOpen: onReady,
+              onClose: () => {
+                if (live.current) fail("The call was ended by the server.");
+              },
+            }))
+          : await connectTurn({
+              ...common,
+              vad,
+              onPlayback: () => m.playbackStarted(),
+              onReady,
+              onBudget: applyBudget,
+              onCutoff: budgetCutoff,
+              onError: fail,
+            });
       const log = makeLogger(conn.session.sessionId);
+      const controller =
+        liveConn && conn.session.mode === "controller"
+          ? new ControllerClient({
+              sessionId: conn.session.sessionId,
+              transport: conn.session.transport ?? "",
+              watchdogMs: config.watchdog_ms ?? 3000,
+              send: liveConn.send,
+              log,
+              onFallback: setFallbacks,
+              isNoise,
+            })
+          : null;
       const now = performance.now();
       const L: Live = {
         conn,
@@ -306,15 +375,19 @@ export default function App() {
         mic,
         conv,
         log,
+        controller,
         seen: {},
         startedAt: now,
         lastSpeech: now,
+        openTimer: null,
         timer: window.setInterval(() => tick(L), 1000),
       };
       live.current = L;
       setSession(conn.session);
       if (ready) setStatus("live");
-      applyBudget(conn.session.budget);
+      else if (pipeline === "live")
+        L.openTimer = window.setTimeout(() => fail("Audio never connected. The network may block WebRTC: try a phone hotspot or the turn-by-turn voice."), OPEN_TIMEOUT_MS);
+      if (conn.session.budget) applyBudget(conn.session.budget);
     } catch (err) {
       console.error(err);
       meter?.stop();
@@ -348,6 +421,8 @@ export default function App() {
     if (!L) return;
     live.current = null;
     clearInterval(L.timer);
+    if (L.openTimer !== null) clearTimeout(L.openTimer);
+    L.controller?.stop();
     emit(L, L.conv.flush(true));
     void L.log("events_seen", { counts: L.seen });
     L.conn.close();
@@ -355,6 +430,7 @@ export default function App() {
     L.mic.getTracks().forEach((t) => t.stop());
     setLines([...L.conv.lines]);
     setSeen({ ...L.seen });
+    setNetWarning("");
     setStatus(final);
     setVoice("idle");
     await L.log.drain(); // the last turn records before session_ended
@@ -480,6 +556,24 @@ export default function App() {
             </div>
 
             <div className="setup-row">
+              {config && (config.pipelines?.length ?? 0) > 1 && (
+                <label className="field">
+                  <span>Voice</span>
+                  <select
+                    value={pipeline}
+                    onChange={(e) => {
+                      setPipeline(e.target.value as Pipeline);
+                      savePref(PIPELINE_KEY, e.target.value);
+                    }}
+                  >
+                    {config.pipelines?.map((p) => (
+                      <option key={p} value={p}>
+                        {PIPELINE_LABELS[p] ?? p}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {config && config.modes.length > 1 && (
                 <label className="field">
                   <span>Mode</span>
@@ -573,6 +667,13 @@ export default function App() {
               Prototype spend has reached the $16 warning threshold.
             </p>
           )
+        )}
+        {netWarning && <p className="alert warn">{netWarning}</p>}
+        {fallbacks > 0 && (
+          <p className="alert error">
+            The controller missed {fallbacks} {fallbacks === 1 ? "turn" : "turns"}; the patient answered with vague answers only.
+            If this keeps happening, set CONTROLLER_TRANSPORT=relay (docs/m1-controller.md) or use the turn-by-turn voice.
+          </p>
         )}
         {exam && (
           <p className="alert info">
@@ -672,7 +773,14 @@ export default function App() {
           </div>
           <ul className="session-facts muted small">
             <li>Session: {session?.sessionId ?? "–"}</li>
-            <li>Mode: {session?.mode ?? "–"}</li>
+            <li>
+              Voice: {session ? PIPELINE_LABELS[session.pipeline] ?? session.pipeline : "–"}
+              {session?.callId ? ` (call ${session.callId})` : ""}
+            </li>
+            <li>
+              Mode: {session?.mode ?? "–"}
+              {session?.transport ? ` (controller via ${session.transport})` : ""}
+            </li>
             <li>Transcription: {session?.transcribeModel || "–"}</li>
             <li>Model: {config?.pricing.realtime_model ?? "–"}</li>
           </ul>

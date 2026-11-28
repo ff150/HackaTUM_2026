@@ -28,9 +28,9 @@ Tests: `pytest -q` in `backend/`; `npm test` and `npm run typecheck` in `fronten
 ## Layout
 
 ```
-backend/app/       FastAPI: interview turns, budget ledger, prompt builder, disclosure controller
+backend/app/       FastAPI: live calls + sideband, interview turns, budget ledger, prompt builder, disclosure controller
 backend/tests/     pytest, incl. the question bank and a fake OpenAI WebSocket
-frontend/src/      React: browser VAD, latency at the ear, budget display, transcript
+frontend/src/      React: live call (liveCall.ts) or turn by turn (turnCall.ts), latency, budget, transcript
 cases/             case files (JSON) + how to write one
 eval/              question bank (also the controller's test) + metrics file format
 logs/              one JSONL per session (gitignored) + example.jsonl
@@ -39,9 +39,18 @@ docs/              plan, research, design notes
 
 All settings are in `backend/.env` ([.env.example](backend/.env.example) documents each one); patients are edited in `cases/*.json` ([guide](cases/README.md)), not in code.
 
+## Two voice pipelines
+
+The "Voice" picker chooses per interview (`VOICE_PIPELINE` is the default, `ALLOWED_PIPELINES` what the server offers):
+
+- **Live call** (`frontend/src/liveCall.ts`): one WebRTC call with the Realtime model. The model hears the student directly, the reply streams as it is generated, and the student can interrupt. The server's sideband runs the disclosure controller and books every reply's real cost; at the cap it hangs up the call.
+- **Turn by turn** (`frontend/src/turnCall.ts`, `backend/app/paid_voice.py`): the browser records each question, the server transcribes it with gpt-transcribe and returns the whole reply as one audio file. Every paid call is reserved in the budget before it starts. Works on networks that block WebRTC.
+
+Both share the case files, the controller, the feedback screen and one budget. Comparing them is the point of having both; see the session details and `python -m app.report`.
+
 ## Prototype and pitch budget
 
-The backend stores shared spend in `LOG_DIR/budget.sqlite3`. It warns at $16 and reserves the maximum price of each question and reply before sending either to OpenAI. It ends the interview when the next turn cannot fit under $20. Pending usage stays reserved if a provider response is lost.
+The backend stores shared spend in `LOG_DIR/budget.sqlite3`. It warns at $16. On the turn pipeline it reserves the maximum price of each question and reply before sending either to OpenAI, and ends the interview when the next turn cannot fit under $20; pending usage stays reserved if a provider response is lost. A live call can't be reserved per turn (audio flows straight to OpenAI), so its sideband books each reply's real cost as OpenAI reports it and the server hangs up every call once the cap is reached; the overshoot is at most the replies running at that moment. A live call whose sideband can't connect is hung up, since nobody could book its cost.
 
 Use one persistent ledger for each phase's key and route all spending on that key through the budgeted backend. Set `BUDGET_OPENING_USD` to the phase's spend before starting its ledger, including earlier prototype calls. Keep the database across restarts and deployments.
 

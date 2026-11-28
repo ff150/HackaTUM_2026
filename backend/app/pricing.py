@@ -10,7 +10,9 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
-from .budget import ceil_micros
+from .budget import MICROS, ceil_micros
+
+MICROS_PER_USD = Decimal(MICROS)
 
 REALTIME: dict[str, dict[str, float | None]] = {
     "gpt-realtime-2.1-mini": {
@@ -64,6 +66,52 @@ def reply_micros(model: str, usage: dict) -> int:
         (input_count - cached) * p["text_in"] + cached * p.get("text_in_cached", p["text_in"])
         + text_out * p["text_out"] + (output_count - text_out) * p["audio_out"]
     )
+
+
+def _count(d: dict, key: str) -> int:
+    v = d.get(key, 0)
+    if type(v) is not int or v < 0:
+        raise ValueError(f"Invalid token count {key}={v!r}")
+    return v
+
+
+def live_reply_micros(model: str, usage: dict) -> int:
+    """One live-call response.done usage block (audio and text in, audio and text out). Same
+    formula as responseCost() in frontend/src/cost.ts: a cached total without a split counts as
+    text first, which over-estimates and never under-estimates."""
+    p = {k: Decimal(str(v)) for k, v in REALTIME[model].items() if v is not None}
+    inputs = usage.get("input_token_details") or {}
+    outputs = usage.get("output_token_details") or {}
+    audio_in, text_in = _count(inputs, "audio_tokens"), _count(inputs, "text_tokens")
+    split = inputs.get("cached_tokens_details")
+    if isinstance(split, dict):
+        cached_audio, cached_text = _count(split, "audio_tokens"), _count(split, "text_tokens")
+    else:
+        cached = _count(inputs, "cached_tokens")
+        cached_text = min(cached, text_in)
+        cached_audio = min(cached - cached_text, audio_in)
+    return ceil_micros(
+        max(0, audio_in - cached_audio) * p["audio_in"] + cached_audio * p.get("audio_in_cached", p["audio_in"])
+        + max(0, text_in - cached_text) * p["text_in"] + cached_text * p.get("text_in_cached", p["text_in"])
+        + _count(outputs, "audio_tokens") * p["audio_out"] + _count(outputs, "text_tokens") * p["text_out"]
+    )
+
+
+def transcription_micros(model: str, usage: dict) -> int:
+    """The usage on a live call's transcription event. An unknown model is charged at the
+    dearest known rate rather than not at all."""
+    known = TRANSCRIBE.get(model)
+    if usage.get("type") == "duration":
+        per_minute = (known or {}).get("per_minute") or max(m.get("per_minute", 0) for m in TRANSCRIBE.values())
+        seconds = Decimal(str(usage.get("seconds", 0)))
+        if not seconds.is_finite() or seconds < 0:
+            raise ValueError("Invalid transcription duration")
+        return ceil_micros(seconds * Decimal(str(per_minute)) * MICROS_PER_USD / 60)
+    audio_rate = (known or {}).get("audio_in") or max(m.get("audio_in", 0) for m in TRANSCRIBE.values())
+    text_rate = (known or {}).get("text_out") or max(m.get("text_out", 0) for m in TRANSCRIBE.values())
+    details = usage.get("input_token_details") or {}
+    audio = _count(details, "audio_tokens") if "audio_tokens" in details else _count(usage, "input_tokens")
+    return ceil_micros(audio * Decimal(str(audio_rate)) + _count(usage, "output_tokens") * Decimal(str(text_rate)))
 
 
 def prices_for(realtime_model: str, transcribe_model: str | None) -> dict[str, Any]:

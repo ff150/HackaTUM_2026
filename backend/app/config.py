@@ -19,6 +19,9 @@ REPO_DIR = BACKEND_DIR.parent
 MODES = ("prompt", "controller")  # prompt = M0 baseline (option A), controller = M1 (option B)
 TRANSPORTS = ("sideband", "relay")
 DELIVERIES = ("item", "instructions")
+# live = one WebRTC call with the Realtime model (streams, can be interrupted);
+# turn = the browser records each question, the server transcribes it and returns the reply as audio
+PIPELINES = ("live", "turn")
 
 
 def _list(value: str) -> tuple[str, ...]:
@@ -47,6 +50,8 @@ class Settings:
     vad_threshold: float = 0.8
     vad_prefix_ms: int = 300
     vad_silence_ms: int = 500
+    voice_pipeline: str = "live"  # the default in the picker
+    allowed_pipelines: tuple[str, ...] = PIPELINES
     disclosure_mode: str = "controller"
     allowed_modes: tuple[str, ...] = MODES  # demo: "controller" only (baseline shows the case in dev tools)
     controller_transport: str = "sideband"
@@ -74,6 +79,10 @@ class Settings:
             raise ValueError("BUDGET_OPENING_USD must be a dollar amount") from e
         if self.pitch_openai_api_key and self.pitch_openai_api_key == self.openai_api_key:
             raise ValueError("The pitch and prototype need distinct OpenAI keys")
+        for p in self.allowed_pipelines:
+            _choice("ALLOWED_PIPELINES", p, PIPELINES)
+        if self.voice_pipeline not in self.allowed_pipelines:
+            raise ValueError(f"VOICE_PIPELINE={self.voice_pipeline!r} must be one of ALLOWED_PIPELINES")
         _choice("DISCLOSURE_MODE", self.disclosure_mode, MODES)
         for m in self.allowed_modes:
             _choice("ALLOWED_MODES", m, MODES)
@@ -115,6 +124,8 @@ class Settings:
             vad_threshold=float(e.get("VAD_THRESHOLD", d.vad_threshold)),
             vad_prefix_ms=int(e.get("VAD_PREFIX_MS", d.vad_prefix_ms)),
             vad_silence_ms=int(e.get("VAD_SILENCE_MS", d.vad_silence_ms)),
+            voice_pipeline=e.get("VOICE_PIPELINE", d.voice_pipeline),
+            allowed_pipelines=_list(e["ALLOWED_PIPELINES"]) if e.get("ALLOWED_PIPELINES") else d.allowed_pipelines,
             disclosure_mode=e.get("DISCLOSURE_MODE", d.disclosure_mode),
             allowed_modes=_list(e["ALLOWED_MODES"]) if e.get("ALLOWED_MODES") else d.allowed_modes,
             controller_transport=e.get("CONTROLLER_TRANSPORT", d.controller_transport),

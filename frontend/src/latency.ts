@@ -95,6 +95,7 @@ function rms(analyser: AnalyserNode, buf: Float32Array): number {
 export class EarLatency {
   private ctx = new AudioContext();
   private mic: AnalyserNode;
+  private remote: AnalyserNode | null = null; // live pipeline: the patient's WebRTC stream
   private buf = new Float32Array(1024);
   private timer: number;
   private logic: LatencyLogic;
@@ -105,7 +106,8 @@ export class EarLatency {
     this.mic.fftSize = 1024;
     this.ctx.createMediaStreamSource(micStream).connect(this.mic);
     this.timer = window.setInterval(() => {
-      this.logic.tick(performance.now(), rms(this.mic, this.buf), 0);
+      const sample = this.logic.tick(performance.now(), rms(this.mic, this.buf), this.remote ? rms(this.remote, this.buf) : 0);
+      if (sample) this.opts.onSample(sample);
     }, 10);
   }
 
@@ -121,6 +123,14 @@ export class EarLatency {
     this.logic.speechStopped(performance.now());
   }
 
+  /** Live pipeline. Chrome only feeds a remote WebRTC stream into Web Audio if it also plays in an <audio> element. */
+  attachRemote(stream: MediaStream) {
+    this.remote = this.ctx.createAnalyser();
+    this.remote.fftSize = 1024;
+    this.ctx.createMediaStreamSource(stream).connect(this.remote);
+  }
+
+  /** Turn pipeline: the reply file started playing. */
   playbackStarted() {
     const sample = this.logic.tick(performance.now(), 0, 1);
     if (sample) this.opts.onSample(sample);

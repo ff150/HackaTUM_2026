@@ -78,6 +78,9 @@ const SHOW_TRANSCRIPT_KEY = "vip.showTranscript"; // "1": show the transcript du
 const MIC_KEY = "vip.micDeviceId";
 const BUDGET_STOP = "Interview ended because the budget cannot cover another question.";
 const fmtUsd = (usd: number) => `$${usd.toFixed(2)}`;
+const fmtSpend = new Intl.NumberFormat("en-US", {
+  style: "currency", currency: "USD", maximumFractionDigits: 6,
+}).format;
 
 const fmtMs = (ms: number | null | undefined) => (ms == null ? "–" : `${ms} ms`);
 const fmtSec = (ms: number | null | undefined) => (ms == null ? "–" : `${(ms / 1000).toFixed(1)} s`);
@@ -972,13 +975,34 @@ export default function App() {
               <div className="stat">
                 <span className="muted small">{budget.phase === "prototype" ? "Prototype spend" : "Pitch spend"}</span>
                 <b>
-                  {fmtUsd(budget.spent_usd)} / {fmtUsd(budget.limit_usd)}
+                  {fmtSpend(budget.spent_usd)} / {fmtUsd(budget.limit_usd)}
                 </b>
                 <span className="muted small">
-                  {budget.pending_usd > 0 && `$${budget.pending_usd.toFixed(3)} pending · `}
+                  {budget.pending_usd > 0 && `${fmtSpend(budget.pending_usd)} pending · `}
                   {budget.phase === "prototype" && `${fmtUsd(budget.pitch_reserve_usd)} reserved for the pitch`}
                 </span>
               </div>
+            )}
+            {budget && (
+              <>
+                <div className="stat">
+                  <span className="muted small">Reported tokens</span>
+                  <b>{(budget.input_tokens + budget.output_tokens).toLocaleString()} total</b>
+                  <span className="muted small">
+                    {budget.input_tokens.toLocaleString()} input · {budget.output_tokens.toLocaleString()} output
+                  </span>
+                </div>
+                <div className="stat">
+                  <span className="muted small">Transcription</span>
+                  <b>{fmtSpend(budget.transcription.spent_usd)}</b>
+                  <span className="muted small">
+                    {budget.transcription.audio_seconds.toLocaleString(undefined, { maximumFractionDigits: 2 })} s of audio
+                    {budget.transcription.input_tokens !== null || budget.transcription.output_tokens !== null
+                      ? ` · ${budget.transcription.input_tokens?.toLocaleString() ?? "–"} input · ${budget.transcription.output_tokens?.toLocaleString() ?? "–"} output tokens`
+                      : budget.transcription.audio_seconds > 0 && " · token counts unavailable"}
+                  </span>
+                </div>
+              </>
             )}
           </div>
           <ul className="session-facts muted small">

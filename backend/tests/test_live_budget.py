@@ -65,7 +65,11 @@ def test_accountant_books_replies_and_transcriptions_once(tmp_path):
         await account({"type": "response.output_audio.delta"})  # not money
 
     asyncio.run(go())
-    assert budget.snapshot()["spent_usd"] == (20_000 + 1_700) / MICROS
+    snapshot = budget.snapshot()
+    assert snapshot["spent_usd"] == (20_000 + 1_700) / MICROS
+    assert snapshot["transcription"] == {
+        "spent_usd": 1_700 / MICROS, "audio_seconds": 6, "input_tokens": None, "output_tokens": None,
+    }
     assert not cut
     kinds = [json.loads(line)["kind"] for line in session.log.path.read_text(encoding="utf-8").splitlines()]
     assert kinds.count("reply_usage") == 2 and kinds.count("transcription_usage") == 1

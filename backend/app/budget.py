@@ -52,9 +52,31 @@ class Budget:
     def snapshot(self) -> dict:
         with self._db() as db:
             spent, held = self._totals(db)
+            inputs, outputs, stt_spent, stt_seconds, stt_inputs, stt_outputs = db.execute("""
+                WITH usage_rows AS (
+                    SELECT charged, (substr(id, -4) = ':stt' OR instr(id, ':stt:') > 0) AS stt,
+                        json_extract(usage, '$.input_tokens') AS inputs,
+                        json_extract(usage, '$.output_tokens') AS outputs,
+                        coalesce(json_extract(usage, '$.audio_seconds'), json_extract(usage, '$.seconds')) AS seconds
+                    FROM budget_charge WHERE phase = ? AND charged IS NOT NULL
+                )
+                SELECT coalesce(sum(inputs), 0), coalesce(sum(outputs), 0),
+                    coalesce(sum(charged) FILTER (WHERE stt), 0),
+                    coalesce(sum(seconds) FILTER (WHERE stt), 0),
+                    sum(inputs) FILTER (WHERE stt), sum(outputs) FILTER (WHERE stt)
+                FROM usage_rows
+            """, (self.phase,)).fetchone()
         return {
             "phase": self.phase,
             "spent_usd": spent / MICROS,
+            "input_tokens": inputs,
+            "output_tokens": outputs,
+            "transcription": {
+                "spent_usd": stt_spent / MICROS,
+                "audio_seconds": stt_seconds,
+                "input_tokens": stt_inputs,
+                "output_tokens": stt_outputs,
+            },
             "pending_usd": held / MICROS,
             "limit_usd": self.limit / MICROS,
             "pitch_reserve_usd": PITCH_LIMIT / MICROS,

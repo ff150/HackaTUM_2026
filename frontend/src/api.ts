@@ -87,6 +87,14 @@ function query(params: SessionParams): URLSearchParams {
 export type BudgetSnapshot = {
   phase: "prototype" | "pitch";
   spent_usd: number;
+  input_tokens: number;
+  output_tokens: number;
+  transcription: {
+    spent_usd: number;
+    audio_seconds: number;
+    input_tokens: number | null;
+    output_tokens: number | null;
+  };
   pending_usd: number;
   limit_usd: number;
   pitch_reserve_usd: number;

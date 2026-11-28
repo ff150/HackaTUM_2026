@@ -58,7 +58,7 @@ def transcription_charge(result: dict, seconds: Decimal) -> tuple[int, dict]:
     usage = result.get("usage") or {"type": "duration", "seconds": float(seconds), "estimated": True}
     if usage.get("type") != "duration" or usage.get("estimated"):
         # Preserve any token counts OpenAI returned. Billing for this model is by duration.
-        return transcription_reservation(seconds), usage
+        return transcription_reservation(seconds), {**usage, "audio_seconds": float(seconds)}
     billed_seconds = Decimal(str(usage["seconds"]))
     if not billed_seconds.is_finite() or billed_seconds < 0:
         raise ValueError("Invalid transcription usage")

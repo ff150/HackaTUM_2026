@@ -28,6 +28,7 @@ class Provider:
     def __init__(self, monkeypatch):
         self.question = "Does it spread anywhere?"
         self.seconds = 2.5
+        self.transcription_usage = None
         self.usage = {"input_tokens": 100, "output_tokens": 52,
                       "input_token_details": {"text_tokens": 100, "cached_tokens": 20},
                       "output_token_details": {"text_tokens": 12, "audio_tokens": 40}}
@@ -44,7 +45,8 @@ class Provider:
         assert b"gpt-transcribe" in request.content
         assert b'name="languages[]"' in request.content
         self.requests.append(request.headers["authorization"])
-        return httpx.Response(200, json={"text": self.question, "usage": {"type": "duration", "seconds": self.seconds}})
+        usage = self.transcription_usage or {"type": "duration", "seconds": self.seconds}
+        return httpx.Response(200, json={"text": self.question, "usage": usage})
 
     def connect(self, url, *, additional_headers, **kwargs):
         assert "?model=gpt-realtime-2.1-mini" in url
@@ -103,6 +105,11 @@ def test_live_total_warning_and_persistence(settings, monkeypatch):
     assert result.json()["budget"]["spent_usd"] == 16.000966
     assert result.json()["budget"]["warning"] is True
     assert result.json()["budget"]["pending_usd"] == 0
+    assert result.json()["budget"]["input_tokens"] == 100
+    assert result.json()["budget"]["output_tokens"] == 52
+    assert result.json()["budget"]["transcription"] == {
+        "spent_usd": 0.000188, "audio_seconds": 2.5, "input_tokens": None, "output_tokens": None,
+    }
     assert "instructions" not in result.json()["events"][1]["response"]
     assert base64.b64decode(result.json()["audio"]).startswith(b"RIFF")
     assert "Sometimes into my left arm" in provider.replies[0][1]["instructions"]
@@ -112,7 +119,21 @@ def test_live_total_warning_and_persistence(settings, monkeypatch):
     other_session = start(client)
     assert turn(client, other_session, wav(2.5)).status_code == 200
     restarted = TestClient(create_app(with_(settings, budget_opening_usd="0"), provider.transport()))
-    assert restarted.get("/api/budget").json()["spent_usd"] == 16.002032
+    saved = restarted.get("/api/budget").json()
+    assert saved["spent_usd"] == 16.002032
+    assert (saved["input_tokens"], saved["output_tokens"]) == (200, 104)
+
+
+def test_reports_transcription_tokens_when_the_provider_supplies_them(settings, monkeypatch):
+    provider = Provider(monkeypatch)
+    provider.transcription_usage = {"type": "tokens", "input_tokens": 30, "output_tokens": 9}
+    client = TestClient(create_app(settings, provider.transport()))
+    result = turn(client, start(client), wav(2.5)).json()
+    usage = result["budget"]
+    assert (usage["input_tokens"], usage["output_tokens"]) == (130, 61)
+    assert usage["transcription"] == {
+        "spent_usd": 0.000225, "audio_seconds": 2.5, "input_tokens": 30, "output_tokens": 9,
+    }
 
 
 def test_exact_cutoff_closes_other_sessions_and_pitch_uses_own_key(settings, monkeypatch):

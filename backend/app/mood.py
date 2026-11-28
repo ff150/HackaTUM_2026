@@ -204,6 +204,58 @@ DELIVERY_RULE = (
     "these notes out, and never change any facts."
 )
 
+# The same levels for the speech model (turn pipeline). Unlike the voice model's prompt, TTS instructions
+# steer the sound itself: tone, pace, pauses (OpenAI text-to-speech guide: gpt-4o-mini-tts takes prompts
+# for emotional range, intonation, speed and tone). Kept close to the wording above, and kept subtle.
+VOICE_CALM = "Relaxed and natural, at a steady pace."
+VOICE_ANXIETY = {
+    "open": [
+        VOICE_CALM,
+        "A little uneasy: slightly hesitant, a short pause before the important part.",
+        "Worried: a bit faster and tense, the voice slightly unsteady.",
+        "Scared: quick, breathy and tense, with short anxious pauses.",
+        "Very frightened but in control: slow, quiet and shaky, with long pauses.",
+    ],
+    "masking": [
+        VOICE_CALM,
+        "Casual on the surface, with a slight tension underneath.",
+        "Trying to sound relaxed, but a little too quick and clipped.",
+        "Forced lightness: brisk and strained, a short nervous laugh in the voice.",
+        "The casual tone is gone: quiet, slow and serious.",
+    ],
+    "joking": [
+        VOICE_CALM,
+        "Light and joking, with a hint of nerves.",
+        "Joking, but the cheer sounds a little forced.",
+        "Nervous: the jokes sound forced and thin, with pauses in between.",
+        "No more joking: quiet and slow.",
+    ],
+    "withdrawn": [
+        VOICE_CALM,
+        "A little uneasy: quieter and softer.",
+        "Worried and shrinking back: quiet, soft and hesitant.",
+        "Scared and embarrassed: very quiet, with a long pause before answering.",
+        "Barely able to speak: very quiet, with long pauses.",
+    ],
+    "composed": [
+        VOICE_CALM,
+        "Calm and factual, slightly more careful.",
+        "Controlled: precise and a little tight, a small pause before the important part.",
+        "Holding it together: clipped and tight, very deliberate.",
+        "The composure cracks: slow and quiet, the voice a little shaky.",
+    ],
+}
+VOICE_IRRITATION = {
+    "curt": ["", "A little short.", "Flat and curt.", "Clipped and impatient.", "Cold and fed up, but not rude."],
+    "sarcastic": ["", "A slightly dry edge.", "Dry, with a sarcastic edge.", "Pointedly sarcastic.",
+                  "Cold and fed up, but not rude."],
+    "polite": ["", "Still friendly, a little reserved.", "Polite but noticeably cooler and tight.",
+               "Strained politeness, a tired sigh in the voice.", "Quiet and tired, still polite."],
+    "guarded": ["", "Slightly reserved.", "Guarded and flat.", "Flat and impatient.", "Cold and fed up, but not rude."],
+}
+VOICE_OPENED = "Now softer and slower, as if admitting something kept to yourself."
+VOICE_RULE = "Keep it realistic and subtle, like a real patient: no acting, no crying, no shouting."
+
 
 @dataclass(frozen=True)
 class Signal:
@@ -485,6 +537,17 @@ class MoodEngine:
             "signals": [{"kind": s.kind, "quote": s.quote} for s in last.signals] if last else [],
             "expression": [EXPRESSION_LABELS[style] for style in self.expression],
         }
+
+    def voice_line(self) -> str:
+        """Describe how the patient sounds right now, for the speech model's instructions (turn pipeline)."""
+        anxiety_style, irritation_style = self.expression
+        anxiety = VOICE_ANXIETY[anxiety_style][self.mood.anxiety]
+        if self.mood.anxiety == 0 and self.mood.irritation > 0:
+            anxiety = ""  # "relaxed" would contradict the irritation
+        lines = [anxiety, VOICE_IRRITATION[irritation_style][self.mood.irritation]]
+        if self.mood.opened:
+            lines.append(VOICE_OPENED)
+        return "Right now you sound: " + " ".join(line for line in lines if line) + " " + VOICE_RULE
 
     def mood_section(self) -> str:
         """Return the instructions section for the current mood (turn pipeline, instructions delivery)."""

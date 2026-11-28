@@ -140,10 +140,12 @@ class TurnPipeline:
 
     async def _speak(self, session: Session, turn: str, text: str, timing: dict[str, Any]) -> tuple[str, Any, int]:
         t0 = time.perf_counter()
+        style = speaking_instructions(session.persona)
+        if session.controller:  # the mood after this question: the answer should sound like it (mood.py)
+            style += " " + session.controller.mood.voice_line()
         async with self._client(20) as client:
             async with asyncio.timeout(22):
-                audio, seconds = await speak(client, self.s, text, self.s.voice or session.persona.voice,
-                                             speaking_instructions(session.persona))
+                audio, seconds = await speak(client, self.s, text, self.s.voice or session.persona.voice, style)
         micros = pricing.tts_micros(self.s.tts_model, seconds)
         self.budget.settle(turn + ":tts", micros, {"type": "tts", "model": self.s.tts_model, "tts_seconds": float(seconds), "chars": len(text)})
         timing["tts_ms"] = round((time.perf_counter() - t0) * 1000)

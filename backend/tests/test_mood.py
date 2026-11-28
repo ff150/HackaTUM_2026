@@ -407,3 +407,35 @@ def test_controller_cancelledBeforePlayingOrNoiseCutIn_noInterrupted(case):
     cs.handle({"type": "response.done", "response": {"id": "r2", "status": "completed"}})
     ask(cs, "u3", "Does the pain spread anywhere?")
     assert "interrupted" not in [s["kind"] for s in logs[-1][1]["mood"]["signals"]]
+
+
+def test_voiceLine_calmAnxiousAndIrritated_soundDifferent(case):
+    calm = engine(case, "anxious")
+    calm.mood = Mood(0, 0)
+    assert "Relaxed and natural" in calm.voice_line()
+    calm.mood = Mood(3, 0)
+    assert "breathy" in calm.voice_line()  # the worrier shows it
+    downplayer = engine(case)
+    downplayer.mood = Mood(0, 2)
+    line = downplayer.voice_line()
+    assert "sarcastic" in line and "Relaxed" not in line  # calm would contradict the irritation
+    assert line.endswith("no acting, no crying, no shouting.")
+
+
+def test_voiceLine_everyStyleAndLevel_hasWording():
+    from app.mood import VOICE_ANXIETY, VOICE_IRRITATION
+
+    assert all(len(levels) == LEVEL_MAX + 1 and all(levels) for levels in VOICE_ANXIETY.values())
+    assert all(len(levels) == LEVEL_MAX + 1 and all(levels[1:]) for levels in VOICE_IRRITATION.values())
+
+
+def test_turnPipeline_speech_soundsLikeTheMoodAfterTheQuestion(settings, monkeypatch):
+    from tests.test_answer_engine import text_setup, turn, wav
+
+    client, sid, provider, speech, _ = text_setup(settings, monkeypatch)
+    provider.question = "Could this be a heart attack?"  # an alarm without a greeting moves the mood
+    turn(client, sid, wav(2.5))
+    style = speech.requests[0]["instructions"]
+    assert "Margaret Ellis" in style and "Right now you sound:" in style
+    mood = client.get(f"/api/session/{sid}/mood").json()
+    assert mood["anxiety"] > mood["baseline"]["anxiety"]

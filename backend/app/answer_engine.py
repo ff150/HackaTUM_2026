@@ -148,7 +148,7 @@ class PatientSimEngine:
 
         qdrant = s.engine_qdrant_path or str(ENGINE_DIR / ".qdrant_data")
         pipeline = build_pipeline(PsimSettings(qdrant_path=qdrant))  # loads and warms every model once
-        return cls(pipeline, MatchRequest, bank_ids(ENGINE_DIR / "data" / "cases"))
+        return cls(pipeline, MatchRequest, ingested(pipeline.client, bank_ids(ENGINE_DIR / "data" / "cases")))
 
     def has_bank(self, patient_id: str) -> bool:
         return patient_id in self._banks
@@ -170,6 +170,29 @@ class PatientSimEngine:
         return EngineAnswer(result.reply_text, result.entry_id or "", result.confidence, dict(result.timings))
 
 
+INGEST_HINT = "run scripts/ingest_cases.py --path .qdrant_data in backend/vector-retrival, with the server stopped"
+
+
+def ingested(client, banks: set[str]) -> set[str]:
+    """The banks that are really in the vector store. A bank file that was never ingested, or an ingest that
+    stopped half way, would make every question a silent miss: say so at startup and don't ask the engine."""
+    from qdrant_client import models
+    from patient_sim.phase3_retrieval.qdrant_store import COLLECTION
+
+    if not client.collection_exists(COLLECTION):
+        log.error("answer engine: the vector store has no %r collection; %s", COLLECTION, INGEST_HINT)
+        return set()
+    ready = set()
+    for bank in sorted(banks):
+        only_this = models.Filter(must=[models.FieldCondition(key="patient_id", match=models.MatchValue(value=bank))])
+        if client.count(COLLECTION, exact=True, count_filter=only_this).count:
+            ready.add(bank)
+    if banks - ready:
+        log.error("answer engine: banks not ingested, so those patients answer from the Realtime model only: %s; %s",
+                  ", ".join(sorted(banks - ready)), INGEST_HINT)
+    return ready
+
+
 def build_engine(s: Settings) -> AnswerEngine | None:
     """None when the engine is off or cannot start: the interview then runs on the Realtime model alone."""
     if not s.answer_engine:
@@ -179,7 +202,7 @@ def build_engine(s: Settings) -> AnswerEngine | None:
     except Exception:
         log.exception("ANSWER_ENGINE=1, but the engine could not start; every question goes to the Realtime model")
         return None
-    log.info("answer engine ready")
+    log.info("answer engine ready: %d bank(s) ingested (%s)", len(engine._banks), ", ".join(sorted(engine._banks)) or "none")
     return engine
 
 

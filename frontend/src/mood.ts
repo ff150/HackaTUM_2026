@@ -10,6 +10,7 @@ const SIGNAL_LABELS: Record<string, string> = {
   ignored: "Their question was ignored",
   interrupted: "Cut the patient off",
   abrupt_topic: "Sensitive topic without warning",
+  ice: "Asked about their worries",
   rushed: "Spoke in a rush",
   hesitant: "Sounded unsure",
   no_greeting: "No greeting or introduction",

@@ -451,19 +451,25 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
                                 "item_id": turn_id, "transcript": question, "ignored": ignored,
                                 "usage": usage, "usd": stt_micros / MICROS, "timing": {"stt_ms": timing["stt_ms"]}}
             events.append(transcript_event)
+            t_search = time.perf_counter()  # "find the answer": which facts the question unlocks
             if controller:
                 controller.handle({"type": "input_audio_buffer.committed", "item_id": turn_id})
                 controller.handle(transcript_event)
             if question and not ignored and not session.ended:
                 instructions = build_instructions(session.case, session.persona, session.mode,
                                                   controller.unlocked if controller else None)
+                timing["search_ms"] = round((time.perf_counter() - t_search) * 1000, 2)
                 reply_started = True
                 reply_events, audio = await patient_reply(s, instructions, s.voice or session.persona.voice,
                                                           question, session.history)
                 events.extend(reply_events)
                 response = reply_events[-1]["response"]
                 usage = response["usage"]
-                timing.update(reply_events[-1].get("timing") or {})
+                reply_timing = reply_events[-1].setdefault("timing", {})
+                if reply_timing.get("first_audio_ms") is not None:
+                    reply_timing["generate_ms"] = reply_timing["first_audio_ms"] - reply_timing["connect_ms"]
+                    reply_timing["tts_ms"] = reply_timing["reply_ms"] - reply_timing["first_audio_ms"]
+                timing.update(reply_timing)
                 micros = pricing.reply_micros(s.realtime_model, usage)
                 budget.settle(turn + ":reply", micros, usage)
                 reply_events[-1]["usd"] = micros / MICROS
@@ -492,6 +498,11 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
                 budget.settle(turn + ":reply", 0)
             session.turn_active = False
             timing["server_ms"] = round((time.perf_counter() - t_received) * 1000)
+            # The realtime model writes the answer and speaks it in one step, so the split is by
+            # the first audio chunk: until then it connects and generates; afterwards it speaks (TTS).
+            log.info("Turn %s: STT %s ms | search %s ms | generate %s ms | TTS %s ms | total %s ms",
+                     turn, timing.get("stt_ms"), timing.get("search_ms"), timing.get("generate_ms"),
+                     timing.get("tts_ms"), timing["server_ms"])
             session.log.write("server_timing", item_id=turn_id, pipeline="turn", **timing)
         snapshot = budget.snapshot()
         if snapshot["cutoff"]:

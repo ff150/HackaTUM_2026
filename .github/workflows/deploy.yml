@@ -82,6 +82,12 @@ jobs:
           cp -r overview/. upload/web/status/
           cp -r backend/app upload/backend/app
           cp backend/requirements.txt upload/backend/
+          # the turn pipeline imports patient_sim (text fallback, answer bank) from vector-retrival/src; the banks,
+          # fact maps and vocabulary are small. Models and the vector store stay on the server (never in git).
+          mkdir -p upload/backend/vector-retrival/data
+          cp -r backend/vector-retrival/src backend/vector-retrival/scripts upload/backend/vector-retrival/
+          cp -r backend/vector-retrival/data/cases backend/vector-retrival/data/fact_maps backend/vector-retrival/data/vocab \
+            upload/backend/vector-retrival/data/
           find upload/backend -name __pycache__ -prune -exec rm -rf {} +
           cp -r cases upload/cases
           cp -r deploy upload/deploy
@@ -90,6 +96,9 @@ jobs:
           echo "${GITHUB_SHA} $BUILT" > upload/REVISION
           test -f upload/web/index.html && test -f upload/backend/app/main.py
           du -sh upload/*
+
+      - name: The upload's backend imports on its own (the server's check, before anything is deployed)
+        run: (cd upload/backend && env -i PATH=/usr/bin:/bin LOG_DIR=/tmp "$GITHUB_WORKSPACE/backend/.venv/bin/python" -c 'import app.main')
 
       - uses: actions/upload-artifact@v7
         with:

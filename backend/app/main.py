@@ -38,7 +38,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from websockets.exceptions import WebSocketException
 
 from . import pricing
+<<<<<<< HEAD
 from .answer_engine import AnswerEngine, bank_patient_id, build_engine, speaking_instructions, text_llm
+=======
+from .answer_engine import AnswerEngine, bank_patient_id, bank_spoken_text, bank_verdict, build_engine, load_fact_tags, speaking_instructions
+>>>>>>> 9945a1fcc9b2dfe526e466434830f60964efec67
 from .budget import Budget, MICROS
 from .cases import load_case, persona_options, persona_with_traits, scan_cases
 from .config import MODES, Settings
@@ -100,6 +104,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
                engine: AnswerEngine | None = None) -> FastAPI:
     s = settings or Settings.from_env()
     engine = engine if engine is not None else build_engine(s)  # None: every question goes to the Realtime model
+    fact_tags = load_fact_tags() if engine is not None else {}  # what each bank answer tells, checked per hit
     sessions = SessionStore()
     max_age_s = (s.max_session_minutes + 10) * 60  # the browser hangs up at max_session_minutes
 
@@ -321,7 +326,8 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             )
         sessions.add(session)
         return {"sessionId": sid, "mode": mode, "pipeline": "turn", "case": the_case.id, "persona": the_persona.id,
-                "random": picked, "transcribeModel": TRANSCRIBE_MODEL, "budget": snapshot}
+                "random": picked, "transcribeModel": TRANSCRIBE_MODEL, "voice": s.voice or the_persona.voice,
+                "budget": snapshot}
 
     async def start_live(request: Request, the_case: Any, the_persona: Any, mode: str, picked: bool,
                          override: dict[str, Any]) -> Response:
@@ -440,6 +446,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             log.warning("Text fallback for turn %s failed: %s: %s", turn, type(e).__name__, str(e)[:300])
             session.log.write("turn_error", item_id=turn_id, step="fallback", error=f"{type(e).__name__}: {str(e)[:300]}")
             return None
+<<<<<<< HEAD
         timing["fallback_ms"] = round((time.perf_counter() - t0) * 1000)
         budget.settle(charge, micros, {"type": "fallback", "model": model, **usage})
         session.log.write("reply_usage", response_id=f"fallback_{turn_id[:8]}", usage=usage, usd=micros / MICROS, source="server")
@@ -449,14 +456,28 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
                           entry_id: str | None, confidence: float | None,
                           timing: dict[str, Any]) -> tuple[list[dict], str] | None:
         """Speak `text` with TTS in the persona's voice and shape it like a Realtime reply (events + WAV)."""
+=======
+        # The controller decides what she may say; the bank only words it (answer_engine.bank_verdict).
+        tag = fact_tags.get(session.case.id, {}).get(hit.entry_id)
+        verdict = bank_verdict(tag, session.controller)
+        if verdict == "skip":
+            session.log.write("engine_skip", item_id=turn_id, question=question, entry_id=hit.entry_id,
+                              fact=tag.fact if tag else None, tier=tag.tier if tag else None)
+            return None
+>>>>>>> 9945a1fcc9b2dfe526e466434830f60964efec67
         charge = turn + ":tts"
         if budget.reserve_charge(charge, pricing.tts_reservation(s.tts_model)) != "accepted":
             return None  # the Realtime reply was reserved with the turn
         t1 = time.perf_counter()
+        spoken_text = bank_spoken_text(hit.reply_text)
         try:
             async with httpx.AsyncClient(timeout=20, transport=app.state.http_transport) as client:
                 async with asyncio.timeout(22):
+<<<<<<< HEAD
                     audio, seconds = await speak(client, s, text, s.voice or session.persona.voice,
+=======
+                    audio, seconds = await speak(client, s, spoken_text, s.voice or session.persona.voice,
+>>>>>>> 9945a1fcc9b2dfe526e466434830f60964efec67
                                                  speaking_instructions(session.persona))
         except (httpx.HTTPError, OSError, TimeoutError, ValueError) as e:
             # A send may have reached OpenAI even if its result was lost: keep the hold, unless it was refused.
@@ -466,22 +487,38 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             session.log.write("turn_error", item_id=turn_id, step="speech", error=f"{type(e).__name__}: {str(e)[:300]}")
             return None
         micros = pricing.tts_micros(s.tts_model, seconds)
+<<<<<<< HEAD
         budget.settle(charge, micros, {"type": "tts", "model": s.tts_model, "tts_seconds": float(seconds), "chars": len(text)})
+=======
+        budget.settle(charge, micros, {"type": "tts", "model": s.tts_model, "tts_seconds": float(seconds), "chars": len(spoken_text)})
+>>>>>>> 9945a1fcc9b2dfe526e466434830f60964efec67
         timing["tts_ms"] = round((time.perf_counter() - t1) * 1000)
         rid, iid = f"resp_bank_{turn_id[:8]}", f"item_bank_{turn_id[:8]}"
         events = [
             {"type": "response.created", "response": {"id": rid, "status": "in_progress"}},
             {"type": "response.output_item.added", "response_id": rid, "item": {"type": "message", "role": "assistant", "id": iid}},
+<<<<<<< HEAD
             {"type": "response.output_audio_transcript.done", "response_id": rid, "item_id": iid, "transcript": text},
+=======
+            {"type": "response.output_audio_transcript.done", "response_id": rid, "item_id": iid, "transcript": spoken_text},
+>>>>>>> 9945a1fcc9b2dfe526e466434830f60964efec67
             {"type": "response.done", "response": {"id": rid, "status": "completed"}, "usd": micros / MICROS,
              "source": source, "matched_entry_id": entry_id,
              "timing": {"engine_ms": timing.get("engine_ms"), "fallback_ms": timing.get("fallback_ms"), "tts_ms": timing["tts_ms"], "audio_ms": round(float(seconds) * 1000)}},
         ]
         timing.update(source=source, matched_entry_id=entry_id, confidence=confidence, audio_ms=round(float(seconds) * 1000))
         session.log.write("reply_usage", response_id=rid, usage={"type": "tts", "seconds": float(seconds)}, usd=micros / MICROS, source="server")
+<<<<<<< HEAD
         session.log.write("utterance", who="patient", item_id=iid, response_id=rid, text=text, pipeline="turn",
                           source=source, entry_id=entry_id)
         session.history.append((question, text))
+=======
+        session.log.write("utterance", who="patient", item_id=iid, response_id=rid, text=spoken_text, pipeline="turn",
+                          source="vector_db", entry_id=hit.entry_id)
+        if verdict == "credit" and tag and session.controller:
+            session.controller.credit(tag.fact, f"bank answer '{hit.entry_id}'", turn_id, question)
+        session.history.append((question, spoken_text))
+>>>>>>> 9945a1fcc9b2dfe526e466434830f60964efec67
         session.history = session.history[-8:]
         if session.controller:
             for event in events:

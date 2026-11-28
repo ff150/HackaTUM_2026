@@ -14,6 +14,10 @@ So every persona gets its own bank, and the rules from cases/cough_and_fever.jso
 - Nothing here that the case file does not say. Two intents in one question go to the fallback anyway,
   so every canonical question asks exactly one thing.
 
+Also writes data/fact_maps/cough_and_fever.json from FACTS: which case fact each answer tells (vague line
+or full answer). The server checks every hit against the disclosure controller with it, so the case file
+stays the one authority on what she may say (backend/app/answer_engine.py, bank_verdict).
+
 Each entry: (id, canonical, alts, stoic, chatty, brave). chatty / brave default to stoic's answer.
 """
 import json
@@ -21,7 +25,47 @@ from pathlib import Path
 
 CASE_ID = "cough_and_fever"
 OUT = Path(__file__).resolve().parents[1] / "data" / "cases"
+FACT_MAPS = Path(__file__).resolve().parents[1] / "data" / "fact_maps"
 PERSONAS = ("stoic", "chatty", "brave_face")
+
+# entry id -> (case fact, "vague" | "full"), or None when the answer tells no case fact.
+# vague = that fact's vague line and nothing more; full = (part of) its full answer.
+_V, _F = "vague", "full"
+FACTS = {
+    "qa_name": None, "qa_age": None, "qa_who_came": None, "qa_occupation": None, "qa_hobbies": None,
+    "qa_opening": ("cough", _V), "qa_cough": ("cough", _V),
+    "qa_cough_duration": ("cough", _F), "qa_cough_onset": ("cough", _F), "qa_cough_cause": ("cough", _F),
+    "qa_cough_course": ("cough", _F), "qa_cough_night": ("cough", _F),
+    "qa_sleep": None,  # only that the cough keeps her up: too little to count the cough as asked
+    "qa_phlegm": ("phlegm", _V), "qa_phlegm_detail": ("phlegm", _F), "qa_phlegm_onset": ("phlegm", _F),
+    "qa_blood": None,  # a negative
+    "qa_fever": ("fever", _V), "qa_fever_detail": ("fever", _F), "qa_fever_duration": ("fever", _F),
+    "qa_fever_onset": ("fever", _F), "qa_fever_measured": ("fever", _F), "qa_fever_reading": ("fever", _F),
+    "qa_fever_pressed": ("fever", _F),
+    "qa_chest_pain": ("pleuritic", _V), "qa_chest_pain_location": ("pleuritic", _F),
+    "qa_chest_pain_character": ("pleuritic", _F), "qa_chest_pain_breathing": ("pleuritic", _F),
+    "qa_chest_pain_onset": ("pleuritic", _F), "qa_chest_pain_duration": ("pleuritic", _F),
+    "qa_pain_spread": None, "qa_neg_arm": None, "qa_neg_arm_left": None, "qa_neg_arm_right": None, "qa_neg_jaw": None,
+    "qa_breathless": ("breathless", _V), "qa_breathless_onset": ("breathless", _F),
+    "qa_breathless_duration": ("breathless", _F), "qa_breathless_exertion": ("breathless", _F),
+    "qa_tired_appetite": ("tired_appetite", _V), "qa_tired": ("tired_appetite", _F), "qa_appetite": ("tired_appetite", _F),
+    "qa_tired_duration": ("tired_appetite", _F), "qa_appetite_duration": ("tired_appetite", _F),
+    "qa_fluids": None,  # only that she drinks less: too little to count tiredness and appetite as asked
+    "qa_past_history": ("past_history", _V), "qa_past_history_detail": ("past_history", _F),
+    "qa_bp": ("past_history", _F), "qa_bp_duration": ("past_history", _F), "qa_lung_history": ("past_history", _F),
+    "qa_medication": ("medication", _V), "qa_medication_name": ("medication", _F),
+    "qa_medication_dose": ("medication", _F), "qa_tried_anything": ("medication", _F),
+    "qa_allergies": ("allergies", _V), "qa_allergy_detail": ("allergies", _F),
+    "qa_vaccines": ("vaccines", _V), "qa_flu_jab": ("vaccines", _F), "qa_pneumonia_vaccine": ("vaccines", _F),
+    "qa_smoking_status": ("smoking", _V), "qa_smoking_ever": ("smoking", _V),
+    "qa_smoking_quit": ("smoking", _F), "qa_smoking_history": ("smoking", _F), "qa_smoking_duration": ("smoking", _F),
+    "qa_smoking_packyears": ("smoking", _F), "qa_smoking_pressed": ("smoking", _F),
+    "qa_alcohol": ("alcohol", _V), "qa_alcohol_detail": ("alcohol", _F),
+    "qa_lives_with": ("home_support", _F), "qa_home_manage": ("home_support", _V), "qa_home_support": ("home_support", _F),
+    "qa_neg_confusion": None, "qa_neg_blue": None, "qa_neg_earache": None, "qa_neg_rash": None,
+    "qa_neg_vomiting": None, "qa_neg_legs": None, "qa_neg_travel": None,
+    "qa_concern": ("concern", _V),  # the real worry needs empathy first: the controller unlocks it, the fallback says it
+}
 
 
 def E(eid, q, alts, s, c=None, b=None):
@@ -310,9 +354,36 @@ def build(persona: str) -> dict:
     return {"patient_id": f"{CASE_ID}_{persona}", "entries": result}
 
 
+FACT_MAP_COMMENT = (
+    "Written by scripts/build_case_cough_fever.py. Bank entry -> the case fact its answer tells (cases/cough_and_fever.json). "
+    "vague = that fact's vague line and nothing more; full = (part of) the full answer; null = no case fact "
+    "(name, age, a symptom she doesn't have, life story). The server checks every hit against the disclosure "
+    "controller with this (backend/app/answer_engine.py, bank_verdict)."
+)
+
+
+def fact_map_text() -> str:
+    """One entry per line, sorted, so a change to a tag shows as a one-line diff."""
+    ids = sorted({e["id"] for p in PERSONAS for e in entries(p)})
+    missing, extra = set(ids) - FACTS.keys(), FACTS.keys() - set(ids)
+    if missing or extra:
+        raise SystemExit(f"FACTS out of step with the entries: untagged {sorted(missing)}, unknown {sorted(extra)}")
+    lines = []
+    for eid in ids:
+        tag = FACTS[eid]
+        lines.append(f'  {json.dumps(eid)}: ' + ("null" if tag is None else json.dumps({"fact": tag[0], "tier": tag[1]})))
+    body = ",\n".join(lines)
+    return (f'{{\n "case_id": {json.dumps(CASE_ID)},\n "_comment": {json.dumps(FACT_MAP_COMMENT, ensure_ascii=False)},\n'
+            f' "entries": {{\n{body}\n }}\n}}\n')
+
+
 if __name__ == "__main__":
     for persona in PERSONAS:
         bank = build(persona)
         path = OUT / f"{CASE_ID}_{persona}.json"
         path.write_text(json.dumps(bank, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         print(f"{path.name}: {len(bank['entries'])} entries")
+    FACT_MAPS.mkdir(exist_ok=True)
+    path = FACT_MAPS / f"{CASE_ID}.json"
+    path.write_text(fact_map_text(), encoding="utf-8")
+    print(f"{path.name}: {len(FACTS)} fact tags")

@@ -10,7 +10,6 @@ import MicCheck, { MIC_CONSTRAINTS } from "./MicCheck";
 import { makeIsNoise } from "./noise";
 import { connectLive, type LiveConnection } from "./liveCall";
 import { connectTurn, type TurnConnection } from "./turnCall";
-import { FillerScheduler, browserFillerVoice } from "./filler";
 import { Conversation, type Line, type ReplyStats, type TurnRecord } from "./turns";
 
 type Status = "idle" | "connecting" | "live" | "ended" | "error";
@@ -426,7 +425,6 @@ export default function App() {
               ...common,
               vad,
               onPlayback: () => m.playbackStarted(),
-              filler: (() => { const voice = browserFillerVoice(); return voice ? new FillerScheduler({ voice }) : undefined; })(),
               onReady,
               onBudget: applyBudget,
               onCutoff: budgetCutoff,

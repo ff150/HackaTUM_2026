@@ -205,6 +205,31 @@ export async function createLiveSession(
   };
 }
 
+/** The patient's mood as the server's mood engine sees it (controller mode only). */
+export type MoodSignal = { kind: string; quote: string };
+export type MoodSnapshot =
+  | { available: false }
+  | {
+      available: true;
+      anxiety: number;
+      irritation: number;
+      opened: boolean;
+      max: number;
+      baseline: { anxiety: number; irritation: number };
+      turn: number;
+      signals: MoodSignal[];
+      expression?: string[]; // how this persona shows anxiety and irritation, e.g. "covers the worry with jokes"
+    };
+
+export async function getMood(sessionId: string): Promise<MoodSnapshot> {
+  const r = await fetch(`/api/session/${sessionId}/mood`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(2000),
+  });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
 export async function getBudget(): Promise<BudgetSnapshot> {
   const r = await fetch("/api/budget", {
     cache: "no-store",
@@ -336,7 +361,22 @@ export type FeedbackReport = {
   }[];
   llm_available: boolean;
   stats?: SessionStats;
+  mood?: FeedbackMood; // missing in reports from before the mood engine
 };
+
+/** backend/app/feedback.py mood_timeline: how the patient felt and what moved it (not scored). */
+export type MoodLevels = { anxiety: number; irritation: number; opened: boolean };
+export type FeedbackMood =
+  | { available: false }
+  | {
+      available: true;
+      start: MoodLevels;
+      end: MoodLevels;
+      peak: { anxiety: number; irritation: number };
+      opened: boolean;
+      changes: { turn: number; question: string; before: MoodLevels; after: MoodLevels; signals: (MoodSignal & { criterion: string })[] }[];
+      by_criterion: Record<string, { calming: number; upsetting: number }>;
+    };
 
 type Spread = { p50: number | null; p95: number | null; n: number };
 

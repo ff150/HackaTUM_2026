@@ -46,6 +46,7 @@ from .feedback import build_feedback, clean_guesses, read_records
 from .feedback_llm import LlmError, coach, coach_charge, coach_reservation
 from .live_budget import make_accountant
 from .logs import SessionLog, existing_log, new_session_id
+from .mood import MoodEngine
 from .paid_voice import MAX_STT_RESERVATION, MAX_WAV_BYTES, TRANSCRIBE_MODEL, wav_seconds
 from .prompt import build_instructions
 from .realtime import RealtimeError, create_call, hangup_call
@@ -333,7 +334,9 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         sdp_offer = body.decode("utf-8", errors="replace")
         if not sdp_offer.startswith("v="):
             raise HTTPException(400, "expected an SDP offer in the request body")
-        instructions = build_instructions(the_case, the_persona, mode)
+        # Controller mode starts at the persona's baseline mood; later changes arrive as private notes.
+        mood_section = MoodEngine(the_case, the_persona).mood_section() if mode == "controller" else ""
+        instructions = build_instructions(the_case, the_persona, mode, mood_section=mood_section)
         try:
             async with httpx.AsyncClient(timeout=20, transport=app.state.http_transport) as client:
                 call = await create_call(client, s, the_case, the_persona, mode, instructions, sdp_offer)
@@ -451,6 +454,17 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             if isinstance(e, dict) and isinstance(e.get("type"), str):
                 out += session.controller.handle(e)
         return {"client_events": out}
+
+    @app.get("/api/session/{session_id}/mood")
+    def get_mood(session_id: str, response: Response) -> dict[str, Any]:
+        """Patient mood for the optional mood view (off by default: in an exam the student only hears it)."""
+        response.headers["Cache-Control"] = "no-store"
+        session = sessions.get(session_id)
+        if session is None:
+            raise HTTPException(404, "unknown session")
+        if session.controller is None:
+            return {"available": False}  # baseline mode has no controller, so no mood
+        return {"available": True, **session.controller.mood.snapshot()}
 
     @app.post("/api/session/{session_id}/end")
     async def end_session(session_id: str) -> dict[str, Any]:

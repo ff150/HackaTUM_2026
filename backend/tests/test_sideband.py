@@ -12,6 +12,8 @@ from app.logs import SessionLog, new_session_id
 from app.sessions import Session
 from app.sideband import run_sideband
 
+from .conftest import without_mood_notes
+
 STUDENT_ASKS = [
     {"type": "input_audio_buffer.speech_started", "item_id": "u1"},
     {"type": "input_audio_buffer.speech_stopped", "item_id": "u1"},
@@ -64,8 +66,8 @@ class FakeOpenAI:
             return
         for ev in STUDENT_ASKS:
             await ws.send(json.dumps(ev))
-        for _ in range(2):
-            self.received.append(json.loads(await asyncio.wait_for(ws.recv(), 2)))
+        while not any(e["type"] == "response.create" for e in self.received) and len(self.received) < 4:
+            self.received.append(json.loads(await asyncio.wait_for(ws.recv(), 2)))  # a mood note may come too
         await ws.send(json.dumps({"type": "response.created", "response": {"id": "r1", "metadata": {"source": "controller"}}}))
         await ws.close()
 
@@ -84,7 +86,7 @@ async def test_sideband_unlocks_and_answers(tmp_path, case):
     session = await run_against(fake, tmp_path, case)
     assert fake.request_path == "/v1/realtime?call_id=rtc_1"
     assert fake.auth == "Bearer sk-test"
-    assert [e["type"] for e in fake.received] == ["conversation.item.create", "response.create"]
+    assert [e["type"] for e in without_mood_notes(fake.received)] == ["conversation.item.create", "response.create"]
     assert "left arm" in fake.received[0]["item"]["content"][0]["text"]
     kinds = [(r["kind"], r.get("state")) for r in records(session)]
     assert kinds[0] == ("sideband", "connected")
@@ -109,7 +111,7 @@ async def test_controller_bug_does_not_kill_the_sideband(tmp_path, case):
         session = await run_against(fake, tmp_path, case)
     finally:
         ControllerSession.handle = original
-    assert [e["type"] for e in fake.received] == ["conversation.item.create", "response.create"]
+    assert [e["type"] for e in without_mood_notes(fake.received)] == ["conversation.item.create", "response.create"]
     assert any(r["kind"] == "controller_error" for r in records(session))
 
 
@@ -125,7 +127,7 @@ async def test_first_connect_not_ready_is_retried(tmp_path, case):
     """The call may not be attachable the moment we create it: retry, don't give up."""
     fake = FakeOpenAI(statuses={1: HTTPStatus.NOT_FOUND}, accept=2)
     session = await run_against(fake, tmp_path, case)
-    assert [e["type"] for e in fake.received] == ["conversation.item.create", "response.create"]
+    assert [e["type"] for e in without_mood_notes(fake.received)] == ["conversation.item.create", "response.create"]
     states = [r.get("state") for r in records(session) if r["kind"] == "sideband"]
     assert states == ["not_ready", "connected", "closed", "call_ended"]
 

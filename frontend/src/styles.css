@@ -1218,3 +1218,42 @@ details.panel > :not(summary) {
 .persona-edit-foot .muted {
   flex: 1 1 260px;
 }
+
+/* ---------- mood view (optional, teacher view) ---------- */
+.mood-row {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr auto;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+}
+.mood-label {
+  font-weight: 600;
+}
+.mood-bar {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+}
+.mood-seg {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.mood-seg.on {
+  background: var(--warn);
+  border-color: var(--warn);
+}
+.mood-seg.base {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.mood-opened {
+  margin: 8px 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}

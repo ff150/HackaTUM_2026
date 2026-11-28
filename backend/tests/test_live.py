@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.main import create_app
 
-from .conftest import SDP_ANSWER, SDP_OFFER, FakeOpenAI, with_
+from .conftest import SDP_ANSWER, SDP_OFFER, FakeOpenAI, with_, without_mood_notes
 
 
 def client_for(settings, fake):
@@ -184,7 +184,7 @@ def test_relay_runs_the_controller(settings, fake_openai):
     sid = r.headers["x-session-id"]
     assert relay(c, sid, {"type": "input_audio_buffer.committed", "item_id": "u1"}).json() == {"client_events": []}
     out = relay(c, sid, {"type": "conversation.item.input_audio_transcription.completed", "item_id": "u1", "transcript": "Does it spread anywhere?"}).json()
-    assert [e["type"] for e in out["client_events"]] == ["conversation.item.create", "response.create"]
+    assert [e["type"] for e in without_mood_notes(out["client_events"])] == ["conversation.item.create", "response.create"]
     ctrl = [x for x in read_log(settings, sid) if x["kind"] == "controller"]
     assert ctrl[0]["unlocked_now"][0]["fact"] == "radiation"
     assert c.post(f"/api/session/{sid}/end").status_code == 200

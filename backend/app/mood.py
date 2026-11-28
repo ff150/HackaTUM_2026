@@ -1,0 +1,517 @@
+"""Patient mood: how the way the student talks changes how the patient feels and sounds.
+
+Rules only (no model call, no extra latency): signals in the student's question move anxiety and
+irritation (0 to 4) away from the persona's baseline; calm turns let them drift back. The signals
+follow what communication exams score: empathy, plain language, structure (Berliner Global Rating
+Scale; Calgary-Cambridge guide items 15, 27, 29). The patient's facts never change, only his delivery.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from statistics import median
+from typing import Any, Iterable
+
+from .cases import Case, Fact, Persona
+from .controller import PhraseSet, normalize
+from .feedback import JARGON
+
+LEVEL_MAX = 4
+CALM_TURNS_TO_DRIFT = 2  # turns without any signal before the mood moves one step back to baseline
+RECENT_QUESTIONS = 3  # a question that repeats one of these counts as asked again
+
+# Opening and rapport (Calgary-Cambridge: initiating the session; summarising). The first questions
+# should greet and say who is asking; leaving that out leaves the patient feeling not taken seriously.
+OPENING_QUESTIONS = 2  # a greeting may come alone first ("Hello"), the introduction with the question
+GREETINGS = ["hello", "hi", "hey", "good morning", "good afternoon", "good evening", "nice to meet you"]
+INTRODUCTIONS = ["i'm", "i am", "my name", "student doctor", "medical student", "i'll be", "i will be"]
+SUMMARIES = [
+    "summarise", "summarize", "sum up", "recap", "so far you've told me", "so far you told me",
+    "if i understand", "if i've understood", "just to check i've", "let me check i've", "what you're saying is",
+]
+SUMMARIES_COUNTED = 2  # a third summary in one interview is no longer reassuring
+
+# A word in front of an alarm phrase that takes the alarm back ("I don't think it's serious").
+NEGATIONS = ("not", "don't", "dont", "doesn't", "no", "unlikely", "nothing", "never", "rule out", "ruled out")
+NEGATION_WINDOW = 4  # words before the alarm phrase that are checked for a negation
+
+# The patient asked something back ("What's angina?", "Is it bad?") and the student moved on.
+# Answered means: the student picks up a word of the question, or says something that answers it.
+ANSWER_MARKERS = (
+    "it means", "that means", "means", "good question", "fair question", "we'll", "we will", "let's",
+    "let me", "i'll", "i will", "i don't know", "not sure", "too early", "find out", "it could", "it might",
+    "it may", "don't worry", "no need to worry", "explain", "that's", "i understand",
+    "is a", "is an", "is when", "is like", "it's a", "it's when", "it's like", "basically", "in other words",
+)
+ANSWER_OPENERS = ("yes", "yeah", "no", "sure", "good", "fair")
+TAG_QUESTIONS = ("you know", "right", "isn't it", "eh", "yeah", "innit", "see", "don't you think")
+COMMON_WORDS = {
+    "what", "that", "this", "does", "have", "with", "about", "there", "they", "then", "than", "your",
+    "would", "could", "should", "will", "know", "doctor", "really", "think", "something", "anything",
+}
+
+# The student's pace, from words per second of speech. Compared with his own pace first, because
+# people speak at different speeds; the absolute limit catches a rush before that is known.
+# Both numbers are first guesses: tune them with real sessions.
+TEMPO_MIN_WORDS = 4  # shorter questions say little about pace
+TEMPO_MIN_SECONDS = 1.0
+TEMPO_CALIBRATION = 2  # questions that set the student's own pace before "faster than usual" counts
+RUSHED_FACTOR = 1.35  # this much faster than his own median pace
+RUSHED_WORDS_PER_SECOND = 3.8
+
+# An unsure student: fillers, a stutter ("the the") or very slow speech. The transcription may
+# drop fillers, so pace and stutters count too. First guesses as well.
+FILLERS = {"um", "umm", "uh", "uhm", "erm", "er", "ehm", "hmm"}
+FILLERS_TO_COUNT = 2  # one "um" is normal speech
+REPEATS_ALLOWED = {"very", "really", "no", "yes", "so", "bye"}  # doubled on purpose, not a stutter
+SLOW_FACTOR = 0.6  # this much slower than his own median pace
+SLOW_WORDS_PER_SECOND = 1.3
+SLOW_MIN_WORDS = 6
+
+ANXIETY_BASELINE = {"low": 0, "medium": 1, "high": 2}  # from HEXACO emotionality
+IRRITATION_BASELINE = {"low": 1, "medium": 0, "high": 0}  # from HEXACO agreeableness
+
+# How a level sounds. The model follows sentence length, openers and pauses far more reliably than
+# words about the voice, and short broken sentences already sound tense. Keep it realistic, no theatre.
+# Each persona shows a feeling in its own way, picked from its traits (expression_of). Level 0 is calm.
+CALM = "You feel calm. Normal sentences at a steady pace."
+ANXIETY_STYLES = {
+    "open": [  # shows the worry: the anxious, the frightened
+        CALM,
+        "You are a little uneasy. Start some answers with \"Well...\" and pause briefly before the important part.",
+        "You are worried. Speak a bit faster, in short sentences of at most 10 words, "
+        "and now and then start a sentence again (\"It's... it's when I...\").",
+        "You are scared. Very short sentences of at most 6 words, broken up with \"...\". "
+        "Take a quick breath before you answer. Once, ask whether it's bad.",
+        "You are very frightened but still in control. Speak slowly and quietly, a few words at a time, "
+        "with long pauses (\"I... I don't know.\").",
+    ],
+    "masking": [  # hides it and plays it down: the downplayer, the stoic, the minimiser
+        CALM,
+        "Something bothers you, but you hide it. Keep it casual; your answers just get a bit shorter.",
+        "You are worried but you hide it. Answer in at most 8 words and play it down "
+        "(\"I'm sure it's nothing.\").",
+        "You are scared and try hard to hide it. Very short answers of at most 6 words. "
+        "A short forced laugh, then a pause before you go on.",
+        "The mask slips. You go quiet: slow, serious, a few words at a time (\"Right... okay.\").",
+    ],
+    "joking": [  # covers it with jokes: the joker, the chatty one
+        CALM,
+        "Something bothers you; you make a light joke about it and move on.",
+        "You are worried and cover it with jokes: a quick joke, a nervous laugh, then a short answer.",
+        "You are scared; the jokes get forced and shorter (\"Ha... well.\"), with pauses in between.",
+        "The jokes stop. You go quiet and speak slowly, a few words at a time.",
+    ],
+    "withdrawn": [  # shrinks back: the embarrassed
+        CALM,
+        "You are a little uneasy: you get quieter and your answers shorter.",
+        "You are worried and shrink back: quiet answers of at most 8 words, and you apologise (\"Sorry...\").",
+        "You are scared and embarrassed: very quiet, at most 5 words, a long pause before you answer.",
+        "You can hardly speak: a few quiet words with long pauses (\"I... sorry.\").",
+    ],
+    "composed": [  # stays factual: the organised
+        CALM,
+        "You are a little uneasy but stay factual; your answers get slightly shorter.",
+        "You are worried but keep it together: precise, short sentences and a small pause before the important part.",
+        "You are scared but try to stay in control: clipped, factual answers; once, ask directly what it means.",
+        "Your composure cracks: slow and quiet, a few words at a time.",
+    ],
+}
+# Irritation here means feeling put off and not taken seriously, more than plain annoyance.
+IRRITATION_STYLES = {
+    "curt": [  # low agreeableness: blunt
+        "",
+        "You feel a bit put off: shorter, more guarded answers.",
+        "You feel you're not being taken seriously: one flat sentence of at most 6 words; "
+        "start with \"Look,\" when it fits.",
+        "You are clearly annoyed: at most 5 flat words; start with \"Like I said,\" when it fits.",
+        "You are fed up: two or three curt words, but never rude or insulting.",
+    ],
+    "sarcastic": [  # dry humour: a dry edge
+        "",
+        "You feel a bit put off: shorter, more guarded answers.",
+        "You feel you're not being taken seriously: short answers with a dry, slightly sarcastic edge.",
+        "You are clearly annoyed: at most 5 words, dry and sarcastic (\"Like I said.\").",
+        "You are fed up: two or three curt words, but never rude or insulting.",
+    ],
+    "polite": [  # high agreeableness: stays polite, gets tight
+        "",
+        "You feel a bit put off: still polite, but shorter and more guarded.",
+        "You feel you're not being taken seriously: polite but tight, short answers (\"Sorry, as I said...\").",
+        "You are upset but stay polite: very short answers, and you breathe out before you answer.",
+        "You are close to giving up: very short, quiet, polite answers.",
+    ],
+    "guarded": [  # everyone else
+        "",
+        "You feel a bit put off: shorter, more guarded answers.",
+        "You feel you're not being taken seriously: one flat sentence of at most 6 words.",
+        "You are clearly annoyed: at most 5 flat words; start with \"Like I said,\" when it fits.",
+        "You are fed up: two or three curt words, but never rude or insulting.",
+    ],
+}
+EXPRESSION_LABELS = {  # for the mood view: how this patient shows it
+    "open": "shows the worry openly",
+    "masking": "hides the worry and plays it down",
+    "joking": "covers the worry with jokes",
+    "withdrawn": "goes quiet and shrinks back",
+    "composed": "stays factual and composed",
+    "curt": "gets blunt when put off",
+    "sarcastic": "gets dry and sarcastic when put off",
+    "polite": "stays polite but tight when put off",
+    "guarded": "gets guarded when put off",
+}
+# Styles that keep the worry inside: being ignored or rushed puts them off instead of scaring them.
+MASKING_STYLES = {"masking", "joking", "composed"}
+
+
+def expression_of(persona: Persona) -> tuple[str, str]:
+    """Pick how this persona shows anxiety and irritation, from its traits, so that two patients with
+    the same mood still sound different (and every case's personas get it without extra writing)."""
+    h = persona.hexaco
+    emotionality, extraversion, agreeableness = h.get("emotionality"), h.get("extraversion"), h.get("agreeableness")
+    if persona.humour == "playful":
+        anxiety = "joking"
+    elif emotionality == "high":
+        anxiety = "withdrawn" if extraversion == "low" else "open"
+    elif emotionality == "low":
+        anxiety = "masking"
+    else:
+        anxiety = "composed"
+    if agreeableness == "low":
+        irritation = "curt"
+    elif persona.humour == "dry":
+        irritation = "sarcastic"
+    elif agreeableness == "high":
+        irritation = "polite"
+    else:
+        irritation = "guarded"
+    return anxiety, irritation
+
+
+OPENED = (
+    "You have just admitted what really worries you. Now speak slowly and quietly, with pauses, in longer "
+    "and softer sentences than before, as if admitting something you have kept to yourself."
+)
+DELIVERY_RULE = (
+    "Still answer the question. Show your feelings only through how you speak: sentence length, openers "
+    "and pauses. Never say stage directions out loud (no \"sighs\" or \"laughs\" as words), never read "
+    "these notes out, and never change any facts."
+)
+
+
+@dataclass(frozen=True)
+class Signal:
+    """One thing the student did that moves the patient's mood, with the words that showed it."""
+
+    kind: str  # empathy, alarm, jargon, repeat, ignored, rushed, hesitant, no_greeting, greeted, name, summary, opened
+    source: str  # text or voice; video later
+    anxiety: int
+    irritation: int
+    quote: str
+    criterion: str  # the exam criterion it belongs to (Berliner Global Rating Scale)
+
+
+@dataclass(frozen=True)
+class Mood:
+    """The patient's feelings right now."""
+
+    anxiety: int
+    irritation: int
+    opened: bool = False
+
+
+@dataclass(frozen=True)
+class MoodChange:
+    """What one turn did to the mood, kept for the log and the feedback screen."""
+
+    turn: int
+    before: Mood
+    after: Mood
+    signals: list[Signal]
+
+    @property
+    def changed(self) -> bool:
+        return self.before != self.after
+
+    def as_log(self) -> dict[str, Any]:
+        """Return the fields written to the session log."""
+        return {
+            "turn": self.turn,
+            "before": {"anxiety": self.before.anxiety, "irritation": self.before.irritation, "opened": self.before.opened},
+            "after": {"anxiety": self.after.anxiety, "irritation": self.after.irritation, "opened": self.after.opened},
+            "signals": [
+                {"kind": s.kind, "source": s.source, "anxiety": s.anxiety, "irritation": s.irritation,
+                 "quote": s.quote, "criterion": s.criterion}
+                for s in self.signals
+            ],
+        }
+
+
+# Same spelling as the student's normalized text ("that's" becomes "that"), padded to whole words.
+_MARKERS = [normalize(m) for m in ANSWER_MARKERS]
+_TAGS = tuple(normalize(t).strip() for t in TAG_QUESTIONS)
+
+
+class TextSignals:
+    """Finds mood signals in the transcribed question."""
+
+    def __init__(self, case: Case):
+        self._empathy = PhraseSet(case.empathy_phrases)
+        self._alarm = PhraseSet(case.alarm_phrases)
+        self._jargon = PhraseSet(JARGON)
+
+    def ignored_question(self, question: str, last_patient_reply: str) -> str:
+        """Return the patient's own question if the student just went past it, else an empty string."""
+        asked = [q.strip() for q in re.findall(r"[^.!?]*\?", last_patient_reply)]
+        asked = [q for q in asked if len(q.split()) >= 2 and not normalize(q).strip().endswith(_TAGS)]
+        if not asked:
+            return ""
+        text = normalize(question)
+        words = text.split()
+        if (words and words[0] in ANSWER_OPENERS) or any(m in text for m in _MARKERS):
+            return ""
+        if self._empathy.first_match(text):
+            return ""
+        for q in asked:
+            if not _shares_content_word(normalize(q), words):
+                return q
+        return ""
+
+    def detect(self, question: str, recent_questions: Iterable[str]) -> list[Signal]:
+        """Return every signal in this question; empty when the student said nothing that matters."""
+        text = normalize(question)
+        signals: list[Signal] = []
+        if phrase := self._empathy.first_match(text):
+            signals.append(Signal("empathy", "text", -1, -1, phrase, "empathy"))
+        if phrase := self._unnegated_alarm(text):
+            signals.append(Signal("alarm", "text", 1, 0, phrase, "empathy"))
+        if phrase := self._jargon.first_match(text):
+            signals.append(Signal("jargon", "text", 0, 1, phrase.rstrip("*"), "verbal expression"))
+        if self._is_repeat(text, recent_questions):
+            signals.append(Signal("repeat", "text", 0, 1, question.strip(), "structure"))
+        return signals
+
+    def _unnegated_alarm(self, text: str) -> str:
+        """Return the first alarm phrase that isn't taken back by a negation just before it."""
+        for phrase, rx in self._alarm.items:
+            for m in rx.finditer(text):
+                before = text[: m.start()].split()[-NEGATION_WINDOW:]
+                window = " " + " ".join(before) + " "
+                if not any(f" {n} " in window for n in NEGATIONS):
+                    return phrase
+        return ""
+
+    @staticmethod
+    def _is_repeat(text: str, recent_questions: Iterable[str]) -> bool:
+        """Tell whether the student asks the same thing again (same words, at least three of them)."""
+        words = set(text.split())
+        if len(words) < 3:
+            return False
+        for previous in recent_questions:
+            old = set(normalize(previous).split())
+            if old and len(words & old) / len(words | old) >= 0.8:
+                return True
+        return False
+
+
+class DeliverySignals:
+    """Finds signals in how the student speaks (pace, hesitation), compared with his own pace so far."""
+
+    def __init__(self) -> None:
+        self._rates: list[float] = []
+
+    def detect(self, question: str, speech_seconds: float) -> list[tuple[str, str]]:
+        """Return (kind, quote) pairs; their effect depends on the persona (MoodEngine)."""
+        words = normalize(question).split()
+        if hesitation := _hesitation(words):
+            self._pace(words, speech_seconds)  # still part of his own pace
+            return [("hesitant", hesitation)]
+        rate, own = self._pace(words, speech_seconds)
+        if not rate:
+            return []
+        if rate >= RUSHED_WORDS_PER_SECOND or (own and rate >= own * RUSHED_FACTOR):
+            return [("rushed", f"{rate:.1f} words/s")]
+        slow = rate <= SLOW_WORDS_PER_SECOND or (own and rate <= own * SLOW_FACTOR)
+        if slow and len(words) >= SLOW_MIN_WORDS:
+            return [("hesitant", f"{rate:.1f} words/s")]
+        return []
+
+    def _pace(self, words: list[str], speech_seconds: float) -> tuple[float, float]:
+        """Return this question's words per second and his own median pace before it (0 when unknown)."""
+        if len(words) < TEMPO_MIN_WORDS or speech_seconds < TEMPO_MIN_SECONDS:
+            return 0.0, 0.0
+        rate = len(words) / speech_seconds
+        own = median(self._rates) if len(self._rates) >= TEMPO_CALIBRATION else 0.0
+        self._rates.append(rate)
+        return rate, own
+
+
+@dataclass
+class MoodEngine:
+    """Keeps the patient's mood for one interview and turns it into delivery instructions."""
+
+    case: Case
+    persona: Persona
+    baseline: Mood = field(init=False)
+    mood: Mood = field(init=False)
+    history: list[MoodChange] = field(default_factory=list)
+    _detector: TextSignals = field(init=False)
+    _delivery: DeliverySignals = field(default_factory=DeliverySignals)
+    _recent: list[str] = field(default_factory=list)
+    _calm_turns: int = 0
+    _questions: int = 0
+    _greeted: bool = False
+    _introduced: bool = False
+    _rapport_given: bool = False
+    _name_used: bool = False
+    _summaries: int = 0
+
+    def __post_init__(self) -> None:
+        h = self.persona.hexaco
+        self.baseline = Mood(ANXIETY_BASELINE[h.get("emotionality", "medium")],
+                             IRRITATION_BASELINE[h.get("agreeableness", "medium")])
+        self.mood = self.baseline
+        self._detector = TextSignals(self.case)
+
+    @property
+    def expression(self) -> tuple[str, str]:
+        """Return how this persona shows anxiety and irritation (expression_of)."""
+        return expression_of(self.persona)
+
+    @property
+    def masks_feelings(self) -> bool:
+        """Tell whether this persona keeps the worry inside instead of showing it (the downplayer, the joker)."""
+        return self.expression[0] in MASKING_STYLES
+
+    def update(self, question: str, turn: int, unlocked_now: Iterable[Fact] = (),
+               last_patient_reply: str = "", speech_seconds: float = 0.0) -> MoodChange:
+        """Move the mood by what the student just said; each feeling changes by one step at most."""
+        before = self.mood
+        signals = self._detector.detect(question, self._recent)
+        if ignored := self._detector.ignored_question(question, last_patient_reply):
+            signals.append(self._felt("ignored", "text", ignored, "empathy"))
+        for kind, quote in self._delivery.detect(question, speech_seconds):
+            signals.append(self._felt(kind, "voice", quote, "verbal expression"))
+        signals += self._rapport(question)
+        opened_by = [f for f in unlocked_now if f.needs_empathy]
+        if opened_by:
+            signals.append(Signal("opened", "text", 0, 0, opened_by[0].id, "empathy"))
+
+        if signals:
+            self._calm_turns = 0
+            anxiety = before.anxiety + _step(sum(s.anxiety for s in signals))
+            irritation = before.irritation + _step(sum(s.irritation for s in signals))
+        else:
+            self._calm_turns += 1
+            anxiety, irritation = before.anxiety, before.irritation
+            if self._calm_turns >= CALM_TURNS_TO_DRIFT:
+                self._calm_turns = 0
+                anxiety += _step(self.baseline.anxiety - anxiety)
+                irritation += _step(self.baseline.irritation - irritation)
+
+        self.mood = Mood(_clamp(anxiety), _clamp(irritation), before.opened or bool(opened_by))
+        self._recent = [*self._recent, question][-RECENT_QUESTIONS:]
+        change = MoodChange(turn, before, self.mood, signals)
+        self.history.append(change)
+        return change
+
+    def _rapport(self, question: str) -> list[Signal]:
+        """Find how the student opens the interview and builds rapport: a greeting and introduction,
+        the patient's name, a summary. Each counts once (summaries twice), so it can't be farmed."""
+        text = normalize(question)
+        self._questions += 1
+        signals: list[Signal] = []
+        if self._questions <= OPENING_QUESTIONS:
+            self._greeted |= bool(PhraseSet(GREETINGS).first_match(text))
+            self._introduced |= bool(PhraseSet(INTRODUCTIONS).first_match(text))
+            if self._questions == 1 and not (self._greeted or self._introduced):
+                signals.append(self._felt("no_greeting", "text", question.strip(), "structure"))
+            elif self._greeted and self._introduced and not self._rapport_given:
+                self._rapport_given = True
+                signals.append(Signal("greeted", "text", -1, -1, "greeting and introduction", "structure"))
+        if not self._name_used and (name := self._patient_name.first_match(text)):
+            self._name_used = True
+            signals.append(Signal("name", "text", -1, -1, name, "empathy"))
+        if self._summaries < SUMMARIES_COUNTED and (phrase := PhraseSet(SUMMARIES).first_match(text)):
+            self._summaries += 1
+            signals.append(Signal("summary", "text", -1, -1, phrase, "structure"))
+        return signals
+
+    @property
+    def _patient_name(self) -> PhraseSet:
+        """Match the patient's first name or title and surname ("Gary", "Mr Holt")."""
+        parts = normalize(self.persona.name).split()
+        names = [parts[0]] if parts else []
+        if len(parts) > 1:
+            names += [f"{title} {parts[-1]}" for title in ("mr", "mrs", "ms", "miss", "mister")]
+        return PhraseSet(names)
+
+    def _felt(self, kind: str, source: str, quote: str, criterion: str) -> Signal:
+        """Build a signal whose effect depends on the patient: the worrier gets more worried
+        (unheard, rushed, an unsure doctor), the downplayer gets impatient (his time is being wasted)."""
+        anxiety, irritation = (0, 1) if self.masks_feelings else (1, 0)
+        return Signal(kind, source, anxiety, irritation, quote, criterion)
+
+    def delivery_line(self) -> str:
+        """Describe how the patient sounds right now, for the instructions or a private note."""
+        anxiety_style, irritation_style = self.expression
+        anxiety = ANXIETY_STYLES[anxiety_style][self.mood.anxiety]
+        if self.mood.anxiety == 0 and self.mood.irritation > 0:
+            anxiety = ""  # "you feel calm" would contradict the irritation
+        lines = [anxiety, IRRITATION_STYLES[irritation_style][self.mood.irritation]]
+        if self.mood.opened:
+            lines.append(OPENED)
+        return " ".join(line for line in lines if line) + " " + DELIVERY_RULE
+
+    def snapshot(self) -> dict[str, Any]:
+        """Return the current mood and what last moved it, for the optional mood view in the app."""
+        last = next((c for c in reversed(self.history) if c.signals or c.changed), None)
+        return {
+            "anxiety": self.mood.anxiety,
+            "irritation": self.mood.irritation,
+            "opened": self.mood.opened,
+            "max": LEVEL_MAX,
+            "baseline": {"anxiety": self.baseline.anxiety, "irritation": self.baseline.irritation},
+            "turn": last.turn if last else 0,
+            "signals": [{"kind": s.kind, "quote": s.quote} for s in last.signals] if last else [],
+            "expression": [EXPRESSION_LABELS[style] for style in self.expression],
+        }
+
+    def mood_section(self) -> str:
+        """Return the instructions section for the current mood (turn pipeline, instructions delivery)."""
+        return f"# How you feel right now\n{self.delivery_line()}"
+
+    def mood_note(self) -> str:
+        """Return the private note sent when the mood changes during a live call."""
+        return f"(Private note, not said by the doctor; never read it out.) How you feel now: {self.delivery_line()}"
+
+
+def _hesitation(words: list[str]) -> str:
+    """Describe fillers or a stutter in the question ("um x2", "the the"); empty when he sounds sure."""
+    fillers = [w for w in words if w in FILLERS]
+    if len(fillers) >= FILLERS_TO_COUNT:
+        return f"{fillers[0]} x{len(fillers)}"
+    for a, b in zip(words, words[1:]):
+        if a == b and a not in FILLERS and a not in REPEATS_ALLOWED:
+            return f"{a} {a}"
+    return ""
+
+
+def _shares_content_word(patient_question: str, student_words: list[str]) -> bool:
+    """Tell whether the student picks up a content word of the patient's question ("serious" in "seriously")."""
+    for word in patient_question.split():
+        if len(word) < 4 or word in COMMON_WORDS:
+            continue
+        stem = word[:5]
+        if any(w.startswith(stem) for w in student_words):
+            return True
+    return False
+
+
+def _step(delta: int) -> int:
+    return max(-1, min(1, delta))
+
+
+def _clamp(level: int) -> int:
+    return max(0, min(LEVEL_MAX, level))

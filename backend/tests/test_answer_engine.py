@@ -403,7 +403,6 @@ def test_every_persona_has_the_same_questions_except_the_pressing_ones():
     assert ids["stoic"] - ids["brave_face"] == {"qa_smoking_packyears"}
 
 
-<<<<<<< HEAD
 # --- FALLBACK=text: a miss is answered by a small text model, spoken with TTS ------------------------------
 
 
@@ -456,7 +455,8 @@ def test_a_reasoning_model_is_asked_not_to_think(settings, monkeypatch):
     client, sid, provider, _, texts = text_setup(settings, monkeypatch, fallback_model="gpt-6-luna")
     turn(client, sid, wav(2.5))
     assert texts[0]["reasoning"] == {"effort": "none"} and "temperature" not in texts[0] and provider.replies == []
-=======
+
+
 # --- one authority: the controller decides what she may say, the bank only words it ---------------------------------
 
 TAGS = load_fact_tags()[CASE]
@@ -567,4 +567,3 @@ def test_a_persona_who_volunteers_tells_her_own_story(settings, monkeypatch, per
         assert len(speech.requests) == 1 and provider.replies == []
     else:
         assert speech.requests == [] and len(provider.replies) == 1
->>>>>>> 9945a1fcc9b2dfe526e466434830f60964efec67

@@ -29,15 +29,12 @@ from .config import BACKEND_DIR, Settings
 log = logging.getLogger("vip")
 
 ENGINE_DIR = BACKEND_DIR / "vector-retrival"
-<<<<<<< HEAD
-if str(ENGINE_DIR / "src") not in sys.path:
-    sys.path.insert(0, str(ENGINE_DIR / "src"))
-from patient_sim.phase5_fallback import text_llm  # noqa: E402  (httpx only: no engine packages needed)
-=======
 FACT_MAP_DIR = ENGINE_DIR / "data" / "fact_maps"
 TIERS = ("vague", "full")
 _LEADING_HESITATIONS = re.compile(r"^(?:(?:hm+|um+|uh+|er+|well|let me (?:think|see))(?:,\s*dear)?[,.…]+\s*)+", re.IGNORECASE)
->>>>>>> 9945a1fcc9b2dfe526e466434830f60964efec67
+if str(ENGINE_DIR / "src") not in sys.path:
+    sys.path.insert(0, str(ENGINE_DIR / "src"))
+from patient_sim.phase5_fallback import text_llm  # noqa: E402  (httpx only: no engine packages needed)
 
 
 @dataclass(frozen=True)

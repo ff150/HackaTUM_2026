@@ -10,6 +10,7 @@ import MicCheck, { MIC_CONSTRAINTS } from "./MicCheck";
 import { makeIsNoise } from "./noise";
 import { connectLive, type LiveConnection } from "./liveCall";
 import { connectTurn, type TurnConnection } from "./turnCall";
+import { FillerScheduler, browserFillerVoice } from "./filler";
 import { Conversation, type Line, type ReplyStats, type TurnRecord } from "./turns";
 
 type Status = "idle" | "connecting" | "live" | "ended" | "error";
@@ -87,7 +88,7 @@ const fmtSec = (ms: number | null | undefined) => (ms == null ? "–" : `${(ms /
 const fmtCost = (usd: number | null | undefined) => (usd == null ? "–" : usd < 0.01 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(3)}`);
 
 /** The small line under a patient reply: heard after … · cost; the tooltip has the breakdown. */
-function replyMeta(st: ReplyStats | null): { text: string; title: string } | null {
+export function replyMeta(st: ReplyStats | null): { text: string; title: string } | null {
   if (!st || (st.latency_ms == null && st.usd == null)) return null;
   const total = st.usd != null || st.stt_usd != null ? (st.usd ?? 0) + (st.stt_usd ?? 0) : null;
   const how = st.latency_source && st.latency_source !== "mic" ? " (estimated)" : "";
@@ -100,6 +101,8 @@ function replyMeta(st: ReplyStats | null): { text: string; title: string } | nul
     sv.connect_ms != null && `connect ${fmtSec(sv.connect_ms)}`,
     sv.first_audio_ms != null && `first audio ${fmtSec(sv.first_audio_ms)}`,
     sv.reply_ms != null && `whole reply ${fmtSec(sv.reply_ms)}`,
+    sv.generate_ms != null && `generate ${fmtSec(sv.generate_ms)}`,
+    sv.tts_ms != null && `speech ${fmtSec(sv.tts_ms)}`,
   ].filter(Boolean);
   if (server.length) parts.push(`server: ${server.join(", ")}`);
   return { text: `${fmtSec(st.latency_ms)} · ${fmtCost(total)}`, title: parts.join(" · ") };
@@ -422,6 +425,7 @@ export default function App() {
               ...common,
               vad,
               onPlayback: () => m.playbackStarted(),
+              filler: (() => { const voice = browserFillerVoice(); return voice ? new FillerScheduler({ voice }) : undefined; })(),
               onReady,
               onBudget: applyBudget,
               onCutoff: budgetCutoff,

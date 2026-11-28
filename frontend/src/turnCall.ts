@@ -1,5 +1,6 @@
 import { BudgetCutoff, createSession, endSession, submitQuestion, type BudgetSnapshot, type SessionInfo, type SessionParams, type VoiceEvent } from "./api";
 import { captureQuestions } from "./questionCapture";
+import type { FillerScheduler } from "./filler";
 import type { VadOptions } from "./questionVad";
 
 // Turn pipeline: the browser records each question (browser VAD), the server transcribes it and
@@ -23,6 +24,8 @@ export async function connectTurn(opts: {
   onCutoff: () => void;
   onError: (message: string) => void;
   onPlayback: () => void;
+  /** Optional: speaks a short filler if the reply takes longer than ~2 s (see filler.ts). */
+  filler?: FillerScheduler;
 }): Promise<TurnConnection> {
   const ctx = new AudioContext({ sampleRate: 16_000 });
   const controller = new AbortController();
@@ -42,6 +45,7 @@ export async function connectTurn(opts: {
 
   function close() {
     controller.abort();
+    opts.filler?.end();
     stopCapture?.();
     audioEl.removeEventListener("playing", opts.onPlayback);
     clearAudio();
@@ -58,6 +62,7 @@ export async function connectTurn(opts: {
       shouldCapture: () => !submitting,
       onSpeaking(speaking) {
         if (!speaking) return;
+        opts.filler?.end();
         clearAudio();
         opts.onEvent({ type: "input_audio_buffer.speech_started" });
       },
@@ -67,8 +72,10 @@ export async function connectTurn(opts: {
         const item_id = clip.turnId;
         opts.onEvent({ type: "input_audio_buffer.speech_stopped", item_id });
         opts.onEvent({ type: "input_audio_buffer.committed", item_id });
+        opts.filler?.begin();
         try {
           const turn = await submitQuestion(interview.sessionId, clip.turnId, clip.audio, controller.signal);
+          opts.filler?.end(); // the answer is here: a filler never holds it up
           if (controller.signal.aborted) return;
           turn.events.forEach(opts.onEvent);
           opts.onBudget(turn.budget);
@@ -82,6 +89,7 @@ export async function connectTurn(opts: {
             if (replyUrl) audioEl.controls = true;
           });
         } catch (err) {
+          opts.filler?.end();
           if (controller.signal.aborted) return;
           if (err instanceof BudgetCutoff) opts.onCutoff();
           else opts.onError(err instanceof Error ? err.message : String(err));

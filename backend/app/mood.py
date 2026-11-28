@@ -74,6 +74,24 @@ SLOW_MIN_WORDS = 6
 # heard audio both simply started at once. A first guess: tune it with real sessions.
 INTERRUPT_MIN_HEARD_MS = 1500
 
+# Sensitive topics (Calgary-Cambridge: signposting transitions). Asked out of the blue they embarrass
+# or put off the patient. Fine: a signpost in this or the last question ("I'd like to ask some personal
+# questions, is that okay?"), a follow-up on the same topic, or the patient raised it himself.
+SENSITIVE_TOPICS = {
+    "sexual health": ["sex", "sexual*", "intercourse", "condom*", "sti", "std", "erection*", "sexual partner*"],
+    "drugs": ["recreational drug*", "illegal drug*", "street drug*", "cocaine", "cannabis", "weed", "heroin",
+              "ecstasy", "mdma", "amphetamine*", "do you use drugs", "take any drugs"],
+    "mental health": ["depress*", "suicid*", "kill yourself", "end your life", "harm yourself", "self harm",
+                      "mental health", "psychiatr*"],
+}
+SIGNPOSTS = [
+    "personal question*", "sensitive", "i'd like to ask", "i would like to ask", "i need to ask", "i have to ask",
+    "ask everyone", "ask all my patients", "ask all patients", "routine question*", "standard question*",
+    "if that's okay", "if that is okay", "if you don't mind", "is it okay if", "is that okay", "would you mind",
+    "may i ask", "can i ask", "move on", "moving on", "change the topic", "different topic",
+    "questions about", "confidential",
+]
+
 ANXIETY_BASELINE = {"low": 0, "medium": 1, "high": 2}  # from HEXACO emotionality
 IRRITATION_BASELINE = {"low": 1, "medium": 0, "high": 0}  # from HEXACO agreeableness
 
@@ -261,7 +279,7 @@ VOICE_RULE = "Keep it realistic and subtle, like a real patient: no acting, no c
 class Signal:
     """One thing the student did that moves the patient's mood, with the words that showed it."""
 
-    kind: str  # empathy, alarm, jargon, repeat, ignored, rushed, hesitant, no_greeting, greeted, name, summary, opened
+    kind: str  # empathy, alarm, jargon, repeat, ignored, abrupt_topic, interrupted, rushed, hesitant, no_greeting, ...
     source: str  # text or voice; video later
     anxiety: int
     irritation: int
@@ -305,6 +323,8 @@ class MoodChange:
         }
 
 
+_TOPICS = {topic: PhraseSet(phrases) for topic, phrases in SENSITIVE_TOPICS.items()}
+_SIGNPOSTS = PhraseSet(SIGNPOSTS)
 # Same spelling as the student's normalized text ("that's" becomes "that"), padded to whole words.
 _MARKERS = [normalize(m) for m in ANSWER_MARKERS]
 _TAGS = tuple(normalize(t).strip() for t in TAG_QUESTIONS)
@@ -449,6 +469,8 @@ class MoodEngine:
         signals = self._detector.detect(question, self._recent)
         if ignored := self._detector.ignored_question(question, last_patient_reply):
             signals.append(self._felt("ignored", "text", ignored, "empathy"))
+        if topic := self._abrupt_topic(question, last_patient_reply):
+            signals.append(self._felt("abrupt_topic", "text", topic, "structure"))
         if heard_ms >= INTERRUPT_MIN_HEARD_MS:
             signals.append(self._felt("interrupted", "voice", f"after {heard_ms / 1000:.1f} s", "empathy"))
         for kind, quote in self._delivery.detect(question, speech_seconds):
@@ -497,6 +519,19 @@ class MoodEngine:
             self._summaries += 1
             signals.append(Signal("summary", "text", -1, -1, phrase, "structure"))
         return signals
+
+    def _abrupt_topic(self, question: str, last_patient_reply: str) -> str:
+        """Return the sensitive topic this question jumps to without warning; empty when it is introduced."""
+        text = normalize(question)
+        topic = next((t for t, phrases in _TOPICS.items() if phrases.first_match(text)), "")
+        if not topic:
+            return ""
+        previous = normalize(self._recent[-1]) if self._recent else ""
+        if _SIGNPOSTS.first_match(text) or _SIGNPOSTS.first_match(previous):
+            return ""
+        if _TOPICS[topic].first_match(previous) or _TOPICS[topic].first_match(normalize(last_patient_reply)):
+            return ""  # a follow-up, or the patient brought it up
+        return topic
 
     @property
     def _patient_name(self) -> PhraseSet:

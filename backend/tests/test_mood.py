@@ -439,3 +439,35 @@ def test_turnPipeline_speech_soundsLikeTheMoodAfterTheQuestion(settings, monkeyp
     assert "Margaret Ellis" in style and "Right now you sound:" in style
     mood = client.get(f"/api/session/{sid}/mood").json()
     assert mood["anxiety"] > mood["baseline"]["anxiety"]
+
+
+def test_update_sensitiveTopicOutOfTheBlue_putsPatientOff(case):
+    downplayer, anxious = engine(case), engine(case, "anxious")
+    change = downplayer.update("Are you sexually active?", 1)
+    assert kinds(change) == ["abrupt_topic"] and change.signals[0].quote == "sexual health"
+    assert downplayer.mood == Mood(0, 1) and change.signals[0].criterion == "structure"
+    anxious.update("Have you ever used cocaine?", 1)
+    assert anxious.mood == Mood(3, 0)
+
+
+def test_update_sensitiveTopicSignposted_noAbruptTopic(case):
+    e = engine(case)
+    assert kinds(e.update("I'd like to ask some personal questions, is that okay? Are you sexually active?", 1)) == []
+    e = engine(case)
+    e.update("I ask all my patients some routine questions about their lifestyle.", 1)
+    assert "abrupt_topic" not in kinds(e.update("Do you use any recreational drugs?", 2))
+
+
+def test_update_followUpOrPatientRaisedIt_noAbruptTopic(case):
+    e = engine(case)
+    assert kinds(e.update("Have you been feeling depressed lately?", 1)) == ["abrupt_topic"]
+    assert "abrupt_topic" not in kinds(e.update("How long have you felt depressed?", 2))
+    e = engine(case)
+    reply = "Honestly, I've been a bit depressed since the divorce."
+    assert "abrupt_topic" not in kinds(e.update("Tell me more about feeling depressed.", 1, last_patient_reply=reply))
+
+
+def test_update_everydayWords_noSensitiveTopic(case):
+    e = engine(case)
+    for i, q in enumerate(["Do you live with your partner?", "What tablets do you take?", "Do you drink alcohol?"]):
+        assert "abrupt_topic" not in kinds(e.update(q, i + 1))

@@ -157,7 +157,7 @@ Humour: {p.humour}.
         f"""# How you talk
 - Reply in 1 to 3 short spoken sentences, sometimes just a few words. Never use lists.
 - Everyday words only: "my chest feels tight", never "angina". If the doctor uses a medical word, ask what it means.
-- Answer only what was asked. A question in other words is still the same question: "any pain", "any problems", "anything wrong" or "how is it" about a part of your body all ask about it, so answer with what you know about it. Small hesitations are fine ("uh", "well").
+- Answer only what was asked. A question in other words is still the same question: "any pain", "any problems", "anything wrong" or "how is it" about a part of your body all ask about it, so answer with what you know about it. Go straight to the answer and skip filler phrases such as "hmm" and "let me think".
 - If the doctor interrupts you, stop and answer the new question.
 - Wait for the doctor to speak first. If they only greet you ("Hello", "Hi Gary"), greet them back in a few words ("Morning, doctor." / "Hello.") and stop there: don't say why you came until they ask.
 - When asked why you came, or what brings you in, say: "{p.opening_line}"

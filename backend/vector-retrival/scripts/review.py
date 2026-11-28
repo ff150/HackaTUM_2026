@@ -7,6 +7,7 @@
 Reading the output: HIT = canned answer from the bank; MISS = would be sent to the external LLM fallback.
 In the scripted review each line is also marked OK / WRONG HIT (clinical error!) / MISSED (safe, lost a hit).
 """
+import os
 import argparse
 import json
 import logging
@@ -109,5 +110,5 @@ if __name__ == "__main__":
     ap.add_argument("--patient", default="case_abdominal_pain_07")
     a = ap.parse_args()
     print("Loading models and case banks (a few seconds)...\n")
-    pipe = build_pipeline(Settings(), QdrantClient(":memory:"), ROOT / "data/cases")
+    pipe = build_pipeline(Settings(), QdrantClient(os.environ.get("PSIM_TEST_QDRANT_URL") or ":memory:"), ROOT / "data/cases")
     sys.exit(interactive(pipe, a.patient) if a.interactive else scripted(pipe))

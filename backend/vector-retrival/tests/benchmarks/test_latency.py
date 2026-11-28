@@ -18,7 +18,7 @@ BUDGET_MS = float(os.environ.get("PSIM_P95_BUDGET_MS", 100))  # hardware-depende
 
 
 def test_p95_total_under_budget():
-    pipe = build_pipeline(Settings(), QdrantClient(":memory:"), ROOT / "data/cases")
+    pipe = build_pipeline(Settings(), QdrantClient(os.environ.get("PSIM_TEST_QDRANT_URL") or ":memory:"), ROOT / "data/cases")
     ev.run(pipe)  # warm-up pass
     totals = sorted(sum(res.timings.values()) for _, res in ev.run(pipe))
     p50, p95 = statistics.median(totals), totals[int(0.95 * (len(totals) - 1))]

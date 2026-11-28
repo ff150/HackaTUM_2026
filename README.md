@@ -48,6 +48,8 @@ The "Voice" picker chooses per interview (`VOICE_PIPELINE` is the default, `ALLO
 
 Both share the case files, the controller, the feedback screen and one budget. Comparing them is the point of having both; see the session details and `python -m app.report`.
 
+Turn-by-turn can play one short hesitation after two seconds of waiting. To enable it for a voice, add an existing recording of that voice saying “Hmm” as `frontend/src/filler-audio/<voice>.wav` and rebuild the frontend. For example, `cedar.wav` is used for sessions spoken with `cedar`, including when the server selects the voice. Without a matching clip, the app shows the thinking indicator. This playback makes no synthesis request.
+
 ## Random patient
 
 "Random patient" asks the server for `case=random&persona=random`: it picks a case and a personality (avoiding the case you just played), logs the pick, and the call screen hides the complaint until the feedback screen, so you find out why they came by asking.

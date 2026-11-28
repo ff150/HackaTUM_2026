@@ -106,3 +106,24 @@ def test_these_questions_are_never_answered_from_the_bank(engine, persona, quest
 def test_an_unknown_patient_is_a_miss_not_an_error(engine):
     assert not engine.has_bank("nobody_stoic")
     assert engine.answer("test", "nobody_stoic", "Do you have a cough?", []) is None
+
+
+# --- the whole turn route: HTTP -> (mocked) STT -> real engine -> (mocked) TTS ------------------------------
+
+
+def test_http_turns_run_the_real_engine_between_stt_and_tts(engine, settings, monkeypatch):
+    from .test_answer_engine import setup, SPEECH
+    from .test_budget import turn, wav
+
+    client, sid, provider, speech = setup(settings, monkeypatch, engine, persona="chatty")
+    sent = []
+    for question in ["Do you have a fever?", "What did the thermometer say?", "What is the capital of France?"]:
+        provider.question = question
+        result = turn(client, sid, wav(2.5)).json()
+        sent.append((question, result))
+    (_, fever), (_, thermometer), (_, miss) = sent
+    done = lambda r: next(e for e in r["events"] if e["type"] == "response.done")
+    assert done(fever)["matched_entry_id"] == "qa_fever" and done(thermometer)["source"] == "vector_db"
+    assert [r["input"] for r in speech.requests] == [  # TTS spoke exactly the approved answers, nothing else
+        next(e["transcript"] for e in r["events"] if e["type"] == "response.output_audio_transcript.done") for _, r in sent[:2]]
+    assert len(provider.replies) == 1 and done(miss).get("source") != "vector_db"  # the miss went to the Realtime model

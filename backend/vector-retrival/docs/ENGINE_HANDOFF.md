@@ -383,9 +383,9 @@ once while online; do not point the cache at a temp directory.
 - `needs_clarification` (an unresolvable "it") is treated as a miss, not a canned "which one do you mean?". Confirm with the owner.
 - The per-session memory is in-process. Several workers each keep their own and rebuild it from `previous_conversation`.
   Embedded Qdrant (`--path`) is for one process; use a server for several.
-- The Qdrant **server** path (payload indexes, filters) is covered by `tests/integration/test_qdrant_server.py`, which only
-  runs when `PSIM_TEST_QDRANT_URL` is set. It has not been run against a server yet. Everything else was tested with
-  in-memory and embedded storage.
+- The Qdrant **server** path was run against the official bare binary (v1.20.2, no Docker; see "Bare server" below):
+  server test, ingest of all 6 patients, CLI queries, the full test suite and the eval, all green except the latency
+  budget. Payload indexes are only active on a server (embedded storage ignores them).
 - The gate score is not calibrated to a probability (the calibrator is the identity), so treat `confidence` as a ranking
   signal, not a percentage.
 - Open decisions from CLAUDE.md §9 still to confirm: `null` for `matched_entry_id`/`confidence` on fallback (implemented),
@@ -400,3 +400,18 @@ uv run python scripts/eval.py                    # precision must stay 1.000
 uv run python scripts/match_review.py            # BAD HITS must be 0
 uv run python scripts/review.py                  # scripted human-readable review of a sample patient
 ```
+
+## Bare server (no Docker)
+
+Download the release for your OS from github.com/qdrant/qdrant/releases (`qdrant-x86_64-unknown-linux-gnu.tar.gz` on Linux),
+unpack, and run the single binary from a directory where it may write `./storage`:
+
+```
+QDRANT__SERVICE__HOST=127.0.0.1 ./qdrant            # REST 6333, gRPC 6334. Keep it on localhost or behind a firewall: no auth by default
+export PSIM_QDRANT_URL=http://127.0.0.1:6333
+uv run python scripts/ingest_cases.py
+PSIM_TEST_QDRANT_URL=$PSIM_QDRANT_URL uv run pytest      # tests and eval then use the server instead of memory
+```
+
+For a long-running server, run the binary under systemd and set an API key (`QDRANT__SERVICE__API_KEY`); the engine
+does not pass one yet (shortcut: add `api_key` to `QdrantClient` in `startup.py` when you enable it).

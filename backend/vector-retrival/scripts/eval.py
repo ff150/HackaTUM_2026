@@ -1,4 +1,5 @@
 """Run data/eval/eval.jsonl through the pipeline: hit precision (primary), hit rate, per-phase p50/p95."""
+import os
 import json
 import logging
 import statistics
@@ -44,7 +45,7 @@ def report(results) -> dict:
 
 
 if __name__ == "__main__":
-    pipe = build_pipeline(Settings(), QdrantClient(":memory:"), ROOT / "data/cases")
+    pipe = build_pipeline(Settings(), QdrantClient(os.environ.get("PSIM_TEST_QDRANT_URL") or ":memory:"), ROOT / "data/cases")
     rep = report(run(pipe))
     print(f"precision={rep['precision']:.3f} hit_rate={rep['hit_rate']:.3f}")
     for w in rep["wrong"]:

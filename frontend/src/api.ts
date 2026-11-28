@@ -43,6 +43,7 @@ export type SessionInfo = {
   mode: Mode;
   pipeline: Pipeline;
   transcribeModel: string;
+  voice?: string; // turn pipeline: the server-selected voice, including overrides
   budget?: BudgetSnapshot; // turn pipeline: the budget when the interview started
   callId?: string; // live pipeline
   transport?: string; // live pipeline, controller mode

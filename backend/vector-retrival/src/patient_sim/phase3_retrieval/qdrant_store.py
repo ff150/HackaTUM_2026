@@ -51,9 +51,6 @@ def ingest(client: QdrantClient, enc: Encoders, patient_id: str, entries: list[d
     (canonical + alt_questions), all sharing the entry's answer. Re-running is idempotent and removed entries disappear.
 
     Slots are derived from each phrasing with the same analyzer used on queries; the phase 4 gate compares the
-    query with the phrasing that matched, so every variant must pass the safety checks on its own text. (canonical + alt_questions), all sharing the entry's answer.
-
-    Slots are derived from each phrasing with the same analyzer used on queries; the phase 4 gate compares the
     query with the phrasing that matched, so every variant must pass the safety checks on its own text.
     """
     ensure_collection(client)

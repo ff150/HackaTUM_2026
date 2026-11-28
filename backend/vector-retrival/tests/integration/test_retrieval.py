@@ -1,3 +1,4 @@
+import os
 import json
 from pathlib import Path
 
@@ -14,7 +15,7 @@ CASE = json.loads((Path(__file__).parents[2] / "data/cases/case_chest_pain_04.js
 
 @pytest.fixture(scope="module")
 def store():
-    enc, client = Encoders(), QdrantClient(":memory:")
+    enc, client = Encoders(), QdrantClient(os.environ.get("PSIM_TEST_QDRANT_URL") or ":memory:")
     ingest(client, enc, CASE["patient_id"], CASE["entries"])
     return enc, client
 

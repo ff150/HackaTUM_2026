@@ -9,6 +9,7 @@ current gate, and for every lost case the STAGE where it was lost: retrieval / s
   uv run python scripts/match_review.py --grade          you judge the arguable / failing cases; your answers override my labels
   --threshold 0.85   gate to compare against
 """
+import os
 import argparse
 import json
 import logging
@@ -119,7 +120,7 @@ def main():
 
     spec, variants = load(a.file)
     print("Loading models and case banks (a few seconds)...\n")
-    pipe = build_pipeline(Settings(gate_threshold=0.0), QdrantClient(":memory:"), ROOT / "data/cases")
+    pipe = build_pipeline(Settings(gate_threshold=0.0), QdrantClient(os.environ.get("PSIM_TEST_QDRANT_URL") or ":memory:"), ROOT / "data/cases")
     rows = [(c, pipe.match(MatchRequest(session_id=f"m{i}", patient_id=spec["patient_id"], current_question=c["query"])))
             for i, c in enumerate(spec["cases"])]
 

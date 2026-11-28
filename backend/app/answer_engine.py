@@ -7,6 +7,11 @@ writes a patient answer: replies come from the bank or from the Realtime fallbac
 
 Kept behind a small Protocol so tests inject a fake and the heavy dependencies (qdrant, fastembed,
 onnxruntime, a 315 MB gate model) are only imported when ANSWER_ENGINE=1.
+
+One authority for disclosure: the case file, through the controller, decides what the patient may say;
+a bank only supplies the words. Each bank entry is tagged with the case fact it tells (vague line or
+full answer, data/fact_maps/<case>.json) and every hit is checked against the controller (bank_verdict),
+so she never holds back what the case allows, and the feedback scores exactly what she said.
 """
 
 from __future__ import annotations
@@ -23,6 +28,8 @@ from .config import BACKEND_DIR, Settings
 log = logging.getLogger("vip")
 
 ENGINE_DIR = BACKEND_DIR / "vector-retrival"
+FACT_MAP_DIR = ENGINE_DIR / "data" / "fact_maps"
+TIERS = ("vague", "full")
 
 
 @dataclass(frozen=True)
@@ -64,6 +71,57 @@ def bank_ids(cases_dir: Path) -> set[str]:
         except (OSError, ValueError, KeyError, TypeError):
             log.warning("answer engine: unreadable case bank %s", f.name)
     return ids
+
+
+@dataclass(frozen=True)
+class FactTag:
+    """What a bank answer tells: one case fact, as its vague line or as (part of) the full answer."""
+    fact: str
+    tier: str  # "vague" | "full"
+
+
+def load_fact_tags(folder: Path = FACT_MAP_DIR) -> dict[str, dict[str, FactTag | None]]:
+    """case id -> bank entry id -> FactTag, or None for an answer that tells no case fact (name, a negative).
+    A case without a readable map keeps the old behaviour: its hits are spoken unchecked."""
+    maps: dict[str, dict[str, FactTag | None]] = {}
+    for f in sorted(folder.glob("*.json")):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            tags = {eid: None if t is None else FactTag(t["fact"], t["tier"]) for eid, t in data["entries"].items()}
+            if any(t is not None and t.tier not in TIERS for t in tags.values()):
+                raise ValueError(f"tier must be one of {TIERS}")
+            maps[data["case_id"]] = tags
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+            log.warning("answer engine: unreadable fact map %s (%s); its hits are spoken unchecked", f.name, e)
+    return maps
+
+
+def bank_verdict(tag: FactTag | None, controller) -> str:
+    """'speak', 'credit' (speak it and count the fact as found) or 'skip' (the Realtime model answers).
+
+    - a vague answer for a fact the controller has unlocked would hold back what she may say: skip
+    - a vague opening story from a persona who volunteers facts would leave them out: skip
+    - a full answer for a fact the controller hasn't unlocked: speak it and count it, so the feedback
+      scores what she said (unless the fact needs an empathic remark first: skip)
+    """
+    if tag is None or controller is None:
+        return "speak"
+    try:
+        fact = controller.case.fact(tag.fact)
+    except KeyError:
+        return "speak"
+    unlocked = tag.fact in controller.unlocked
+    if tag.tier == "vague":
+        if unlocked:
+            return "skip"
+        if fact.category == "presenting_complaint" and controller.persona.volunteers:
+            return "skip"
+        return "speak"
+    if unlocked:
+        return "speak"
+    if fact.needs_empathy and not controller.disclosure.empathy_shown:
+        return "skip"
+    return "credit"
 
 
 class PatientSimEngine:

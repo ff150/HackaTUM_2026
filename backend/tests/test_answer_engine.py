@@ -17,10 +17,11 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import answer_engine, paid_voice, pricing
-from app.answer_engine import EngineAnswer, bank_ids, bank_patient_id, conversation
+from app import answer_engine, feedback, paid_voice, pricing
+from app.answer_engine import EngineAnswer, FactTag, bank_ids, bank_patient_id, bank_verdict, conversation, load_fact_tags
 from app.cases import load_case
 from app.config import REPO_DIR
+from app.controller import ControllerSession
 from app.main import create_app
 
 from .conftest import with_
@@ -173,12 +174,13 @@ def test_the_next_question_sees_the_conversation_so_far(settings, monkeypatch):
 
 
 def test_the_disclosure_controller_still_tracks_a_banked_turn(settings, monkeypatch):
-    engine = FakeEngine({"Have you ever smoked?": hit("Yes, I used to.", "qa_smoking_ever")})
-    client, sid, _, _ = setup(settings, monkeypatch, engine, question="Have you ever smoked?")
+    engine = FakeEngine({"How long did you smoke for?": hit("About thirty years.", "qa_smoking_duration")})
+    client, sid, _, speech = setup(settings, monkeypatch, engine, persona="stoic", question="How long did you smoke for?")
     turn(client, sid, wav(2.5))
     controller = client.app.state.sessions.get(sid).controller
+    assert len(speech.requests) == 1
     assert "smoking" in controller.unlocked  # a later Realtime fallback must not contradict what was said
-    assert controller.last_patient_reply == "Yes, I used to."
+    assert controller.last_patient_reply == "About thirty years."
     assert controller.response_active is False
 
 
@@ -394,3 +396,115 @@ def test_every_persona_has_the_same_questions_except_the_pressing_ones():
     assert ids["stoic"] == ids["chatty"]
     assert ids["brave_face"] - ids["stoic"] == {"qa_fever_pressed", "qa_smoking_pressed"}
     assert ids["stoic"] - ids["brave_face"] == {"qa_smoking_packyears"}
+
+
+# --- one authority: the controller decides what she may say, the bank only words it ---------------------------------
+
+TAGS = load_fact_tags()[CASE]
+
+
+def test_every_bank_answer_has_a_fact_tag():
+    assert set(TAGS) == {e["entry_id"] for p in PERSONAS for e in bank(p)["entries"]}
+
+
+def test_the_fact_tags_name_the_cases_facts():
+    facts = {f.id for f in CASE_FILE.facts}
+    for entry, tag in TAGS.items():
+        assert tag is None or (tag.fact in facts and tag.tier in ("vague", "full")), entry
+
+
+def test_the_vague_entries_are_tagged_vague():
+    for entry, fact_id in VAGUE.items():
+        assert TAGS[entry] == FactTag(fact_id, "vague"), entry
+
+
+@pytest.mark.parametrize("persona", PERSONAS)
+def test_an_answer_tagged_vague_gives_nothing_away(persona):
+    got = answers(persona)
+    for entry, tag in TAGS.items():
+        if tag and tag.tier == "vague" and entry in got:
+            assert not FULL_ONLY.search(got[entry]), f"{persona}/{entry}: {got[entry]!r}"
+
+
+def test_an_unreadable_fact_map_is_skipped(tmp_path):
+    (tmp_path / "broken.json").write_text("{", encoding="utf-8")
+    (tmp_path / "odd.json").write_text(json.dumps({"case_id": "x", "entries": {"a": {"fact": "f", "tier": "maybe"}}}), encoding="utf-8")
+    (tmp_path / "ok.json").write_text(json.dumps({"case_id": "y", "entries": {"a": None, "b": {"fact": "f", "tier": "full"}}}), encoding="utf-8")
+    assert load_fact_tags(tmp_path) == {"y": {"a": None, "b": FactTag("f", "full")}}
+
+
+def test_the_verdict_rules():
+    c = ControllerSession(CASE_FILE, CASE_FILE.persona("stoic"))
+    assert bank_verdict(None, c) == "speak"  # no case fact (name, a negative)
+    assert bank_verdict(FactTag("smoking", "full"), None) == "speak"  # no controller: nothing to check against
+    assert bank_verdict(FactTag("smoking", "vague"), c) == "speak"  # still locked: vague is all she may say
+    assert bank_verdict(FactTag("smoking", "full"), c) == "credit"  # she tells it: count it
+    c.credit("smoking", "test", "item", "q")
+    assert bank_verdict(FactTag("smoking", "vague"), c) == "skip"  # unlocked: vague would hold back
+    assert bank_verdict(FactTag("smoking", "full"), c) == "speak"
+    assert bank_verdict(FactTag("concern", "full"), c) == "skip"  # needs an empathic remark first
+    c.disclosure.empathy_shown = True
+    assert bank_verdict(FactTag("concern", "full"), c) == "credit"
+    chatty = ControllerSession(CASE_FILE, CASE_FILE.persona("chatty"))  # volunteers her tiredness
+    assert bank_verdict(FactTag("cough", "vague"), chatty) == "skip"  # her own story comes from the Realtime model
+    assert bank_verdict(FactTag("smoking", "vague"), chatty) == "speak"
+
+
+def test_a_vague_answer_is_skipped_once_the_case_allows_the_full_one(settings, monkeypatch):
+    # fever opens up on the topic (reveal: on_topic): "a bit hot and cold" would hold back what she may say
+    question = "Have you had a temperature?"
+    engine = FakeEngine({question: hit("I've felt a bit hot and cold.", "qa_fever")})
+    client, sid, provider, speech = setup(settings, monkeypatch, engine, persona="stoic", question=question)
+    result = turn(client, sid, wav(2.5)).json()
+    assert speech.requests == [] and len(provider.replies) == 1 and result["error"] is None
+    skips = [r for r in log_of(settings, sid) if r["kind"] == "engine_skip"]
+    assert [(r["entry_id"], r["fact"], r["tier"]) for r in skips] == [("qa_fever", "fever", "vague")]
+    assert result["budget"]["pending_usd"] == 0  # no speech was bought for the skipped answer
+
+
+def test_a_vague_answer_is_spoken_while_the_fact_is_still_locked(settings, monkeypatch):
+    engine = FakeEngine({"Do you smoke?": hit("Not any more.", "qa_smoking_status")})
+    client, sid, provider, speech = setup(settings, monkeypatch, engine, persona="stoic", question="Do you smoke?")
+    turn(client, sid, wav(2.5))
+    assert provider.replies == [] and [r["input"] for r in speech.requests] == ["Not any more."]
+    assert "smoking" not in client.app.state.sessions.get(sid).controller.unlocked
+
+
+def test_a_full_answer_the_controller_missed_counts_as_found(settings, monkeypatch):
+    question = "Any heart conditions or diabetes?"  # no trigger of the case matches, the bank does
+    engine = FakeEngine({question: hit("Only my blood pressure.", "qa_past_history_detail")})
+    client, sid, provider, speech = setup(settings, monkeypatch, engine, persona="stoic", question=question)
+    turn(client, sid, wav(2.5))
+    assert provider.replies == [] and len(speech.requests) == 1
+    assert "past_history" in client.app.state.sessions.get(sid).controller.unlocked  # later replies build on it
+    records = log_of(settings, sid)
+    (credit,) = [r for r in records if r["kind"] == "controller_bank"]
+    assert credit["unlocked_now"] == [{"fact": "past_history", "via": "bank answer 'qa_past_history_detail'"}]
+    assert credit["question"] == question
+    found, by_item = feedback._found_from_log(records)  # the feedback scores what she said
+    assert found["past_history"]["question"] == question and by_item[credit["item_ids"][0]] == ["past_history"]
+
+
+def test_her_worry_comes_from_the_realtime_model_once_empathy_unlocks_it(settings, monkeypatch):
+    first, empathic = "Is anything worrying you about it?", "That sounds hard. What are you most worried about?"
+    engine = FakeEngine({first: hit("I don't want any fuss.", "qa_concern"), empathic: hit("I don't want any fuss.", "qa_concern")})
+    client, sid, provider, speech = setup(settings, monkeypatch, engine, persona="stoic", question=first)
+    turn(client, sid, wav(2.5))
+    assert [r["input"] for r in speech.requests] == ["I don't want any fuss."] and provider.replies == []  # held
+    provider.question = empathic
+    turn(client, sid, wav(2.5))
+    assert len(speech.requests) == 1 and len(provider.replies) == 1  # the vague line is not repeated
+    assert "concern" in client.app.state.sessions.get(sid).controller.unlocked
+
+
+@pytest.mark.parametrize("persona,banked", [("stoic", True), ("chatty", False)])
+def test_a_persona_who_volunteers_tells_her_own_story(settings, monkeypatch, persona, banked):
+    # chatty brings up her tiredness unasked; the bank's opening line would leave it out
+    question = "What brings you in today?"
+    engine = FakeEngine({question: hit(CASE_FILE.persona(persona).opening_line, "qa_opening")})
+    client, sid, provider, speech = setup(settings, monkeypatch, engine, persona=persona, question=question)
+    turn(client, sid, wav(2.5))
+    if banked:
+        assert len(speech.requests) == 1 and provider.replies == []
+    else:
+        assert speech.requests == [] and len(provider.replies) == 1

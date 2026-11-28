@@ -14,7 +14,7 @@ It only reads the session log, so it works the same for live sessions, bot runs 
 
 | Part | Points | How (all rules, `backend/app/feedback.py`) |
 | --- | --- | --- |
-| History | 40 | Facts the student asked for ÷ all facts; red flags weigh double. Facts the persona volunteers don't count. Found = unlocked by the controller (its log says which question unlocked what). Prompt-mode sessions replay the controller's rules over the questions instead. |
+| History | 40 | Facts the student asked for ÷ all facts; red flags weigh double. Facts the persona volunteers don't count. Found = unlocked by the controller (its log says which question unlocked what), or told by an approved bank answer (turn pipeline with `ANSWER_ENGINE=1`: logged as `controller_bank`; a vague bank line for a fact the case already allows is skipped, so the score always matches what she said). Prompt-mode sessions replay the controller's rules over the questions instead. |
 | Diagnosis | 40 | Ranked top 3: 1st place = full, 2nd = 2/3, 3rd = 1/3; a *close* answer gets half of that; the best placement counts. Matched against the case's `diagnosis_accepts` / `diagnosis_close` / `diagnosis_not` lists. |
 | Communication | 20 | Open questions 6 (40% open of open + closed = full), one question at a time 4, lay language 4 (−1 per medical term used), empathy 3 (any empathic phrase), summary / closing 3 ("summarise", "anything else?"). |
 

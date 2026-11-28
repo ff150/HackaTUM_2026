@@ -45,7 +45,7 @@ CATEGORY_LABELS = {
     "ideas_concerns_expectations": "Ideas, concerns and expectations",
 }
 
-UNLOCK_KINDS = ("controller", "controller_bypassed", "controller_late_transcript")
+UNLOCK_KINDS = ("controller", "controller_bypassed", "controller_late_transcript", "controller_bank")
 
 # --- communication rules ------------------------------------------------------------------
 

@@ -38,7 +38,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from websockets.exceptions import WebSocketException
 
 from . import pricing
-from .answer_engine import AnswerEngine, bank_patient_id, build_engine, speaking_instructions
+from .answer_engine import AnswerEngine, bank_patient_id, bank_verdict, build_engine, load_fact_tags, speaking_instructions
 from .budget import Budget, MICROS
 from .cases import load_case, persona_options, persona_with_traits, scan_cases
 from .config import MODES, Settings
@@ -100,6 +100,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
                engine: AnswerEngine | None = None) -> FastAPI:
     s = settings or Settings.from_env()
     engine = engine if engine is not None else build_engine(s)  # None: every question goes to the Realtime model
+    fact_tags = load_fact_tags() if engine is not None else {}  # what each bank answer tells, checked per hit
     sessions = SessionStore()
     max_age_s = (s.max_session_minutes + 10) * 60  # the browser hangs up at max_session_minutes
 
@@ -409,6 +410,13 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         if hit is None:
             session.log.write("engine_miss", item_id=turn_id, question=question)
             return None
+        # The controller decides what she may say; the bank only words it (answer_engine.bank_verdict).
+        tag = fact_tags.get(session.case.id, {}).get(hit.entry_id)
+        verdict = bank_verdict(tag, session.controller)
+        if verdict == "skip":
+            session.log.write("engine_skip", item_id=turn_id, question=question, entry_id=hit.entry_id,
+                              fact=tag.fact if tag else None, tier=tag.tier if tag else None)
+            return None
         charge = turn + ":tts"
         if budget.reserve_charge(charge, pricing.tts_reservation(s.tts_model)) != "accepted":
             return None  # the Realtime reply was reserved with the turn
@@ -441,6 +449,8 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         session.log.write("reply_usage", response_id=rid, usage={"type": "tts", "seconds": float(seconds)}, usd=micros / MICROS, source="server")
         session.log.write("utterance", who="patient", item_id=iid, response_id=rid, text=hit.reply_text, pipeline="turn",
                           source="vector_db", entry_id=hit.entry_id)
+        if verdict == "credit" and tag and session.controller:
+            session.controller.credit(tag.fact, f"bank answer '{hit.entry_id}'", turn_id, question)
         session.history.append((question, hit.reply_text))
         session.history = session.history[-8:]
         if session.controller:

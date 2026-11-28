@@ -293,6 +293,17 @@ class ControllerSession:
     def unlocked(self) -> list[str]:
         return list(self.disclosure.unlocked)
 
+    def credit(self, fact_id: str, via: str, item_id: str, question: str) -> None:
+        """An approved bank answer told the student this fact. Count it as found, like an unlock, so the
+        feedback scores what was said and later replies may build on it."""
+        if fact_id in self.disclosure.unlocked:
+            return
+        u = Unlock(fact_id, via, self.turn)
+        self.disclosure.unlocked[fact_id] = u
+        self.disclosure.held.pop(fact_id, None)
+        self.log("controller_bank", turn=self.turn, item_ids=[item_id], question=question,
+                 unlocked_now=[{"fact": u.fact, "via": u.via}], unlocked_total=self.unlocked)
+
     # --- events ------------------------------------------------------------------------
 
     def handle(self, event: dict[str, Any]) -> list[dict[str, Any]]:

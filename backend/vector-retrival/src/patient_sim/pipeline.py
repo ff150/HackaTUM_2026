@@ -7,7 +7,9 @@ from patient_sim.config import Settings
 from patient_sim.contracts import MatchRequest, MatchResult
 from patient_sim.phase2_nlu import analyze, is_multi_intent
 from patient_sim.phase3_retrieval.encoders import Encoders
-from patient_sim.phase3_retrieval.query_builder import best_per_entry, search
+from patient_sim.phase3_retrieval.mem_index import MemIndex
+from patient_sim.phase3_retrieval.qdrant_store import COLLECTION
+from patient_sim.phase3_retrieval.query_builder import best_per_entry
 from patient_sim.phase4_gate.calibration import Calibrator
 from patient_sim.phase4_gate.cross_encoder import CrossEncoder
 from patient_sim.phase4_gate.safety_checks import filter_safe
@@ -21,6 +23,7 @@ class Pipeline:
     def __init__(self, settings: Settings, client: QdrantClient, enc: Encoders,
                  gate: CrossEncoder | None, calibrator: Calibrator | None = None, resolver=None):
         self.s, self.client, self.enc, self.gate = settings, client, enc, gate
+        self.index = MemIndex(client) if client.collection_exists(COLLECTION) else None  # request-path search, see mem_index
         self.calibrate = calibrator or Calibrator()
         self.resolver = resolver  # Phase 1 hook: (MatchRequest) -> resolved question | None (needs clarification)
 
@@ -52,7 +55,7 @@ class Pipeline:
             if is_multi_intent(slots):
                 return miss("multi_intent")
             t0 = time.perf_counter()
-            cands = search(self.client, self.enc, req.patient_id, resolved, slots, self.s.top_k); tick("phase3", t0)
+            cands = self.index.search(self.enc, req.patient_id, resolved, slots, self.s.top_k) if self.index else []; tick("phase3", t0)
             t0 = time.perf_counter()
             trace["retrieved"] = list(dict.fromkeys(c.entry_id for c in cands))
             safe = best_per_entry(filter_safe(slots, cands), resolved)[:self.s.max_scored]

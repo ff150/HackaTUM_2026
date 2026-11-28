@@ -60,7 +60,7 @@ Two findings to know:
 
 - **What feels human:** people usually answer within roughly 200 ms. Long pauses break the illusion, as Avelios warned.
 - **How we measure:** at the ear, not on the server (audio streams faster than it plays). Log "student stopped speaking" from a local browser VAD and "first patient audio audible" from the playout queue. Show p50 and p95 from the first prototype on.
-- **Interruptions:** on barge-in, flush playback and send `conversation.item.truncate` with the milliseconds actually played, so the patient remembers only what the student heard.
+- **Interruptions:** over WebRTC the server tracks what was played and truncates unplayed patient audio automatically on barge-in, so the patient remembers only what the student heard ([OpenAI guide](https://developers.openai.com/api/docs/guides/realtime-conversations)). Manual `conversation.item.truncate` is only needed over WebSockets.
 - **Student backchannels:** every loud "uh huh" cancelled the response in both VAD modes in Speko's tests. Keep patient replies to 1–3 sentences so a cancelled reply costs little; test with hesitant real speech.
 - **Loud room:** push-to-talk fallback, which also removes end-of-turn delay entirely.
 - **Cost:** `gpt-realtime-2.1` costs $32 per 1M audio input tokens and $64 per 1M audio output tokens. Keys are capped, so bulk testing runs in text mode.

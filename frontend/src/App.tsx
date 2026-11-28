@@ -558,6 +558,16 @@ export default function App() {
               : "Your turn: ask your next question.";
 
   const showFeedback = session && feedbackSession === session.sessionId && (status === "ended" || status === "error") && lines.length > 0;
+  // after a consultation the page shows only its feedback; "Back to start" returns to the setup and mic check
+  const reviewing = Boolean(showFeedback);
+
+  function backToStart() {
+    setFeedbackSession(null);
+    setLines([]);
+    setStatus("idle");
+    setError("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
   return (
     <div className={`app${busy ? " is-live" : ""}`}>
@@ -592,7 +602,14 @@ export default function App() {
           </details>
         )}
 
-        {!busy ? (
+        {reviewing ? (
+          <div className="review-bar">
+            <span className="muted small">Consultation with {patientName} ended.</span>
+            <button type="button" className="btn btn-ghost btn-small" onClick={backToStart}>
+              ← Back to start
+            </button>
+          </div>
+        ) : !busy ? (
           <section className="card setup">
             <div className="setup-intro">
               <h1>{status === "ended" || status === "error" ? "Start another consultation" : "Take a history"}</h1>
@@ -880,11 +897,18 @@ export default function App() {
         {error && !(budget?.cutoff && error === BUDGET_STOP) && <p className="alert error">{error}</p>}
 
         {showFeedback && session && (
-          <Feedback
-            sessionId={session.sessionId}
-            accessCode={config?.access_code_required ? accessCode : ""}
-            llmEnabled={!!config?.feedback_llm}
-          />
+          <>
+            <Feedback
+              sessionId={session.sessionId}
+              accessCode={config?.access_code_required ? accessCode : ""}
+              llmEnabled={!!config?.feedback_llm}
+            />
+            <div className="buttons">
+              <button type="button" className="btn btn-primary" onClick={backToStart}>
+                Back to start
+              </button>
+            </div>
+          </>
         )}
 
         {busy && showMood && session && <MoodMeter sessionId={session.sessionId} onHide={() => toggleMood(false)} />}
@@ -904,7 +928,7 @@ export default function App() {
           </section>
         )}
 
-        {((busy && showTranscript) || (!busy && lines.length > 0)) && (
+        {((busy && showTranscript) || (!busy && !reviewing && lines.length > 0)) && (
           <section className="card chat">
             <div className="card-head">
               <h2>Conversation</h2>
@@ -920,10 +944,11 @@ export default function App() {
             <div className="chat-scroll" ref={chatRef}>
               {lines.length === 0 && <p className="empty">The conversation appears here as you talk.</p>}
               {lines.map((l) => {
-                // controller mode: the patient doesn't answer these (room noise, "okay", "thank you")
+                // controller mode: the patient doesn't answer these (room noise, "okay", "thank you"), so they aren't shown
                 const ignored = session?.mode === "controller" && l.who === "student" && l.status === "done" && isNoise(l.text);
+                if (ignored) return null;
                 return (
-                  <div key={l.id} className={`msg ${l.who} ${l.status}${ignored ? " ignored" : ""}`}>
+                  <div key={l.id} className={`msg ${l.who} ${l.status}`}>
                     {l.who === "patient" && <span className="avatar sm">{patientInitials}</span>}
                     <div className="bubble">
                       {l.text || (
@@ -933,7 +958,6 @@ export default function App() {
                           <i />
                         </span>
                       )}
-                      {ignored && <span className="tag">ignored as noise</span>}
                       {l.who === "patient" &&
                         (() => {
                           const meta = replyMeta(conv?.replyStats(l.id) ?? null);
@@ -951,7 +975,7 @@ export default function App() {
           </section>
         )}
 
-        {!busy && (
+        {!busy && !reviewing && (
           <details className="card panel">
             <summary>
               <MicIcon size={18} /> Microphone &amp; headphones check

@@ -22,6 +22,10 @@ describe("describeSignals", () => {
     expect(describeSignals([{ kind: "interrupted", quote: "after 2.4 s" }])).toBe('Cut the patient off: "after 2.4 s"');
   });
 
+  it("names a question about the patient's worries", () => {
+    expect(describeSignals([{ kind: "ice", quote: "most concerned" }])).toBe('Asked about their worries: "most concerned"');
+  });
+
   it("names the sensitive topic that came without warning", () => {
     expect(describeSignals([{ kind: "abrupt_topic", quote: "sexual health" }])).toBe(
       'Sensitive topic without warning: "sexual health"',

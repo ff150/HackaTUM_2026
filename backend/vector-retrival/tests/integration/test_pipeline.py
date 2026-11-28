@@ -53,9 +53,9 @@ def test_no_gate_means_miss(pipe):
 
 
 def test_error_degrades_to_miss(pipe):
-    pipe.client, saved = None, pipe.client
+    pipe.index, saved = object(), pipe.index  # request path searches the in-memory index (mem_index.py)
     try:
         r = ask(pipe, "Do you smoke?")
     finally:
-        pipe.client = saved
+        pipe.index = saved
     assert not r.hit and r.route_reason == "error"

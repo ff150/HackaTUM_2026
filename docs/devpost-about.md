@@ -40,25 +40,41 @@ Avelios asked for a virtual patient that behaves like that. So we built one.
 
 **2. Personalities**
 
-- Six HEXACO personality traits per persona (honesty, emotionality, extraversion, agreeableness, conscientiousness, openness), following the method of the paper [*Patients with Personality*](https://arxiv.org/abs/2606.17441).
-- Plus humour, speaking style, language level and a voice.
-- Kept separate from the medicine, so one case can be played by many different people.
+- **Six HEXACO traits** per persona (honesty, emotionality, extraversion, agreeableness, conscientiousness, openness), each low, medium or high, following the method of the paper [*Patients with Personality*](https://arxiv.org/abs/2606.17441).
+- **How they talk:** humour, speaking style, language level (CEFR) and their own voice.
+- **What they do with the facts:**
+  - some bring things up unasked (the chatty one mentions she's been tired)
+  - some play facts down or deny them (the brave face "felt a bit warm" with a fever of 38.6 °C)
+- **Kept separate from the medicine,** so one case can be played by many different people. In the app you can pick a patient, get a random one, or tweak a personality before the call.
 
 **3. Selective disclosure**
 
-- A rule-based controller on our server checks every question and unlocks only the facts that were asked for.
-- Only unlocked facts reach the AI voice. The rest never leaves the server.
+- **A rule-based controller** on our server reads every question and decides which facts are unlocked:
+  - a general question gets the vague answer, a specific one the full answer
+  - follow-ups like "Since when?" are understood from the question before
+  - red flags only come out when asked for
+  - the patient's real worries need an empathic remark first ("That sounds hard…")
+- **The AI never sees the whole case.** Only unlocked facts reach it, as private notes; the rest never leaves the server, not even to the browser.
+- **The same rules drive the feedback,** so the score counts exactly what the student found.
 
 **4. Two ways to talk**
 
-- **Live call:** one WebRTC call to OpenAI's Realtime speech-to-speech model. Natural, fast, and you can interrupt.
-- **Turn by turn:** we transcribe the question and look it up in a bank of approved answers (Qdrant with embeddings + BM25, safety checks, and a cross-encoder that would rather miss than guess). A match is spoken directly; anything else goes to the AI model.
+- **Live call:** one WebRTC call to OpenAI's Realtime speech-to-speech model. Our server listens in on a side channel, unlocks facts mid-call and books the cost. Natural, fast, and you can interrupt.
+- **Turn by turn:**
+  - the browser records the question and we transcribe it
+  - we look it up in a bank of approved, persona-specific answers: Qdrant with embeddings + BM25, safety checks (negation, left/right, who, when), and a cross-encoder that would rather miss than guess
+  - a match is spoken as written, in the persona's voice
+  - anything else is answered by a small text model that only knows the unlocked facts, then spoken
+  - each bank answer is tagged with the fact it reveals, so the controller stays the one authority on what the patient may say
+  - works on networks that block WebRTC
 
 **5. The rest**
 
 - FastAPI backend, React + TypeScript frontend, works on a phone.
-- A budget ledger that reserves every paid call before it happens.
-- 250+ automated tests, and a bot that runs several spoken interviews at once.
+- Feedback by rules (instant and free), plus an AI coach with a strict JSON schema.
+- A budget ledger that reserves every paid call before it happens, with a hard cap.
+- Deployed on our own server: every push to main is tested, packaged and deployed by GitHub Actions, with automatic rollback.
+- 330+ automated tests, and a bot that runs several spoken interviews at once.
 
 ## Challenges we ran into
 
@@ -66,6 +82,7 @@ Avelios asked for a virtual patient that behaves like that. So we built one.
 - **Fast vs natural.** The live call answers in about 2 seconds. Our first turn-by-turn version took 5–7. Timing every step, we found a whole second lost just closing a connection.
 - **Two systems, two opinions.** At first the answer bank and the controller disagreed: the patient said "a bit hot and cold" while the score credited a 38.6 °C fever. Now the controller decides, and the bank only provides the words.
 - **Believable, not textbook.** Real patients say "four days or so", mention allergies only when asked, and come in because their daughter nagged them. The diagnosis still has to be findable.
+- **Works on my machine.** The tests passed on the full repo, but the server package was missing the engine's code, so a deploy failed (and rolled back by itself). Now the CI checks the exact package the server gets.
 
 ## Accomplishments that we're proud of
 

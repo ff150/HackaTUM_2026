@@ -42,7 +42,7 @@ Examples for case 1: "angina" first = 40; "GERD, angina" = 27; "heart attack" fi
 ## Case file fields
 
 ```json
-"diagnosis": "Stable angina pectoris",
+"diagnosis": "New-onset exertional angina (suspected stable angina)",
 "diagnosis_accepts": ["angina", "stable angina", "exertional angina"],
 "diagnosis_close": ["coronary artery disease", "heart attack", "unstable angina"],
 "diagnosis_not": ["unstable", "prinzmetal"]

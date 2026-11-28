@@ -7,8 +7,8 @@
   "_diagnosis_scoring": "Feedback scoring of the student's ranked guesses (docs/feedback.md). Mentor check pending.",
   "diagnosis_accepts": ["atrial fibrillation", "af", "afib", "a fib", "paroxysmal af", "paroxysmal atrial fibrillation"],
   "diagnosis_close": ["atrial flutter", "arrhythmia*", "irregular heart*", "palpitation*", "svt", "supraventricular tachycardia", "ectopic*", "heart block", "hyperthyroid*", "overactive thyroid"],
-  "setting": "GP practice, routine appointment",
-  "life_story": "Robert worked as an electrician for forty years and retired two years ago. He lives with his wife Ewa in a semi-detached house with a big vegetable garden. He cycles with a club every Sunday, sometimes eighty kilometres, and likes to fix things for the neighbours.",
+  "setting": "GP practice, his routine annual blood pressure review",
+  "life_story": "Robert worked as an electrician for forty years and retired two years ago. He lives with his wife Ewa in a semi-detached house with a big vegetable garden. He cycles with a club every Sunday, sometimes eighty kilometres, takes his granddaughter Zosia to school twice a week and is always fixing something for the neighbours.",
   "sources": [
     {"id": "nhs_af", "name": "NHS.uk – Atrial fibrillation", "url": "https://www.nhs.uk/conditions/atrial-fibrillation/", "licence": "OGL v3.0",
      "used_for": "the symptoms, the 999 warning signs (incl. stroke signs), triggers and risk factors (alcohol, caffeine, endurance cycling, high blood pressure, thyroid), stroke as a complication (Information from the NHS website is licensed under the Open Government Licence v3.0)"},
@@ -45,7 +45,7 @@
       "style": "plain",
       "voice": "cedar",
       "speaking_style": "Methodical and matter-of-fact, likes numbers and wants to understand how things work. Mentions his smartwatch readings and asks sensible questions back.",
-      "opening_line": "My watch keeps telling me my heart rhythm is off. I thought I'd better have it checked.",
+      "opening_line": "Blood pressure check, as usual. But while I'm here: my watch keeps telling me my heart rhythm is off.",
       "example_lines": [
         {"text": "It hasn't been, that in particular hasn't been too worrying.", "source": "primock57:day3_consultation10_patient.TextGrid#37"}
       ],
@@ -65,7 +65,7 @@
       "style": "reserved",
       "voice": "echo",
       "speaking_style": "Gruff and economical with words. Only here because his wife insisted, shrugs things off and plays down how much wine he drinks.",
-      "opening_line": "My wife sent me. Says my heart's been doing a little dance.",
+      "opening_line": "Just the blood pressure. Well, my wife says I should mention my heart's been doing a little dance.",
       "example_lines": [
         {"text": "Not that I know of, no.", "source": "primock57:day2_consultation04_patient.TextGrid#106"},
         {"text": "No, no. I'm fine.", "source": "primock57:day4_consultation03_patient.TextGrid#122 (excerpt)"}
@@ -127,9 +127,9 @@
       "sources": ["nhs_af", "nhs_af:999", "vip_team"],
       "label": "breathing and dizziness during the episodes",
       "category": "history_present_illness",
-      "truth": "A bit short of breath and lightheaded during episodes; has never fainted",
+      "truth": "A bit short of breath and lightheaded during episodes; struggling to keep up on club rides lately; has never fainted",
       "vague": "I feel a bit off when it happens.",
-      "full": "I get a bit short of breath and lightheaded while it's going on. Never passed out though.",
+      "full": "I get a bit short of breath and lightheaded while it's going on, and I've been dropping off the back of the club ride. Never passed out though.",
       "reveal": "on_topic",
       "topics": ["breath*", "puff*", "dizz*", "lightheaded", "light headed", "faint*", "pass* out", "passed out"],
       "red_flag": true,
@@ -206,7 +206,7 @@
       "category": "social_history",
       "truth": "Four strong coffees a day",
       "vague": "I like my coffee.",
-      "full": "Four strong ones a day. Forty years on building sites, it's a habit.",
+      "full": "Four strong ones a day. Forty years on building sites, it's a habit. I did wonder if it's the coffee.",
       "reveal": "on_topic",
       "topics": ["coffee*", "caffeine", "tea", "energy drink*"],
       "good_question": "How much coffee or tea do you drink?"
@@ -222,6 +222,29 @@
       "reveal": "on_topic",
       "topics": ["smok*", "cigarette*", "cigs", "tobacco", "vape*"],
       "good_question": "Do you smoke?"
+    },
+    {
+      "id": "sleep",
+      "sources": ["nhs_af:risk", "vip_team"],
+      "label": "sleep and snoring",
+      "category": "systems_review",
+      "truth": "Snores loudly; Ewa says he sometimes stops breathing at night; dozes off after lunch (possible sleep apnoea, a risk factor for AF)",
+      "vague": "I sleep alright.",
+      "full": "Ewa says I snore like a tractor, and sometimes I stop breathing. I nod off after lunch too.",
+      "triggers": ["snor*", "sleep*", "stop breathing", "daytime", "doze*", "nod off", "tired*"],
+      "good_question": "How are you sleeping? Do you snore, or feel sleepy in the day?"
+    },
+    {
+      "id": "allergies",
+      "sources": ["vip_team"],
+      "label": "allergies",
+      "category": "allergies",
+      "truth": "No known allergies",
+      "vague": "No.",
+      "full": "None that I know about.",
+      "reveal": "on_topic",
+      "topics": ["allerg*"],
+      "good_question": "Do you have any allergies?"
     },
     {
       "id": "family",

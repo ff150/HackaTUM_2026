@@ -120,9 +120,10 @@ def test_report_from_controller_log(case, tmp_path):
     records = [json.loads(line) for line in log.path.read_text(encoding="utf-8").splitlines()]
     r = build_feedback(case, case.persona("downplayer"), records, ["stable angina", "GERD"])
     assert r["facts_source"] == "controller_log"
-    # 11 facts, red flags weigh double: total weight 13; found smoking (1) + radiation (2) = 3
+    # red flags weigh double; found smoking (1) + radiation (2) = 3
+    total_weight = sum(2 if f.red_flag else 1 for f in case.facts)
     assert r["history"]["found"] == 2 and r["history"]["red_flags_found"] == 1
-    assert r["score"]["history"] == round(40 * 3 / 13)
+    assert r["score"]["history"] == round(40 * 3 / total_weight)
     assert r["score"]["diagnosis"] == 40
     assert r["score"]["total"] == r["score"]["history"] + r["score"]["diagnosis"] + r["score"]["communication"]
     smoking = next(f for f in r["facts"] if f["id"] == "smoking")
@@ -220,7 +221,7 @@ def test_coach_calls_the_model_once_per_guesses(settings):
     assert body["enabled"] is True and body["cached"] is False and body["model"] == "gpt-5-mini"
     assert [x["id"] for x in body["rubric"]] == ["opening", "empathy"]  # rubric order, unknown ids dropped
     assert body["diagnosis"][0]["verdict"] == "correct"
-    assert "Correct diagnosis: Stable angina pectoris" in calls[0]["input"][1]["content"]
+    assert "Correct diagnosis: New-onset exertional angina" in calls[0]["input"][1]["content"]
     again = c.post(f"/api/session/{SID}/feedback/llm", json={"diagnosis": ["stable angina"]}).json()
     assert again["cached"] is True and len(calls) == 1
     assert c.get("/api/budget").json()["spent_usd"] == 0.000081

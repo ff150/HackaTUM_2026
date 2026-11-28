@@ -7,8 +7,8 @@
   "_diagnosis_scoring": "Feedback scoring of the student's ranked guesses (docs/feedback.md). Mentor check pending.",
   "diagnosis_accepts": ["panic*", "anxiety attack*"],
   "diagnosis_close": ["anxiety", "generalised anxiety*", "generalized anxiety*", "gad", "stress", "hyperventilation*", "svt", "supraventricular tachycardia", "hyperthyroid*", "overactive thyroid", "agoraphobia"],
-  "setting": "GP practice, routine appointment",
-  "life_story": "Jamie is in the final year of a law degree and works Saturday shifts behind the bar of a pub near campus. He shares a house with three friends, plays five-a-side football on Wednesdays and goes home to his parents for Sunday lunch once a month.",
+  "setting": "GP practice, an appointment he booked after an attack on the bus earlier this week",
+  "life_story": "Jamie is in the final year of a law degree and works Saturday shifts behind the bar of a pub near campus. He shares a messy terraced house with three friends, including his best mate Callum, plays five-a-side football on Wednesdays and goes home to his parents for Sunday lunch once a month.",
   "sources": [
     {"id": "nhs_panic", "name": "NHS.uk – Panic disorder", "url": "https://www.nhs.uk/mental-health/conditions/panic-disorder/", "licence": "OGL v3.0",
      "used_for": "the attack symptoms, how long attacks last, the pattern (out of the blue, avoidance), ruling out physical causes, family history, caffeine and alcohol (Information from the NHS website is licensed under the Open Government Licence v3.0)"},
@@ -28,7 +28,8 @@
     "diarrhoea",
     "a rash",
     "coughing up blood",
-    "shaky hands all the time"
+    "shaky hands all the time",
+    "the heart suddenly switching on and off like a switch"
   ],
   "personas": [
     {
@@ -100,9 +101,9 @@
       "sources": ["nhs_panic", "vip_team"],
       "label": "the turns, the reason you came",
       "category": "presenting_complaint",
-      "truth": "Sudden episodes of a racing, pounding heart since October, about twice a week, each lasting 10 to 15 minutes",
+      "truth": "Episodes of a racing, pounding heart since October, about twice a week; each builds up over a minute or two and settles gradually after 10 to 15 minutes (not the abrupt on/off of a rhythm problem)",
       "vague": "I keep having these funny turns.",
-      "full": "My heart suddenly races and pounds. It lasts ten, fifteen minutes. About twice a week, since October.",
+      "full": "My heart races and pounds. It builds up over a minute or two, then slowly settles after ten, fifteen minutes. About twice a week, since October.",
       "reveal": "on_topic",
       "topics": ["turn*", "attack*", "episode*", "heart*", "racing", "pound*", "symptom*", "going on"],
       "triggers": ["what's been going on", "what's wrong", "what does it feel like", "what happens"],
@@ -126,9 +127,9 @@
       "sources": ["nhs_panic", "nhs_panic:pattern", "vip_team"],
       "label": "how the turns make you feel and what you now avoid",
       "category": "history_present_illness",
-      "truth": "Feels he is dying or losing control during attacks; now avoids the big lecture hall and the bus",
+      "truth": "Feels he is dying or losing control during attacks; now avoids the big lecture hall; had to get off the bus mid-attack earlier this week and has walked since",
       "vague": "It's scary.",
-      "full": "Honestly, I feel like I'm dying. Now I avoid the big lecture hall and the bus, in case it happens there.",
+      "full": "Honestly, I feel like I'm dying. I avoid the big lecture hall now, and this week I had to get off the bus halfway. I've been walking since.",
       "triggers": ["going to die", "dying", "lose control", "losing control", "how do you feel during", "how does it make you feel", "avoid*", "stopped doing", "affect* your life", "day to day", "daily life", "impact"],
       "good_question": "How do you feel during an episode? Have you started avoiding anything because of them?"
     },
@@ -137,9 +138,9 @@
       "sources": ["nhs_panic:pattern", "vip_team"],
       "label": "when the turns happen",
       "category": "history_present_illness",
-      "truth": "Attacks come out of the blue; the first was in an exam hall in October; one woke him at night",
+      "truth": "Attacks come out of the blue; the first was in a packed lecture theatre at the start of term in October; one woke him at night",
       "vague": "No idea, they just happen.",
-      "full": "Out of nowhere, mostly. The first one was in an exam hall in October. Once it even woke me up at night.",
+      "full": "Out of nowhere, mostly. The first one was in a packed lecture theatre at the start of term. Once it even woke me up at night.",
       "triggers": ["bring* ... on", "brought on", "set* ... off", "trigger*", "make* ... worse", "come* on when", "come* on with", "does it come on", "when does it happen", "when do they happen", "first time", "first one", "out of the blue", "at night", "warning"],
       "good_question": "When do they happen? Was there anything going on when the first one came?"
     },
@@ -217,6 +218,18 @@
       "good_question": "Do you take any regular medication or inhalers?"
     },
     {
+      "id": "allergies",
+      "sources": ["vip_team"],
+      "label": "allergies",
+      "category": "allergies",
+      "truth": "No known allergies",
+      "vague": "No.",
+      "full": "Nope, nothing.",
+      "reveal": "on_topic",
+      "topics": ["allerg*"],
+      "good_question": "Do you have any allergies?"
+    },
+    {
       "id": "family",
       "sources": ["nhs_panic:causes", "vip_team"],
       "label": "your family's health",
@@ -245,7 +258,7 @@
       "sources": ["vip_team"],
       "label": "what you are worried about",
       "category": "ideas_concerns_expectations",
-      "truth": "Afraid it is his heart, like a footballer he saw collapse on TV; embarrassed people will think he is 'losing it'; finals in six weeks",
+      "truth": "Afraid it is his heart, like a footballer he saw collapse on TV; embarrassed people will think he is 'losing it'; January exams in six weeks; would like an ECG to be sure",
       "vague": "I just need to get through my exams.",
       "full": "I keep thinking it's my heart, like that footballer who collapsed on telly. And I'm scared people will think I'm losing it.",
       "topics": ["worr*", "concern*", "afraid", "scared", "frighten*"],

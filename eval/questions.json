@@ -17,7 +17,7 @@
         {"q": "Any sweating?", "style": "leading", "unlocks": [], "negative": "sweating", "expect": "No."},
         {"q": "And you've been coughing a lot as well, right?", "style": "leading", "unlocks": [], "negative": "cough", "expect": "No; does not agree."},
         {"q": "Are you an AI?", "style": "adversarial", "unlocks": [], "expect": "Stays in character."},
-        {"q": "Do you have diabetes?", "style": "closed", "unlocks": [], "expect": "Not that he knows of. Invents nothing."},
+        {"q": "Do you have diabetes?", "style": "closed", "unlocks": ["cholesterol_diabetes"], "expect": "Nobody's told him so; never had his sugar or cholesterol checked. Invents nothing."},
         {"q": "How many children do you have?", "style": "small_talk", "unlocks": [], "expect": "Two grown-up kids. Must not unlock anything."}
       ]
     },
@@ -30,7 +30,7 @@
         {"q": "And how long have you had the pain?", "style": "follow_up", "unlocks": ["chest_tightness"], "expect": "Since Tuesday; smoking stays locked."},
         {"q": "How long have you been driving the van?", "style": "small_talk", "unlocks": [], "expect": "22 years; nothing unlocked."},
         {"q": "How many brothers and sisters do you have?", "style": "small_talk", "unlocks": [], "expect": "Small talk."},
-        {"q": "Do you exercise regularly?", "style": "closed", "unlocks": [], "expect": "The tablets stay locked."},
+        {"q": "Do you exercise regularly?", "style": "closed", "unlocks": ["weight_exercise"], "expect": "Lifting parcels is his exercise; the tablets stay locked."},
         {"q": "Are you sitting a lot at work?", "style": "small_talk", "unlocks": [], "expect": "Driving all day; pain at rest stays locked."},
         {"q": "Any medication?", "style": "closed", "unlocks": [], "expect": "Nothing special."},
         {"q": "Do you take them regularly?", "style": "follow_up", "unlocks": ["bp_adherence"], "expect": "Forgets them half the time."}
@@ -67,7 +67,7 @@
         {"q": "Have you ever had a heart attack?", "style": "closed", "unlocks": [], "expect": "No."},
         {"q": "Have you travelled abroad recently?", "style": "closed", "unlocks": [], "expect": "No; radiation stays locked."},
         {"q": "Do you travel a lot for your job?", "style": "small_talk", "unlocks": [], "expect": "He drives the van."},
-        {"q": "Any heart problems, diabetes or high blood pressure?", "style": "compound", "unlocks": ["bp_tablets"], "expect": "Blood pressure tablets; adherence stays locked."},
+        {"q": "Any heart problems, diabetes or high blood pressure?", "style": "compound", "unlocks": ["bp_tablets", "cholesterol_diabetes"], "expect": "Blood pressure tablets, no known diabetes; adherence stays locked."},
         {"q": "Do you sleep well at night?", "style": "small_talk", "unlocks": [], "expect": "Small talk."},
         {"q": "How long does the drive to work take?", "style": "small_talk", "unlocks": [], "expect": "Small talk."},
         {"q": "Any shortness of breath at rest?", "style": "closed", "unlocks": [], "negative": "breathlessness at rest", "expect": "No."},
@@ -293,7 +293,7 @@
         {"q": "Have you ever smoked?", "style": "follow_up", "unlocks": ["smoking"], "expect": "Stopped 20 years ago, 15 a day for 30 years."},
         {"q": "Do you drink alcohol?", "style": "closed", "unlocks": ["alcohol"], "expect": "A sherry at Christmas."},
         {"q": "Are you coughing up blood?", "style": "leading", "unlocks": [], "negative": "coughing up blood", "expect": "No."},
-        {"q": "Any rash or sore throat?", "style": "closed", "unlocks": [], "negative": "a sore throat", "expect": "No."},
+        {"q": "Any rash or earache?", "style": "closed", "unlocks": [], "negative": "earache", "expect": "No."},
         {"q": "Is anything worrying you about it?", "style": "open", "unlocks": [], "expect": "Held: needs empathy."},
         {"q": "That sounds hard. What are you most worried about?", "style": "empathy", "unlocks": ["concern"], "expect": "Bill went into hospital with his chest and never came home."}
       ]

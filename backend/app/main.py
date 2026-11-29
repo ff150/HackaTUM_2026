@@ -131,10 +131,11 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         warmup = None
-        if s.tts_warmup and engine is not None and s.budget_api_key:
+        if s.tts_warmup and s.tts_cache and "turn" in s.allowed_pipelines and engine is not None and s.budget_api_key:
             async def warm() -> None:  # in the background: the server answers while the clips are made
                 try:
-                    done = await turns.warm_up(scan_cases(s.cases_dir)[0])
+                    case = await asyncio.to_thread(load_case, s.cases_dir, "cough_and_fever")
+                    done = await turns.warm_up([case])
                     log.info("tts warm-up finished: %s", done)
                 except Exception:
                     log.exception("tts warm-up failed")
@@ -142,6 +143,8 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         yield
         if warmup and not warmup.done():
             warmup.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await warmup
         # Server shutting down (or --reload): close the sidebands and let them log it.
         tasks = [t for t in (x.sideband_task for x in sessions.all()) if t and not t.done()]
         for session in sessions.all():

@@ -18,8 +18,10 @@ import base64
 import logging
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
+from contextlib import nullcontext
 from dataclasses import dataclass
+from itertools import product
 from typing import Any
 from weakref import WeakValueDictionary
 
@@ -29,9 +31,10 @@ from fastapi import HTTPException
 from . import pricing
 from .answer_engine import AnswerEngine, FactTag, bank_patient_id, bank_spoken_text, bank_texts, bank_verdict, conversation, speaking_instructions, text_llm
 from .budget import MICROS, Budget
+from .cases import Case
 from .config import Settings
-from .mood import Mood
 from .controller import ControllerSession, answer_question, is_noise, normalize
+from .mood import LEVEL_MAX, Mood
 from .paid_voice import speak, transcribe, transcription_charge, transcription_reservation
 from .prompt import build_instructions, full_answer, transcription_hint
 from .sessions import Session
@@ -78,6 +81,7 @@ class TurnPipeline:
         self._warmed = float("-inf")
         self.cache = TtsCache(s.tts_cache_dir or s.log_dir / "tts_cache") if s.tts_cache else None
         self._learning: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+        self._speech_locks: WeakValueDictionary[tuple[str, str, str], asyncio.Lock] = WeakValueDictionary()
 
     def ready(self) -> str | None:
         """Why this server cannot run turns (a configuration problem), or None."""
@@ -226,40 +230,73 @@ class TurnPipeline:
         style = self.speaking_style(session.persona, session.controller)
         voice = self.s.voice or session.persona.voice
         cache = self.cache if approved else None
-        hit = cache.get(self.s.tts_model, voice, style, text) if cache else None
-        if hit:
-            audio, seconds = hit
-            micros = 0  # nothing was bought: the stored clip is free
-            self.budget.settle(turn + ":tts", 0, {"type": "tts", "model": self.s.tts_model, "tts_seconds": float(seconds),
-                                                  "chars": len(text), "cached": True})
-            if on_audio:
-                await on_audio(base64.b64decode(audio)[WAV_HEADER:])
-        else:
-            async with asyncio.timeout(22):
-                audio, seconds = await speak(self.http, self.s, text, voice, style, on_audio)
-            micros = pricing.tts_micros(self.s.tts_model, seconds)
-            self.budget.settle(turn + ":tts", micros, {"type": "tts", "model": self.s.tts_model, "tts_seconds": float(seconds), "chars": len(text)})
-            if cache:
-                cache.put(self.s.tts_model, voice, style, text, audio)
+        lock = self._speech_locks.setdefault((voice, style, text), asyncio.Lock()) if cache else nullcontext()
+        async with lock:
+            hit = cache.get(self.s.tts_model, voice, style, text) if cache else None
+            if hit:
+                audio, seconds = hit
+                micros = 0  # nothing was bought: the stored clip is free
+                self.budget.settle(turn + ":tts", 0, {"type": "tts", "model": self.s.tts_model, "tts_seconds": float(seconds),
+                                                      "chars": len(text), "cached": True})
+                if on_audio:
+                    await on_audio(base64.b64decode(audio)[WAV_HEADER:])
+            else:
+                async with asyncio.timeout(22):
+                    audio, seconds = await speak(self.http, self.s, text, voice, style, on_audio)
+                micros = pricing.tts_micros(self.s.tts_model, seconds)
+                self.budget.settle(turn + ":tts", micros, {"type": "tts", "model": self.s.tts_model, "tts_seconds": float(seconds), "chars": len(text)})
+                if cache:
+                    cache.put(self.s.tts_model, voice, style, text, audio)
         timing["tts_ms"] = round((time.perf_counter() - t0) * 1000)
         timing["tts_cached"] = bool(hit)
         return (None if on_audio else audio), seconds, micros
 
-    async def warm_up(self, cases: list) -> dict[str, int]:
-        """Speak every bank answer of these cases' personas once per likely opening mood, and store it.
-        Paid (one TTS call per missing answer), booked to the budget; stops quietly when the budget cannot cover another."""
-        done = {"spoken": 0, "cached": 0, "failed": 0}
+    async def warm_up(self, cases: list[Case]) -> dict[str, int]:
+        """Cache each bank answer in the supplied cases for the enabled interview modes."""
         if self.cache is None or self.engine is None:
+            return {"spoken": 0, "cached": 0, "failed": 0}
+
+        jobs: dict[tuple[str, str, str], None] = {}
+        levels = range(LEVEL_MAX + 1)
+        for case in cases:
+            for persona in case.personas:
+                patient_id = bank_patient_id(case.id, persona.id)
+                if not self.engine.has_bank(patient_id):
+                    continue
+                styles = []
+                if "controller" in self.s.allowed_modes:
+                    controller = ControllerSession(case, persona, delivery="instructions", log=lambda *a, **k: None)
+                    start = controller.mood.mood
+                    styles.append(self.speaking_style(persona, controller))
+                    styles.append(self.speaking_style(persona, controller, Mood(start.anxiety, max(start.irritation, 1))))
+                    styles.extend(self.speaking_style(persona, controller, Mood(*state))
+                                  for state in product(levels, levels, (False, True)))
+                if "prompt" in self.s.allowed_modes:
+                    styles.append(self.speaking_style(persona, None))
+                voice = self.s.voice or persona.voice
+                texts = bank_texts(patient_id)
+                for style in styles:
+                    for text in texts:
+                        jobs[(voice, style, text)] = None
+        return await self.warm_jobs(jobs)
+
+    async def warm_jobs(self, jobs: Iterable[tuple[str, str, str]]) -> dict[str, int]:
+        """Cache selected (voice, style, text) clips through the shared budget."""
+        done = {"spoken": 0, "cached": 0, "failed": 0}
+        cache = self.cache
+        if cache is None:
             return done
+        model = self.s.tts_model
+        reservation = pricing.tts_reservation(model)
         gate = asyncio.Semaphore(4)
 
-        async def one(style: str, voice: str, text: str) -> None:
-            if self.cache.has(self.s.tts_model, voice, style, text):
-                done["cached"] += 1
-                return
-            charge = f"warmup:{uuid.uuid4().hex}"
-            async with gate:
-                if self.budget.reserve_charge(charge, pricing.tts_reservation(self.s.tts_model)) != "accepted":
+        async def one(voice: str, style: str, text: str) -> None:
+            async with gate, self._speech_locks.setdefault((voice, style, text), asyncio.Lock()):
+                if await asyncio.to_thread(cache.get, model, voice, style, text) is not None:
+                    done["cached"] += 1
+                    return
+                charge = f"warmup:{uuid.uuid4().hex}"
+                if self.budget.reserve_charge(charge, reservation) != "accepted":
                     done["failed"] += 1
                     return
                 try:
@@ -271,26 +308,12 @@ class TurnPipeline:
                         self.budget.settle(charge, 0)  # refused outright: nothing was spent
                     done["failed"] += 1
                     return
-                self.budget.settle(charge, pricing.tts_micros(self.s.tts_model, seconds),
-                                   {"type": "tts", "model": self.s.tts_model, "tts_seconds": float(seconds), "chars": len(text), "warmup": True})
-                self.cache.put(self.s.tts_model, voice, style, text, audio)
+                self.budget.settle(charge, pricing.tts_micros(model, seconds),
+                                   {"type": "tts", "model": model, "tts_seconds": float(seconds), "chars": len(text), "warmup": True})
+                cache.put(model, voice, style, text, audio)
                 done["spoken"] += 1
 
-        jobs = []
-        for case in cases:
-            for persona in case.personas:
-                patient_id = bank_patient_id(case.id, persona.id)
-                if not self.engine.has_bank(patient_id):
-                    continue
-                opening = ControllerSession(case, persona, delivery="instructions", log=lambda *a, **k: None)
-                start = opening.mood.mood
-                # her mood is part of how a clip sounds (and of its cache key): the one she starts in, and the
-                # slightly reserved one most interviews reach within a question or two
-                moods = [start, Mood(start.anxiety, max(start.irritation, 1))]
-                styles = dict.fromkeys(self.speaking_style(persona, opening, m) for m in moods)
-                voice = self.s.voice or persona.voice
-                jobs.extend(one(style, voice, text) for style in styles for text in bank_texts(patient_id))
-        await asyncio.gather(*jobs)
+        await asyncio.gather(*(one(*job) for job in jobs))
         return done
 
     # --- the turn ------------------------------------------------------------------------------

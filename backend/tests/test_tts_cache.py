@@ -1,21 +1,27 @@
 """The spoken-answer cache: an approved answer is synthesised once, then read from disk (no OpenAI call, no charge)."""
 
+import asyncio
 import base64
 import json
+from itertools import product
+from unittest.mock import Mock
 from uuid import uuid4
 
 import httpx
 import pytest
 
 from app import answer_engine, paid_voice
-from app.answer_engine import bank_texts
+from app.answer_engine import bank_spoken_text, bank_texts
 from app.budget import Budget
-from app.cases import scan_cases
+from app.cases import load_case, scan_cases
+from app.controller import ControllerSession
+from app.main import create_app
+from app.mood import LEVEL_MAX, Mood
 from app.tts_cache import TtsCache
 from app.turn_pipeline import TurnPipeline
 
 from .conftest import with_
-from .test_answer_engine import CASE, PERSONAS, FakeEngine, Speech, by_type, hit, setup
+from .test_answer_engine import BANKS, CASE, FakeEngine, Speech, by_type, hit, setup
 from .test_budget import Provider, start, turn, wav
 
 QUESTION = "How long have you had the cough?"
@@ -112,22 +118,69 @@ def pipeline(settings, speech, engine=None):
     return TurnPipeline(settings, budget, engine or FakeEngine(), {}, httpx.MockTransport(speech.handler)), budget
 
 
-def expected_clips():
-    return sum(len(bank_texts(f"{CASE}_{p}")) for p in PERSONAS)
+async def test_startup_warms_only_margaret_in_the_background(settings, monkeypatch):
+    warming = asyncio.Event()
+    stopped = asyncio.Event()
+
+    async def warm_up(self, cases):
+        assert [case.id for case in cases] == [CASE]
+        assert {(p.name, p.age) for p in cases[0].personas} == {("Margaret Ellis", 71)}
+        warming.set()
+        try:
+            await stopped.wait()
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(TurnPipeline, "warm_up", warm_up)
+    app = create_app(with_(settings, tts_warmup=True), engine=FakeEngine())
+    async with app.router.lifespan_context(app):
+        await asyncio.wait_for(warming.wait(), timeout=5)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            assert (await client.get("/api/health")).status_code == 200
+        assert not stopped.is_set()
+    assert stopped.is_set()
 
 
 async def test_warm_up_speaks_every_bank_answer_once_and_a_second_run_is_free(settings, monkeypatch):
+    monkeypatch.setattr("tests.test_answer_engine.SPEECH", b"\x01\x00" * 240)
     speech = Speech(Provider(monkeypatch))
-    turns, budget = pipeline(settings, speech)
-    cases = scan_cases(settings.cases_dir)[0]
-    first = await turns.warm_up(cases)
-    assert first["failed"] == 0 and first["spoken"] == len(speech.requests) > 0
-    assert len({r["voice"] for r in speech.requests}) >= 2  # each persona in her own voice
-    spent = budget.snapshot()["spent_usd"]
-    assert spent > 0  # it is paid, and booked
-    second = await turns.warm_up(cases)
-    assert second["spoken"] == 0 and second["cached"] == first["spoken"] and len(speech.requests) == first["spoken"]
-    assert budget.snapshot()["spent_usd"] == spent
+    turns, _ = pipeline(settings, speech)
+    budget = Mock(spec=Budget)
+    budget.reserve_charge.return_value = "accepted"
+    turns.budget = budget
+    case = load_case(settings.cases_dir, CASE)
+    expected = set()
+    for persona, voice, count in (("stoic", "sage", 64), ("chatty", "shimmer", 70), ("brave_face", "coral", 66)):
+        patient = case.persona(persona)
+        entries = json.loads((BANKS / f"{CASE}_{persona}.json").read_text(encoding="utf-8"))["entries"]
+        texts = {bank_spoken_text(entry["pre_generated_answer"]).strip() for entry in entries}
+        assert len(texts) == count
+        controller = ControllerSession(case, patient, delivery="instructions", log=lambda *a, **k: None)
+        levels = range(LEVEL_MAX + 1)
+        styles = {turns.speaking_style(patient, controller, Mood(*state)) for state in product(levels, levels, (False, True))}
+        styles.add(turns.speaking_style(patient, None))
+        expected.update((voice, style, text) for style, text in product(styles, texts))
+
+    first = await turns.warm_up([case])
+    assert first == {"spoken": 10_200, "cached": 0, "failed": 0}
+    assert {(r["voice"], r["instructions"], r["input"]) for r in speech.requests} == expected
+    assert {r["model"] for r in speech.requests} == {"gpt-4o-mini-tts"}
+    clips = list(turns.cache.folder.glob("*.wav"))
+    assert len(clips) == len(expected) == len(speech.requests)
+    assert budget.reserve_charge.call_count == budget.settle.call_count == len(expected)
+
+    await turns.aclose()
+    turns, _ = pipeline(settings, speech)
+    turns.budget = budget
+    second = await turns.warm_up([case])
+    assert second == {"spoken": 0, "cached": len(expected), "failed": 0}
+    assert len(speech.requests) == len(expected)
+    assert budget.reserve_charge.call_count == budget.settle.call_count == len(expected)
+
+    clips[0].write_bytes(b"truncated")
+    assert await turns.warm_up([case]) == {"spoken": 1, "cached": len(expected) - 1, "failed": 0}
+    assert len(speech.requests) == len(expected) + 1
+    await turns.aclose()
 
 
 async def test_warm_up_only_touches_cases_that_have_a_bank(settings, monkeypatch):
@@ -139,32 +192,37 @@ async def test_warm_up_only_touches_cases_that_have_a_bank(settings, monkeypatch
 
 async def test_warm_up_stops_when_the_budget_cannot_cover_more(settings, monkeypatch):
     speech = Speech(Provider(monkeypatch))
-    turns, _ = pipeline(with_(settings, budget_opening_usd="20"), speech)
+    turns, _ = pipeline(with_(settings, budget_opening_usd="20", allowed_modes=("prompt",)), speech)
     result = await turns.warm_up(scan_cases(settings.cases_dir)[0])
     assert result["spoken"] == 0 and result["failed"] > 0 and speech.requests == []
 
 
 async def test_a_refused_clip_is_counted_and_not_charged(settings, monkeypatch):
     speech = Speech(Provider(monkeypatch), status=400)
-    turns, budget = pipeline(settings, speech)
+    turns, budget = pipeline(with_(settings, allowed_modes=("prompt",)), speech)
     result = await turns.warm_up(scan_cases(settings.cases_dir)[0])
     assert result["spoken"] == 0 and result["failed"] > 0
     assert budget.snapshot()["spent_usd"] == 0 and budget.snapshot()["pending_usd"] == 0
 
 
-def test_a_warmed_clip_is_what_the_first_real_turn_plays(settings, monkeypatch):
+@pytest.mark.parametrize("voice", ["", "onyx"])
+def test_a_warmed_clip_is_what_the_first_patient_turn_plays(settings, monkeypatch, voice):
     """The opening mood's clip must be the one a first question asks for, or the warm-up buys nothing."""
-    import asyncio
-    engine = FakeEngine({QUESTION: hit(next(iter(bank_texts(f"{CASE}_chatty"))))})
+    settings = with_(settings, voice=voice)
+    bank_id = f"{CASE}_chatty"
+    text = next(iter(bank_texts(bank_id)))
+    engine = FakeEngine({QUESTION: hit(text)}, banks={bank_id})
+    monkeypatch.setattr("app.turn_pipeline.bank_texts", lambda _: [text])
     provider = Provider(monkeypatch)
     speech = Speech(provider)
-    turns, _ = pipeline(settings, speech, engine)
+    turns, budget = pipeline(settings, speech, engine)
     asyncio.run(turns.warm_up(scan_cases(settings.cases_dir)[0]))
+    assert budget.snapshot()["spent_usd"] > 0
     warmed = len(speech.requests)
     client, sid, _, live = setup(settings, monkeypatch, engine)
     result = turn(client, sid, wav(2.5)).json()
     assert result["error"] is None and live.requests == [], "the first turn spoke again: the warm-up style differs from the live one"
-    assert warmed > 0
+    assert warmed > 0 and {request["voice"] for request in speech.requests} == {voice or "shimmer"}
 
 
 def test_a_streamed_turn_plays_a_stored_clip_and_a_miss_is_stored_while_streaming(settings, monkeypatch):

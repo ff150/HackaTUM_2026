@@ -53,7 +53,7 @@ class Settings:
     fallback_model: str = "gpt-4.1-mini"  # turn pipeline: answers what the bank cannot (needs a price in text_llm.RATES)
     tts_cache: bool = True  # TTS_CACHE=0 turns the spoken-answer cache off
     tts_cache_dir: Path | None = None  # empty: <LOG_DIR>/tts_cache
-    tts_warmup: bool = False  # TTS_WARMUP=1: speak every bank answer once at startup (paid, once; later starts are free)
+    tts_warmup: bool = False  # TTS_WARMUP=1: cache Margaret Ellis's bank audio at startup (bills missing clips)
     vad_threshold: float = 0.8
     vad_prefix_ms: int = 300
     vad_silence_ms: int = 900  # pause that ends the student's question; 500 cut students off mid-sentence

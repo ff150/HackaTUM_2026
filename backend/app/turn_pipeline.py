@@ -332,7 +332,7 @@ class TurnPipeline:
 
     async def run(self, session: Session, turn_id: str, turn: str, audio: bytes, seconds: Any,
                   on_audio: Callable[[bytes], Awaitable[None]] | None = None,
-                  on_events: Callable[[list[dict]], None] | None = None) -> dict[str, Any]:
+                  on_events: Callable[[list[dict]], None] | None = None, heard_ms: int = 0) -> dict[str, Any]:
         """`turn` is the id reserve() returned. Result: {"events", "audio", "error"}. With on_audio the reply's PCM goes
         there as it is spoken and "audio" is None; with on_events the transcript and the start of the reply go there as soon
         as they exist, and "events" holds only the rest."""
@@ -360,6 +360,8 @@ class TurnPipeline:
         started = {"stt"}
         try:
             if controller:
+                if heard_ms > 0:  # the student cut in on her reply: the mood judges it (mood.INTERRUPT_MIN_HEARD_MS)
+                    controller.handle({"type": "conversation.item.truncated", "audio_end_ms": heard_ms})
                 # The whole recording counts as the question's speech (the student's pace, mood.py).
                 controller.handle({"type": "input_audio_buffer.speech_stopped",
                                    "audio_start_ms": 0, "audio_end_ms": round(float(seconds) * 1000)})

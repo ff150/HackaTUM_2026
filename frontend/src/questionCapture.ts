@@ -46,6 +46,7 @@ export async function captureQuestions(
     onSpeaking: (speaking: boolean) => void;
     onError: () => void;
     shouldCapture?: () => boolean;
+    onLevel?: (rms: number) => void; // every 20 ms frame, also while shouldCapture says no
   },
 ): Promise<() => void> {
   const ctx = source.context as AudioContext;
@@ -59,6 +60,11 @@ export async function captureQuestions(
   });
   const vad = new QuestionVad(opts);
   node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+    if (opts.onLevel) {
+      let energy = 0;
+      for (const sample of data) energy += sample * sample;
+      opts.onLevel(Math.sqrt(energy / data.length));
+    }
     if (opts.shouldCapture?.() === false) return;
     const wasReady = vad.ready;
     const wasSpeaking = vad.speaking;

@@ -62,7 +62,7 @@ def session_config(
                     # prompt mode: the model answers by itself. controller mode: the controller
                     # decides what the patient knows and sends response.create.
                     "create_response": mode == "prompt",
-                    "interrupt_response": True,
+                    "interrupt_response": s.live_interrupt_response,
                 },
             },
             # The voice is fixed once the patient has spoken, so it belongs here.

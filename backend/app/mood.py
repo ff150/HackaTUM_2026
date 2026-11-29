@@ -19,7 +19,11 @@ from .feedback import JARGON
 
 LEVEL_MAX = 4
 RECENT_QUESTIONS = 12  # a question that repeats one of these counts as asked again
-_REPEAT_LEAD_IN = re.compile(r"^ (?:asking again|let me ask again|i'll ask again) ")
+# Words a student puts in front of a question they are asking again; any number of them are ignored
+# when comparing, but only at the start ("has it returned again?" keeps its "again").
+_REPEAT_LEAD_IN = re.compile(
+    r"^ (?:(?:asking again|let me ask again|i'll ask again|what did you say|what was that|say that again|"
+    r"i didn't catch that|sorry|so|wait|um|uh|er|okay|ok|well|pardon|hang on|hold on|excuse me) )+")
 # A worried patient who keeps feeling unheard gets frustrated rather than ever more scared: from this
 # anxiety level on, what would worry him more makes him irritated instead (first listening test).
 FRUSTRATED_AT = 3
@@ -85,10 +89,13 @@ SLOW_FACTOR = 0.6  # this much slower than his own median pace
 SLOW_WORDS_PER_SECOND = 1.3
 SLOW_MIN_WORDS = 6
 
-# Cutting the patient off while he speaks (Calgary-Cambridge: let the patient complete statements
-# without interruption). Only in the live call; the turn pipeline has no barge-in. Below this much
-# heard audio both simply started at once. A first guess: tune it with real sessions.
-INTERRUPT_MIN_HEARD_MS = 1500
+# Cutting the patient off while she speaks (Calgary-Cambridge: let the patient complete statements
+# without interruption). Both pipelines report it (live: the server; turn: the browser, X-Heard-Ms).
+# Once she has said three words (at a conversational ~2.5 words a second) it counts and she gets angry,
+# whoever she is; before that both simply started at once. A first guess: tune it with real sessions.
+INTERRUPT_MIN_WORDS = 3
+INTERRUPT_WORDS_PER_SECOND = 2.5
+INTERRUPT_MIN_HEARD_MS = round(INTERRUPT_MIN_WORDS / INTERRUPT_WORDS_PER_SECOND * 1000)
 
 # Sensitive topics (Calgary-Cambridge: signposting transitions). Asked out of the blue they embarrass
 # or put off the patient. Fine: a signpost in this or the last question ("I'd like to ask some personal
@@ -476,11 +483,11 @@ class TextSignals:
     @staticmethod
     def _is_repeat(text: str, recent_questions: Iterable[str]) -> bool:
         """Compare normalized question words after stripping explicit repetition lead-ins."""
-        words = set(_REPEAT_LEAD_IN.sub("", text).split())
+        words = set(_REPEAT_LEAD_IN.sub(" ", text).split())
         if len(words) < 3:
             return False
         for previous in recent_questions:
-            old = set(_REPEAT_LEAD_IN.sub("", normalize(previous)).split())
+            old = set(_REPEAT_LEAD_IN.sub(" ", normalize(previous)).split())
             if old and len(words & old) / len(words | old) >= 0.8:
                 return True
         return False
@@ -571,8 +578,8 @@ class MoodEngine:
             signals.append(self._felt("ignored", "text", ignored, "empathy"))
         if topic := self._abrupt_topic(question, last_patient_reply):
             signals.append(self._felt("abrupt_topic", "text", topic, "structure"))
-        if heard_ms >= INTERRUPT_MIN_HEARD_MS:
-            signals.append(self._felt("interrupted", "voice", f"after {heard_ms / 1000:.1f} s", "empathy"))
+        if heard_ms >= INTERRUPT_MIN_HEARD_MS and (not last_patient_reply or len(last_patient_reply.split()) >= INTERRUPT_MIN_WORDS):
+            signals.append(Signal("interrupted", "voice", 0, 1, f"after {heard_ms / 1000:.1f} s", "empathy"))  # angry, not just worried
         for kind, quote in self._delivery.detect(question, speech_seconds):
             signals.append(self._felt(kind, "voice", quote, "verbal expression"))
         signals += self._rapport(question)

@@ -83,6 +83,14 @@ def test_update_repeatMatching_stripsPriorLeadInButKeepsAgainInsideQuestion(case
     assert "repeat" in kinds(e.update("Has it returned?", 3))
 
 
+def test_update_repeatFillerLeadIns_stillCountAsRepeat(case):
+    e = engine(case)
+    e.update("Have you had a temperature?", 1)
+
+    assert "repeat" in kinds(e.update("So, sorry, have you had a temperature?", 2))
+    assert "repeat" in kinds(e.update("Wait, what did you say? Have you had a temperature?", 3))
+
+
 def test_update_manySignals_moveOneStepAtMost(case):
     e = engine(case)
     e.update("Is it your heart? Have you had angina?", 1)
@@ -426,14 +434,16 @@ def test_update_cutInAfterSeconds_countsAsInterrupted(case):
     downplayer, anxious = engine(case), engine(case, "anxious")
     change = downplayer.update("Do you smoke?", 1, heard_ms=2400)
     assert kinds(change) == ["interrupted"] and change.signals[0].quote == "after 2.4 s"
-    assert downplayer.mood == Mood(0, 1)  # the downplayer feels brushed off
+    assert downplayer.mood == Mood(0, 1)  # cut off after three words: she gets angry
+    start = anxious.mood
     anxious.update("Do you smoke?", 1, heard_ms=2400)
-    assert anxious.mood == Mood(3, 0)  # the worrier feels unheard and gets more worried
+    assert anxious.mood == Mood(start.anxiety, start.irritation + 1)  # the worrier too
 
 
 def test_update_bothStartAtOnceOrNotCutOff_noInterrupted(case):
     e = engine(case)
-    assert "interrupted" not in kinds(e.update("Do you smoke?", 1, heard_ms=600))
+    assert "interrupted" not in kinds(e.update("Do you smoke?", 1, heard_ms=1100))  # fewer than three words said
+    assert "interrupted" in kinds(engine(case).update("Do you smoke?", 1, heard_ms=1200))  # three words
     assert "interrupted" not in kinds(e.update("Do you drink?", 2))
 
 

@@ -7,7 +7,7 @@ import { captureQuestions } from "./questionCapture";
 import { connectTurn } from "./turnCall";
 import { Conversation } from "./turns";
 
-const players = vi.hoisted(() => [] as Array<{ push: ReturnType<typeof vi.fn>; finish: ReturnType<typeof vi.fn>; started: boolean }>);
+const players = vi.hoisted(() => [] as Array<{ push: ReturnType<typeof vi.fn>; finish: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; started: boolean }>);
 vi.mock("./pcmPlayer", () => ({
   PcmPlayer: class {
     started = false;
@@ -18,7 +18,9 @@ vi.mock("./pcmPlayer", () => ({
       }
     });
     finish = vi.fn();
-    stop = vi.fn();
+    stop = vi.fn(() => { this.started = false; });
+    playedMs = vi.fn(() => 2400);
+    get playing() { return this.started; }
     close = vi.fn();
     constructor(private cb: { onStart: () => void; onEnd: () => void }) {
       players.push(this);
@@ -130,6 +132,7 @@ async function setup(hasClip = true) {
   return {
     player: () => players[0], sendAudio: () => onAudio(new Uint8Array(2)),
     sendEvents: (events: TurnResult["events"]) => onEvents(events), speak, stopFiller, stopCapture, samples, conv, request, onError,
+    capture,
     repeatQuestion: () => capture.onQuestion(CLIP),
     beginQuestion() {
       capture.onSpeaking(true);
@@ -244,6 +247,47 @@ describe("turn-by-turn reply latency and filler", () => {
     expect(session.stopFiller).toHaveBeenCalledOnce();
     expect(session.onError).toHaveBeenCalledExactlyOnceWith("Connection lost");
     expect(session.player().push).not.toHaveBeenCalled();
+    session.close();
+  });
+});
+
+describe("speaking over the patient", () => {
+  it("stops her at once on a loud, sustained voice and sends the question once the server is free", async () => {
+    const session = await setup();
+    const turn = session.beginQuestion();
+    session.sendAudio();
+    expect(session.player().push).toHaveBeenCalledOnce();
+    session.capture.onReady?.(0.02); // loud = 0.05
+    for (let i = 0; i < 7; i++) session.capture.onLevel?.(0.1);
+    expect(session.player().stop).toHaveBeenCalledTimes(1); // only beginQuestion's re-arm so far
+    session.capture.onLevel?.(0.1);
+    expect(session.player().stop).toHaveBeenCalledTimes(2);
+
+    session.sendAudio(); // chunks still streaming in are dropped
+    expect(session.player().push).toHaveBeenCalledOnce();
+
+    vi.mocked(submitQuestion).mockClear();
+    session.capture.onQuestion({ ...CLIP, turnId: "question-2" }); // the server is still busy: it waits
+    expect(submitQuestion).not.toHaveBeenCalled();
+    session.request.resolve(REPLY);
+    await turn;
+    expect(submitQuestion).toHaveBeenCalledOnce();
+    expect(vi.mocked(submitQuestion).mock.calls[0][5]).toBe(2400); // what she had said when the student cut in
+    session.close();
+  });
+
+  it("ignores a quiet or short sound while she speaks", async () => {
+    const session = await setup();
+    const turn = session.beginQuestion();
+    session.sendAudio();
+    session.capture.onReady?.(0.02);
+    for (let i = 0; i < 20; i++) session.capture.onLevel?.(0.03); // above the voice threshold, below loud
+    for (let i = 0; i < 7; i++) session.capture.onLevel?.(0.1);
+    session.capture.onLevel?.(0.01); // a cough, not speech
+    for (let i = 0; i < 7; i++) session.capture.onLevel?.(0.1);
+    expect(session.player().stop).toHaveBeenCalledTimes(1);
+    session.request.resolve(REPLY);
+    await turn;
     session.close();
   });
 });

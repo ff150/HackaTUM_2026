@@ -313,9 +313,11 @@ VOICE_IRRITATION = {
 }
 VOICE_OPENED = "Now softer and slower, as if admitting something kept to yourself."
 # Each sentence has its own feeling too, not only the mood (first listening test: "Angina?" sounded unsurprised).
+# Only in short replies: on longer sentences it slowed the chatty one down and stressed odd words (TTS compare).
 VOICE_SENTENCE = (
-    "Let each sentence carry its own feeling: puzzled and a little drawn out when you ask back or say no to "
-    "something you don't know (\"Nooo?\"), a small sigh before admitting something."
+    "In very short replies or questions back, let the feeling show: puzzled and a little drawn out when you "
+    "say no to something you don't know (\"Nooo?\"), a small sigh before admitting something. "
+    "Longer sentences: a steady pace and normal word stress, never stretch or stress single words."
 )
 VOICE_RULE = "Keep it realistic, like a real patient: no crying or shouting, but sighs and a raised voice are fine when annoyed."
 

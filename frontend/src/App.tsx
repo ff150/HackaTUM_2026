@@ -865,7 +865,7 @@ export default function App() {
                 <span>Body language (camera)</span>
                 <select value={bodyLanguage ? "on" : "off"} onChange={(e) => toggleBodyLanguage(e.target.value === "on")}>
                   <option value="off">Off</option>
-                  <option value="on">On: eye contact and nods, video stays in the browser</option>
+                  <option value="on">On</option>
                 </select>
               </label>
               {config?.access_code_required && (

@@ -490,3 +490,43 @@ def test_update_everydayWords_noSensitiveTopic(case):
     e = engine(case)
     for i, q in enumerate(["Do you live with your partner?", "What tablets do you take?", "Do you drink alcohol?"]):
         assert "abrupt_topic" not in kinds(e.update(q, i + 1))
+
+
+# --- found in the first listening test ------------------------------------------------------------
+
+def test_ignoredQuestion_patientOnlyInvitesTheNextQuestion_notIgnored(case):
+    e = engine(case, "anxious")
+    change = e.update("What brings you in today, Mr Holt?", 1,
+                      last_patient_reply="Morning. Yeah, that's fine. What do you want to know?")
+    assert kinds(change) == ["name"] and e.mood == Mood(1, 0)
+
+
+def test_update_askingAboutHisWorries_calmsAndAnswersHisQuestion(case):
+    e = engine(case, "anxious")
+    change = e.update("What are you most concerned about?", 1, last_patient_reply="It's my chest. Is it bad, doctor?")
+    assert kinds(change) == ["ice"] and e.mood == Mood(1, 0)
+
+
+def test_update_worrierAtHighAnxiety_getsFrustratedNotMoreScared(case):
+    e = engine(case, "anxious")
+    e.mood = Mood(3, 0)
+    e.update("Do you smoke?", 1, last_patient_reply="Is it bad, doctor?")
+    assert e.mood == Mood(3, 1)
+    e.update("Could this be a heart attack?", 2)  # a real fright still frightens him
+    assert e.mood.anxiety == 4
+
+
+def test_update_rapportAlone_calmsAWorrierOnlyAStepBelowBaseline(case):
+    e = engine(case, "anxious")  # baseline anxiety 2
+    for i, q in enumerate(["What brings you in today, Mr Holt?", "So to sum up, chest tightness?",
+                           "To sum up, four days?"]):
+        e.update(q, i + 1)
+    assert e.mood.anxiety == 1
+
+
+def test_update_sameQuestionMuchLater_stillCountsAsRepeat(case):
+    e = engine(case)
+    e.update("Okay, do you have chest pain?", 1)
+    for i, q in enumerate(["Since when?", "Where exactly?", "Does it come and go?", "Do you smoke?", "Do you drink?"]):
+        e.update(q, i + 2)
+    assert "repeat" in kinds(e.update("Do do you have chest pain?", 7))

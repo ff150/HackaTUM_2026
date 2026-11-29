@@ -14,7 +14,7 @@
   "sources": [
     {"id": "avelios_slides", "name": "Avelios challenge slides, hackaTUM 2026", "licence": "provided to participants for the challenge",
      "used_for": "the patient and complaint (tight chest on the stairs at the depot, wife made him come), and the answers for smoking, medication and the arm"},
-    {"id": "vip_team", "name": "VIP team draft (mentor check pending)", "licence": "own work",
+    {"id": "vip_team", "name": "VIP team", "licence": "own work",
      "used_for": "diagnosis, setting, the other facts and their wording, negatives, triggers, persona details"},
     {"id": "pwp", "name": "Patients With Personality (PWP)", "url": "https://arxiv.org/abs/2606.17441", "licence": "paper, method only",
      "used_for": "the HEXACO trait model behind the personas"},
@@ -137,7 +137,7 @@
       "truth": "No pain at rest, never lasting more than a few minutes",
       "vague": "No, not like that.",
       "full": "Never when I'm sitting. Never longer than a few minutes.",
-      "triggers": ["at rest", "resting", "when sitting", "while sitting", "sitting still", "sitting down", "lying down", "wake* you", "how long does it last", "how long does the pain last", "how long do ... last", "episodes last", "last more than", "last longer than", "longer than ... minutes", "more than 20 minutes", "more than twenty minutes"],
+      "triggers": ["at rest", "resting", "get it when you rest", "have it when you rest", "happen when you rest", "happens when you rest", "come on when you rest", "comes on when you rest", "even when you rest", "when sitting", "while sitting", "sitting still", "sitting down", "lying down", "wake* you", "how long does it last", "how long does the pain last", "how long do ... last", "episodes last", "last more than", "last longer than", "longer than ... minutes", "more than 20 minutes", "more than twenty minutes"],
       "not_with": ["breath*", "breathless*", "heart rate", "blood pressure"],
       "red_flag": true,
       "good_question": "Do you ever get it at rest, or for longer than 15 to 20 minutes?"

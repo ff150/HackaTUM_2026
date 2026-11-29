@@ -16,7 +16,7 @@
      "used_for": "patient-worded symptoms, triggers (coffee, alcohol, fatty food, being overweight, smoking, ibuprofen), the see-a-GP warning signs, pharmacy treatment (Information from the NHS website is licensed under the Open Government Licence v3.0)"},
     {"id": "pwp", "name": "Patients With Personality (PWP)", "url": "https://arxiv.org/abs/2606.17441", "licence": "paper, method only",
      "used_for": "the HEXACO trait model behind the personas"},
-    {"id": "vip_team", "name": "VIP team (fictional details and clinical choices, mentor check pending)", "licence": "own work",
+    {"id": "vip_team", "name": "VIP team (fictional details and clinical choices)", "licence": "own work",
      "used_for": "name, life story, setting, the patient's wording, which listed symptoms are present or absent, triggers"},
     {"id": "primock57", "name": "PriMock57 mock GP consultations (Babylon Health)", "url": "https://github.com/babylonhealth/primock57", "licence": "CC BY 4.0",
      "used_for": "verbatim patient utterances as the personas' example lines (transcript file and interval in each line's source)"},

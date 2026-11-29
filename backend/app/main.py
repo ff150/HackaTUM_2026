@@ -113,7 +113,18 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        warmup = None
+        if s.tts_warmup and engine is not None and s.budget_api_key:
+            async def warm() -> None:  # in the background: the server answers while the clips are made
+                try:
+                    done = await turns.warm_up(scan_cases(s.cases_dir)[0])
+                    log.info("tts warm-up finished: %s", done)
+                except Exception:
+                    log.exception("tts warm-up failed")
+            warmup = asyncio.create_task(warm())
         yield
+        if warmup and not warmup.done():
+            warmup.cancel()
         # Server shutting down (or --reload): close the sidebands and let them log it.
         tasks = [t for t in (x.sideband_task for x in sessions.all()) if t and not t.done()]
         for session in sessions.all():
@@ -304,6 +315,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         slog = SessionLog(s.log_dir, sid)
         session = Session(sid, the_case, the_persona, mode, slog, transcribe_model=TRANSCRIBE_MODEL)
         session.info["pipeline"] = "turn"
+        session.info["custom_wording"] = bool(set(override) - {"voice"})
         slog.write(
             "session_started",
             case=the_case.id,
@@ -346,9 +358,13 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
                 call = await create_call(client, s, the_case, the_persona, mode, instructions, sdp_offer)
         except RealtimeError as e:
             log.error("realtime call failed: %s", e)
+            if e.status >= 500 or "<html" in e.body[:500].lower():  # OpenAI's own outage page: no use showing it
+                raise HTTPException(502, f"OpenAI's voice service didn't answer ({e.status}), even on a second try. That's on "
+                                         "OpenAI's side: try again in a moment, or switch to the turn-by-turn voice.")
             raise HTTPException(502, f"OpenAI rejected the session ({e.status}): {_redact(e.body[:1000])}")
         except httpx.HTTPError as e:
-            raise HTTPException(502, f"Could not reach OpenAI: {type(e).__name__}")
+            raise HTTPException(502, f"Could not reach OpenAI ({type(e).__name__}), even on a second try: try again in a "
+                                     "moment, or switch to the turn-by-turn voice.")
 
         sid = new_session_id()
         slog = SessionLog(s.log_dir, sid)

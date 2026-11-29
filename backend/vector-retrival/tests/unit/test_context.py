@@ -26,12 +26,23 @@ def test_ambiguous_or_missing_referent_is_clarification():
     assert resolve("What about the other one?") is None
 
 
-def test_incremental_table_and_recency():
+def test_recency_when_history_changes():
     r = ContextResolver()
     resolve("When did it start?", HIST, r)
     more = HIST + [Turn(role="student", text="Are you taking aspirin?"), Turn(role="patient", text="No.")]
     assert resolve("Why not?", more, r) == "Why not?"  # no pronoun
     assert resolve("Is it helping?", more[:-1], r) == "Is the aspirin helping?"
+
+
+def test_sliding_history_uses_the_newest_pain_location():
+    r = ContextResolver()
+    assert resolve("Does it spread?", HIST, r) == "Does the chest pain spread?"
+    current = [Turn(role="student", text="Do you have any pain?"),
+               Turn(role="patient", text="Yeah, in the back.")]
+    assert resolve("Does it spread?", current, r) == "Does the back pain spread?"
+    assert resolve("Your chest pain, does it spread?", current, r) == "Your chest pain, does it spread?"
+    current[-1] = Turn(role="patient", text="I have pain in the back and chest.")
+    assert resolve("Does it spread?", current, r) is None
 
 
 def test_relative_that_and_ellipsis_with_intent():

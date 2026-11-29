@@ -18,7 +18,12 @@ from .controller import PhraseSet, normalize
 from .feedback import JARGON
 
 LEVEL_MAX = 4
-RECENT_QUESTIONS = 3  # a question that repeats one of these counts as asked again
+RECENT_QUESTIONS = 12  # a question that repeats one of these counts as asked again
+# A worried patient who keeps feeling unheard gets frustrated rather than ever more scared: from this
+# anxiety level on, what would worry him more makes him irritated instead (first listening test).
+FRUSTRATED_AT = 3
+# Calming brings a patient at most this far below his usual self: rapport alone doesn't cure a worrier.
+CALM_FLOOR_BELOW_BASELINE = 1
 
 # Opening and rapport (Calgary-Cambridge: initiating the session; summarising). The first questions
 # should greet and say who is asking; leaving that out leaves the patient feeling not taken seriously.
@@ -45,6 +50,13 @@ ANSWER_MARKERS = (
 )
 ANSWER_OPENERS = ("yes", "yeah", "no", "sure", "good", "fair")
 TAG_QUESTIONS = ("you know", "right", "isn't it", "eh", "yeah", "innit", "see", "don't you think")
+# Patient questions that only invite the next question ("What do you want to know?"): asking on is the answer.
+INVITATIONS = ["want to know", "like to know", "need to know", "where should i start", "where do i start",
+               "shall i start", "should i start", "what else", "anything else"]
+# Asking for the patient's ideas, concerns and expectations (Calgary-Cambridge) shows interest in him.
+ICE_QUESTIONS = ["most concerned", "most worried", "concerned about", "worried about", "worrying you",
+                 "what worries you", "on your mind", "what do you think it", "what do you think is causing",
+                 "what do you think might", "hoping for", "hoping we", "expecting from", "what would you like"]
 COMMON_WORDS = {
     "what", "that", "this", "does", "have", "with", "about", "there", "they", "then", "than", "your",
     "would", "could", "should", "will", "know", "doctor", "really", "think", "something", "anything",
@@ -224,7 +236,7 @@ OPENED = (
 DELIVERY_RULE = (
     "Still answer the question. Show your feelings only through how you speak: sentence length, openers "
     "and pauses. Never say stage directions out loud (no \"sighs\" or \"laughs\" as words), never read "
-    "these notes out, and never change any facts."
+    "these notes out, never say how you will answer (\"I'll keep it simple\"), and never change any facts."
 )
 
 # The same levels for the speech model (turn pipeline). Unlike the voice model's prompt, TTS instructions
@@ -333,6 +345,8 @@ _SIGNPOSTS = PhraseSet(SIGNPOSTS)
 # Same spelling as the student's normalized text ("that's" becomes "that"), padded to whole words.
 _MARKERS = [normalize(m) for m in ANSWER_MARKERS]
 _TAGS = tuple(normalize(t).strip() for t in TAG_QUESTIONS)
+_INVITATIONS = PhraseSet(INVITATIONS)
+_ICE = PhraseSet(ICE_QUESTIONS)
 
 
 class TextSignals:
@@ -346,14 +360,15 @@ class TextSignals:
     def ignored_question(self, question: str, last_patient_reply: str) -> str:
         """Return the patient's own question if the student just went past it, else an empty string."""
         asked = [q.strip() for q in re.findall(r"[^.!?]*\?", last_patient_reply)]
-        asked = [q for q in asked if len(q.split()) >= 2 and not normalize(q).strip().endswith(_TAGS)]
+        asked = [q for q in asked if len(q.split()) >= 2 and not normalize(q).strip().endswith(_TAGS)
+                 and not _INVITATIONS.first_match(normalize(q))]
         if not asked:
             return ""
         text = normalize(question)
         words = text.split()
         if (words and words[0] in ANSWER_OPENERS) or any(m in text for m in _MARKERS):
             return ""
-        if self._empathy.first_match(text):
+        if self._empathy.first_match(text) or _ICE.first_match(text):
             return ""
         for q in asked:
             if not _shares_content_word(normalize(q), words):
@@ -366,6 +381,8 @@ class TextSignals:
         signals: list[Signal] = []
         if phrase := self._empathy.first_match(text):
             signals.append(Signal("empathy", "text", -1, -1, phrase, "empathy"))
+        elif phrase := _ICE.first_match(text):
+            signals.append(Signal("ice", "text", -1, 0, phrase, "empathy"))
         if phrase := self._unnegated_alarm(text):
             signals.append(Signal("alarm", "text", 1, 0, phrase, "empathy"))
         if phrase := self._jargon.first_match(text):
@@ -490,8 +507,9 @@ class MoodEngine:
 
         if signals:
             self._calm_turns = 0
-            anxiety = before.anxiety + _step(sum(s.anxiety for s in signals))
-            irritation = before.irritation + _step(sum(s.irritation for s in signals))
+            anxiety = _calmed_at_most(before.anxiety, _step(sum(s.anxiety for s in signals)), self.baseline.anxiety)
+            irritation = _calmed_at_most(before.irritation, _step(sum(s.irritation for s in signals)),
+                                         self.baseline.irritation)
         else:
             self._calm_turns += 1
             anxiety, irritation = before.anxiety, before.irritation
@@ -553,7 +571,8 @@ class MoodEngine:
     def _felt(self, kind: str, source: str, quote: str, criterion: str) -> Signal:
         """Build a signal whose effect depends on the patient: the worrier gets more worried
         (unheard, rushed, an unsure doctor), the downplayer gets impatient (his time is being wasted)."""
-        anxiety, irritation = (0, 1) if self.masks_feelings else (1, 0)
+        frustrated = self.mood.anxiety >= FRUSTRATED_AT
+        anxiety, irritation = (0, 1) if self.masks_feelings or frustrated else (1, 0)
         return Signal(kind, source, anxiety, irritation, quote, criterion)
 
     def delivery_line(self) -> str:
@@ -581,14 +600,15 @@ class MoodEngine:
             "expression": [EXPRESSION_LABELS[style] for style in self.expression],
         }
 
-    def voice_line(self) -> str:
-        """Describe how the patient sounds right now, for the speech model's instructions (turn pipeline)."""
+    def voice_line(self, mood: Mood | None = None) -> str:
+        """Describe how the patient sounds right now (or in `mood`), for the speech model's instructions (turn pipeline)."""
+        mood = mood or self.mood
         anxiety_style, irritation_style = self.expression
-        anxiety = VOICE_ANXIETY[anxiety_style][self.mood.anxiety]
-        if self.mood.anxiety == 0 and self.mood.irritation > 0:
+        anxiety = VOICE_ANXIETY[anxiety_style][mood.anxiety]
+        if mood.anxiety == 0 and mood.irritation > 0:
             anxiety = ""  # "relaxed" would contradict the irritation
-        lines = [anxiety, VOICE_IRRITATION[irritation_style][self.mood.irritation]]
-        if self.mood.opened:
+        lines = [anxiety, VOICE_IRRITATION[irritation_style][mood.irritation]]
+        if mood.opened:
             lines.append(VOICE_OPENED)
         return "Right now you sound: " + " ".join(line for line in lines if line) + " " + VOICE_RULE
 
@@ -625,6 +645,13 @@ def _shares_content_word(patient_question: str, student_words: list[str]) -> boo
 
 def _step(delta: int) -> int:
     return max(-1, min(1, delta))
+
+
+def _calmed_at_most(level: int, step: int, baseline: int) -> int:
+    """Apply a step, but let calming go at most CALM_FLOOR_BELOW_BASELINE below the baseline."""
+    if step >= 0:
+        return level + step
+    return max(level + step, min(level, baseline - CALM_FLOOR_BELOW_BASELINE))
 
 
 def _clamp(level: int) -> int:

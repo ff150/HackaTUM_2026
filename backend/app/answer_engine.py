@@ -2,8 +2,8 @@
 
 The engine matches a transcribed question against a bank of educator-approved answers
 (data/cases/<case>_<persona>.json there). On a hit the server speaks that answer with TTS; on a miss
-(or any problem) the turn pipeline asks its text model instead. Nothing here writes a patient
-answer: replies come from the bank or from that text model.
+(or any problem) the turn pipeline asks its text model instead. The engine can also store a
+fallback answer after the turn pipeline checks it against the case.
 
 Kept behind a small Protocol so tests inject a fake and the heavy dependencies (qdrant, fastembed,
 onnxruntime, a 315 MB gate model) are only imported when ANSWER_ENGINE=1.
@@ -22,6 +22,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 from typing import Protocol
 
 from .config import BACKEND_DIR, Settings
@@ -52,6 +53,10 @@ class AnswerEngine(Protocol):
                history: list[tuple[str, str]]) -> EngineAnswer | None:
         """The approved answer, or None when the engine is not confident (a miss). Never raises."""
 
+    def generated_answer(self, point_id: str) -> str | None: ...
+
+    def remember_generated(self, patient_id: str, point_id: str, question: str, answer: str) -> bool: ...
+
 
 def bank_patient_id(case_id: str, persona_id: str) -> str:
     """One bank per persona: a hit is spoken as written, so the wording must already be the persona's."""
@@ -76,6 +81,20 @@ def bank_ids(cases_dir: Path) -> set[str]:
         except (OSError, ValueError, KeyError, TypeError):
             log.warning("answer engine: unreadable case bank %s", f.name)
     return ids
+
+
+def bank_texts(patient_id: str, cases_dir: Path | None = None) -> list[str]:
+    """Every answer the bank can speak (as spoken: bank_spoken_text), once each, in file order."""
+    texts: dict[str, None] = {}
+    for f in sorted((cases_dir or ENGINE_DIR / "data" / "cases").glob("*.json")):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            if data["patient_id"] == patient_id:
+                for entry in data["entries"]:
+                    texts[bank_spoken_text(entry["pre_generated_answer"]).strip()] = None
+        except (OSError, ValueError, KeyError, TypeError):
+            log.warning("answer engine: unreadable case bank %s", f.name)
+    return [t for t in texts if t]
 
 
 @dataclass(frozen=True)
@@ -136,6 +155,7 @@ class PatientSimEngine:
         self._pipeline = pipeline
         self._match_request = match_request
         self._banks = banks
+        self._store_lock = Lock()
 
     @classmethod
     def load(cls, s: Settings) -> "PatientSimEngine":
@@ -153,6 +173,31 @@ class PatientSimEngine:
     def has_bank(self, patient_id: str) -> bool:
         return patient_id in self._banks
 
+    def generated_answer(self, point_id: str) -> str | None:
+        from patient_sim.phase3_retrieval.qdrant_store import COLLECTION
+
+        try:
+            with self._store_lock:
+                client = self._pipeline.client
+                if not client.collection_exists(COLLECTION):
+                    return None
+                points = client.retrieve(COLLECTION, [point_id], with_payload=True)
+            return (points[0].payload or {}).get("pre_generated_answer") if points else None
+        except Exception:
+            log.exception("answer engine: generated answer lookup failed")
+            return None
+
+    def remember_generated(self, patient_id: str, point_id: str, question: str, answer: str) -> bool:
+        from patient_sim.phase3_retrieval.qdrant_store import store_generated
+
+        try:
+            with self._store_lock:
+                store_generated(self._pipeline.client, self._pipeline.enc, patient_id, point_id, question, answer)
+            return True
+        except Exception:
+            log.exception("answer engine: generated answer could not be saved")
+            return False
+
     def answer(self, session_id: str, patient_id: str, question: str,
                history: list[tuple[str, str]]) -> EngineAnswer | None:
         try:
@@ -162,7 +207,7 @@ class PatientSimEngine:
             })
             result = self._pipeline.match(request)
         except Exception:  # any trouble is a miss: never a guess
-            log.exception("answer engine failed; falling back to the Realtime model")
+            log.exception("answer engine failed; falling back to the text model")
             return None
         if not result.hit or not result.reply_text:
             log.info("answer engine miss (%s): %r", result.route_reason, question)

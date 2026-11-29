@@ -48,8 +48,10 @@ def test_session_prompt_mode(settings, fake_openai):
     cfg = sent["session"]
     assert cfg["model"] == "gpt-realtime-2.1-mini"
     td = cfg["audio"]["input"]["turn_detection"]
-    assert td == {"type": "server_vad", "threshold": 0.8, "prefix_padding_ms": 300, "silence_duration_ms": 500, "create_response": True, "interrupt_response": True}
-    assert cfg["audio"]["input"]["transcription"] == {"model": "gpt-realtime-whisper", "language": "en"}
+    assert td == {"type": "server_vad", "threshold": 0.8, "prefix_padding_ms": 300, "silence_duration_ms": 900, "create_response": True, "interrupt_response": True}
+    tr = cfg["audio"]["input"]["transcription"]
+    assert (tr["model"], tr["language"]) == ("gpt-realtime-whisper", "en")
+    assert "Gary Holt" in tr["prompt"] and "Mr Holt" in tr["prompt"] and "flu jab" in tr["prompt"]  # the hint
     assert cfg["audio"]["output"]["voice"] == "cedar"
     assert "Twenty a day" in cfg["instructions"]  # option A baseline: everything in the prompt
     started = read_log(settings, sid)[0]
@@ -98,6 +100,23 @@ def test_transcription_model_fallback(settings):
     assert r.headers["x-transcribe-model"] == "gpt-4o-mini-transcribe"
 
 
+def test_transcription_prompt_fallback(settings):
+    class NoPrompt(FakeOpenAI):
+        def handler(self, request):
+            import httpx
+            r = super().handler(request)
+            if "prompt" in self.requests[-1]["session"]["audio"]["input"]["transcription"]:
+                return httpx.Response(400, json={"error": {"message": "Unknown parameter: 'session.audio.input.transcription.prompt'.",
+                                                           "param": "session.audio.input.transcription.prompt"}})
+            return r
+
+    fake = NoPrompt()
+    r = start(client_for(settings, fake), mode="prompt")
+    assert r.status_code == 200, r.text
+    last = fake.requests[-1]["session"]["audio"]["input"]["transcription"]
+    assert "prompt" not in last and last["model"] == "gpt-realtime-whisper"  # same model, just without the hint
+
+
 def test_language_field_fallback(settings):
     fake = FakeOpenAI(reject_language=True)
     r = start(client_for(settings, fake), mode="prompt")
@@ -110,6 +129,37 @@ def test_all_transcription_models_rejected_is_an_error(settings):
     r = start(client_for(settings, fake), mode="prompt")
     assert r.status_code == 502
     assert "rejected" in r.json()["detail"]
+
+
+class GatewayTimeouts(FakeOpenAI):
+    """OpenAI's gateway answers 504 with an HTML page for the first `fails` call creations (28 Nov)."""
+
+    def __init__(self, fails: int):
+        super().__init__()
+        self.fails = fails
+
+    def handler(self, request):
+        import httpx
+        r = super().handler(request)
+        if len(self.requests) <= self.fails:
+            return httpx.Response(504, text="<!DOCTYPE html><html><head><title>api.openai.com | 504: Gateway time-out</title>")
+        return r
+
+
+def test_a_gateway_timeout_is_retried_once_without_the_hint(settings):
+    fake = GatewayTimeouts(fails=1)
+    r = start(client_for(settings, fake), mode="prompt")
+    assert r.status_code == 200, r.text
+    first, second = (q["session"]["audio"]["input"]["transcription"] for q in fake.requests)
+    assert "prompt" in first and "prompt" not in second
+
+
+def test_a_lasting_gateway_timeout_is_a_short_readable_error(settings):
+    fake = GatewayTimeouts(fails=5)
+    r = start(client_for(settings, fake), mode="prompt")
+    assert r.status_code == 502 and len(fake.requests) == 2  # one retry, no more
+    detail = r.json()["detail"]
+    assert "504" in detail and "turn-by-turn" in detail and "<html" not in detail.lower()
 
 
 def test_upstream_auth_error_is_reported_without_the_key(settings):

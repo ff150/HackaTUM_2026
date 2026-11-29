@@ -137,7 +137,11 @@ def build_instructions(case: Case, persona: Persona, mode: str, unlocked: Iterab
             "have, stay vague and in character (\"I don't know, I never counted\"); never invent a number, "
             "a medicine or a symptom. Private notes may appear in the conversation giving you a detail you "
             "may now share. From then on, tell it in your own words whenever the doctor asks about that topic, "
-            "in whatever words they use, and never deny it."
+            "in whatever words they use, and never deny it.\n"
+            "For a topic where you only have the vague answer, don't add a detail or a clear yes or no when the "
+            "doctor digs deeper (\"Did you miss any?\", \"How many?\"): give the vague answer again in other words, "
+            "or say you'd have to think or you're not sure. Never deny anything about these topics: the full "
+            "truth may be different from what the vague answer suggests."
         )
     else:
         raise ValueError(f"unknown mode {mode!r}")
@@ -179,6 +183,27 @@ Everything in your answers above is true for you: never deny it and never answer
     if mood_section:
         sections.append(mood_section)
     return "\n\n".join(sections) + "\n"
+
+
+# Words a history-taking interview uses in any case. The speech-to-text model gets them as a hint, so in a
+# noisy room "flu jab" isn't heard as "future" or "fever" as "fewer".
+HISTORY_WORDS = (
+    "cough, phlegm, fever, temperature, shivers, chest pain, tightness, breathing, short of breath, flu jab, "
+    "pneumonia vaccine, allergies, penicillin, medication, tablets, blood pressure, cholesterol, blood sugar, "
+    "diabetes, smoking, cigarettes, alcohol, pints, exercise, family history, heart attack, palpitations, "
+    "headache, dizziness, appetite, tired"
+)
+
+
+def transcription_hint(case: Case, persona: Persona) -> str:
+    """Context for the speech-to-text model: who the student is talking to and the words this case uses."""
+    parts = persona.name.split()
+    title = {"male": "Mr", "female": "Mrs"}.get(persona.sex, "")
+    names = ", ".join(n for n in (parts[0] if parts else "", f"{title} {parts[-1]}" if title and len(parts) > 1 else "") if n)
+    words = [w for f in case.facts for w in f.topics if "*" not in w and "..." not in w and len(w) >= 4]
+    extra = ", ".join(dict.fromkeys(words))
+    return (f"A medical student takes a history from {persona.name} ({names}) at a GP practice: {case.title.lower()}. "
+            f"Words that may come up: {HISTORY_WORDS}{', ' + extra if extra else ''}.")[:900]
 
 
 def unlock_note(fact: Fact, persona: Persona) -> str:

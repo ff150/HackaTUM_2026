@@ -14,23 +14,31 @@ already reads: Realtime-style events plus one WAV.
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 import time
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
+from weakref import WeakValueDictionary
 
 import httpx
 from fastapi import HTTPException
 
 from . import pricing
-from .answer_engine import AnswerEngine, FactTag, bank_patient_id, bank_spoken_text, bank_verdict, speaking_instructions, text_llm
+from .answer_engine import AnswerEngine, FactTag, bank_patient_id, bank_spoken_text, bank_texts, bank_verdict, conversation, speaking_instructions, text_llm
 from .budget import MICROS, Budget
 from .config import Settings
-from .controller import is_noise
+from .mood import Mood
+from .controller import ControllerSession, answer_question, is_noise, normalize
 from .paid_voice import speak, transcribe, transcription_charge, transcription_reservation
-from .prompt import build_instructions
+from .prompt import build_instructions, full_answer, transcription_hint
 from .sessions import Session
+from .tts_cache import WAV_HEADER, TtsCache
+
+from patient_sim.contracts import Turn
+from patient_sim.phase1_context import resolve_question
 
 log = logging.getLogger("vip")
 
@@ -43,7 +51,7 @@ _FAILURES = (httpx.HTTPError, OSError, TimeoutError, ValueError, KeyError, TypeE
 class Answer:
     """The route's result: the words to speak, and where they came from."""
     text: str
-    source: str  # "vector_db" | "llm_fallback"
+    source: str  # "vector_db" | "llm_fallback" | "patient_boundary"
     entry_id: str | None = None
     confidence: float | None = None
     credit: Callable[[], Any] | None = None  # runs once the reply was spoken (a bank answer the controller missed)
@@ -68,6 +76,8 @@ class TurnPipeline:
         self.transport = transport
         self._http: httpx.AsyncClient | None = None
         self._warmed = float("-inf")
+        self.cache = TtsCache(s.tts_cache_dir or s.log_dir / "tts_cache") if s.tts_cache else None
+        self._learning: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
     def ready(self) -> str | None:
         """Why this server cannot run turns (a configuration problem), or None."""
@@ -106,7 +116,7 @@ class TurnPipeline:
     async def _transcribe(self, session: Session, turn: str, turn_id: str, audio: bytes, seconds: Any,
                           timing: dict[str, Any], t0: float) -> dict[str, Any]:
         async with asyncio.timeout(22):
-            transcription = await transcribe(self.http, self.s, audio)
+            transcription = await transcribe(self.http, self.s, audio, transcription_hint(session.case, session.persona))
         timing["stt_ms"] = round((time.perf_counter() - t0) * 1000)
         micros, usage = transcription_charge(transcription, seconds)
         self.budget.settle(turn + ":stt", micros, usage)
@@ -117,6 +127,35 @@ class TurnPipeline:
 
     async def _route(self, session: Session, turn: str, turn_id: str, question: str, timing: dict[str, Any],
                      t_search: float, step: list[str], started: set[str]) -> Answer:
+        normalized = normalize(question).strip()
+        if normalized in {"what makes you cry", "what would make you cry", "what usually makes you cry"}:
+            return Answer("Sorry, why do you ask? I'd rather keep that private.", "patient_boundary")
+        controller = session.controller
+        engine = self.engine
+        resolved = resolve_question(question, [Turn(**item) for item in conversation(session.history)])
+        fact = None
+        if engine and controller and resolved == question and not session.info.get("custom_wording"):
+            fact = controller.disclosure.reusable_fact(question)
+        if fact is None or engine is None:
+            return await self._route_uncached(session, turn, turn_id, resolved or question, timing, t_search, step, started)
+
+        patient_id = bank_patient_id(session.case.id, session.persona.id)
+        approved = bank_spoken_text(full_answer(fact, session.persona)).strip()
+        point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, repr((patient_id, fact.id, fact.truth, approved, normalized))))
+        async with self._learning.setdefault(point_id, asyncio.Lock()):
+            cached = await asyncio.to_thread(engine.generated_answer, point_id)
+            if cached and cached == approved:
+                timing["search_ms"] = round((time.perf_counter() - t_search) * 1000, 2)
+                return Answer(cached, "vector_db", point_id)
+            answer = await self._route_uncached(session, turn, turn_id, question, timing, t_search, step, started, approved)
+            if answer.source == "llm_fallback" and answer.text == approved:
+                saved = await asyncio.to_thread(engine.remember_generated, patient_id, point_id, question, answer.text)
+                if saved:
+                    session.log.write("engine_saved", item_id=turn_id, entry_id=point_id, fact=fact.id)
+            return answer
+
+    async def _route_uncached(self, session: Session, turn: str, turn_id: str, question: str, timing: dict[str, Any],
+                              t_search: float, step: list[str], started: set[str], approved: str | None = None) -> Answer:
         controller = session.controller
         patient_id = bank_patient_id(session.case.id, session.persona.id)
         if self.engine is not None and self.engine.has_bank(patient_id):
@@ -138,17 +177,27 @@ class TurnPipeline:
                 session.log.write("engine_skip", item_id=turn_id, question=question, entry_id=hit.entry_id,
                                   fact=tag.fact if tag else None, tier=tag.tier if tag else None)
         timing["search_ms"] = round((time.perf_counter() - t_search) * 1000, 2)
-        return await self._text_answer(session, turn, turn_id, question, timing, step, started)
+        return await self._text_answer(session, turn, turn_id, question, timing, step, started, approved)
 
     async def _text_answer(self, session: Session, turn: str, turn_id: str, question: str, timing: dict[str, Any],
-                           step: list[str], started: set[str]) -> Answer:
+                           step: list[str], started: set[str], approved: str | None) -> Answer:
         step[:] = ["fallback"]
         started.add("fallback")
         controller = session.controller
         model = self.s.fallback_model
         # built after the controller saw the question, so the patient may tell exactly what is unlocked
-        instructions = build_instructions(session.case, session.persona, session.mode, controller.unlocked if controller else None,
-                                          mood_section=controller.mood.mood_section() if controller else "")
+        instructions = build_instructions(session.case, session.persona, session.mode, controller.unlocked if controller else None)
+        instructions += ("\nWhen asked something unrelated to your care, sound briefly puzzled and give a short, "
+                         "harmless answer or ask why it matters. Politely decline intrusive personal questions. "
+                         "Health worries and social or medical history relevant to your care are fair questions. "
+                         "Keep your medical history grounded in the case. For follow-ups, use the most recent "
+                         "relevant question and answer to identify the subject. Stay on that subject and ask "
+                         "what the doctor means if the reference is unclear.\n")
+        if approved:
+            instructions += ("\nIf this approved wording answers the question as asked, reply with it exactly, "
+                             f"without adding a preface or extra detail. Otherwise answer normally.\n{approved}\n")
+        if controller:
+            instructions += f"\n{controller.mood.mood_section()}\n"
         t0 = time.perf_counter()
         async with asyncio.timeout(16):
             text, usage = await text_llm.generate(self.http, self.s.openai_base_url, self.s.budget_api_key, model,
@@ -161,18 +210,88 @@ class TurnPipeline:
 
     # --- stage 3: text to speech ---------------------------------------------------------------
 
+    @staticmethod
+    def speaking_style(persona, controller, mood=None) -> str:
+        style = speaking_instructions(persona)
+        if controller:  # the mood after this question: the answer should sound like it (mood.py)
+            style += " " + controller.mood.voice_line(mood)
+        return style
+
     async def _speak(self, session: Session, turn: str, text: str, timing: dict[str, Any],
-                     on_audio: Callable[[bytes], Awaitable[None]] | None = None) -> tuple[str | None, Any, int]:
+                     on_audio: Callable[[bytes], Awaitable[None]] | None = None,
+                     approved: bool = False) -> tuple[str | None, Any, int]:
+        """`approved`: fixed wording (a bank or learned answer), so its audio may come from / go to the cache.
+        With on_audio the PCM goes there as it is spoken (a stored clip: at once) and the returned audio is None."""
         t0 = time.perf_counter()
-        style = speaking_instructions(session.persona)
-        if session.controller:  # the mood after this question: the answer should sound like it (mood.py)
-            style += " " + session.controller.mood.voice_line()
-        async with asyncio.timeout(22):
-            audio, seconds = await speak(self.http, self.s, text, self.s.voice or session.persona.voice, style, on_audio)
-        micros = pricing.tts_micros(self.s.tts_model, seconds)
-        self.budget.settle(turn + ":tts", micros, {"type": "tts", "model": self.s.tts_model, "tts_seconds": float(seconds), "chars": len(text)})
+        style = self.speaking_style(session.persona, session.controller)
+        voice = self.s.voice or session.persona.voice
+        cache = self.cache if approved else None
+        hit = cache.get(self.s.tts_model, voice, style, text) if cache else None
+        if hit:
+            audio, seconds = hit
+            micros = 0  # nothing was bought: the stored clip is free
+            self.budget.settle(turn + ":tts", 0, {"type": "tts", "model": self.s.tts_model, "tts_seconds": float(seconds),
+                                                  "chars": len(text), "cached": True})
+            if on_audio:
+                await on_audio(base64.b64decode(audio)[WAV_HEADER:])
+        else:
+            async with asyncio.timeout(22):
+                audio, seconds = await speak(self.http, self.s, text, voice, style, on_audio)
+            micros = pricing.tts_micros(self.s.tts_model, seconds)
+            self.budget.settle(turn + ":tts", micros, {"type": "tts", "model": self.s.tts_model, "tts_seconds": float(seconds), "chars": len(text)})
+            if cache:
+                cache.put(self.s.tts_model, voice, style, text, audio)
         timing["tts_ms"] = round((time.perf_counter() - t0) * 1000)
-        return audio, seconds, micros
+        timing["tts_cached"] = bool(hit)
+        return (None if on_audio else audio), seconds, micros
+
+    async def warm_up(self, cases: list) -> dict[str, int]:
+        """Speak every bank answer of these cases' personas once per likely opening mood, and store it.
+        Paid (one TTS call per missing answer), booked to the budget; stops quietly when the budget cannot cover another."""
+        done = {"spoken": 0, "cached": 0, "failed": 0}
+        if self.cache is None or self.engine is None:
+            return done
+        gate = asyncio.Semaphore(4)
+
+        async def one(style: str, voice: str, text: str) -> None:
+            if self.cache.has(self.s.tts_model, voice, style, text):
+                done["cached"] += 1
+                return
+            charge = f"warmup:{uuid.uuid4().hex}"
+            async with gate:
+                if self.budget.reserve_charge(charge, pricing.tts_reservation(self.s.tts_model)) != "accepted":
+                    done["failed"] += 1
+                    return
+                try:
+                    async with asyncio.timeout(22):
+                        audio, seconds = await speak(self.http, self.s, text, voice, style)
+                except _FAILURES as e:
+                    log.warning("tts warm-up: %s: %s", type(e).__name__, str(e)[:200])
+                    if _refused(e):
+                        self.budget.settle(charge, 0)  # refused outright: nothing was spent
+                    done["failed"] += 1
+                    return
+                self.budget.settle(charge, pricing.tts_micros(self.s.tts_model, seconds),
+                                   {"type": "tts", "model": self.s.tts_model, "tts_seconds": float(seconds), "chars": len(text), "warmup": True})
+                self.cache.put(self.s.tts_model, voice, style, text, audio)
+                done["spoken"] += 1
+
+        jobs = []
+        for case in cases:
+            for persona in case.personas:
+                patient_id = bank_patient_id(case.id, persona.id)
+                if not self.engine.has_bank(patient_id):
+                    continue
+                opening = ControllerSession(case, persona, delivery="instructions", log=lambda *a, **k: None)
+                start = opening.mood.mood
+                # her mood is part of how a clip sounds (and of its cache key): the one she starts in, and the
+                # slightly reserved one most interviews reach within a question or two
+                moods = [start, Mood(start.anxiety, max(start.irritation, 1))]
+                styles = dict.fromkeys(self.speaking_style(persona, opening, m) for m in moods)
+                voice = self.s.voice or persona.voice
+                jobs.extend(one(style, voice, text) for style in styles for text in bank_texts(patient_id))
+        await asyncio.gather(*jobs)
+        return done
 
     # --- the turn ------------------------------------------------------------------------------
 
@@ -237,13 +356,16 @@ class TurnPipeline:
                 controller.handle({"type": "input_audio_buffer.committed", "item_id": turn_id})
                 controller.handle(transcript_event)
             if question and not ignored and not session.ended:
+                question = controller.disclosure.answer_question(question) if controller else answer_question(question)
                 step[:] = ["route"]
                 answer = await self._route(session, turn, turn_id, question, timing, t_search, step, started)
                 step[:] = ["speech"]
                 started.add("tts")
                 events.extend(self._reply_start(turn_id, answer))
                 flush()  # the transcript and the reply's text reach the browser before its voice does
-                out_audio, tts_seconds, tts_micros = await self._speak(session, turn, answer.text, timing, first_audio if on_audio else None)
+                out_audio, tts_seconds, tts_micros = await self._speak(session, turn, answer.text, timing,
+                                                                       first_audio if on_audio else None,
+                                                                       approved=answer.source == "vector_db")
                 events.append(self._reply_done(turn_id, answer, tts_seconds, tts_micros, timing))
                 session.log.write("reply_usage", response_id=f"resp_bank_{turn_id[:8]}", usage={"type": "tts", "seconds": float(tts_seconds)},
                                   usd=tts_micros / MICROS, source="server")

@@ -39,13 +39,24 @@ def transcription_reservation(seconds: Decimal) -> int:
 MAX_STT_RESERVATION = transcription_reservation(Decimal(MAX_SECONDS))
 
 
-async def transcribe(client: httpx.AsyncClient, s: Settings, audio: bytes) -> dict:
-    r = await client.post(
-        f"{s.openai_base_url}/v1/audio/transcriptions",
-        headers={"Authorization": f"Bearer {s.budget_api_key}"},
-        data={"model": TRANSCRIBE_MODEL, **({"languages[]": s.transcribe_language} if s.transcribe_language else {})},
-        files={"file": ("question.wav", audio, "audio/wav")},
-    )
+async def transcribe(client: httpx.AsyncClient, s: Settings, audio: bytes, hint: str = "") -> dict:
+    """`hint`: the case's words (prompt.transcription_hint), so medical words aren't misheard."""
+    data = {"model": TRANSCRIBE_MODEL, **({"languages[]": s.transcribe_language} if s.transcribe_language else {})}
+    if hint:
+        data["prompt"] = hint
+
+    async def send() -> httpx.Response:
+        return await client.post(
+            f"{s.openai_base_url}/v1/audio/transcriptions",
+            headers={"Authorization": f"Bearer {s.budget_api_key}"},
+            data=data,
+            files={"file": ("question.wav", audio, "audio/wav")},
+        )
+
+    r = await send()
+    if hint and r.status_code == 400 and "prompt" in r.text.lower():  # a model without prompts: once more without
+        data.pop("prompt")
+        r = await send()
     r.raise_for_status()
     return r.json()
 
@@ -97,7 +108,8 @@ async def speak_pcm(client: httpx.AsyncClient, s: Settings, text: str, voice: st
 
 
 async def speak(client: httpx.AsyncClient, s: Settings, text: str, voice: str, style: str,
-                on_chunk: Callable[[bytes], Awaitable[None]] | None = None) -> tuple[str | None, Decimal]:
-    """(base64 WAV, seconds of audio). With on_chunk the browser already got the audio, so the WAV is None."""
+                on_chunk: Callable[[bytes], Awaitable[None]] | None = None) -> tuple[str, Decimal]:
+    """(base64 WAV, seconds of audio); on_chunk, if given, also gets the PCM as it is spoken. The WAV is always built: the
+    cache stores it."""
     pcm = await speak_pcm(client, s, text, voice, style, on_chunk)
-    return (None if on_chunk else _wav_audio(pcm)), Decimal(len(pcm)) / 48_000  # 24 kHz x 2 bytes
+    return _wav_audio(pcm), Decimal(len(pcm)) / 48_000  # 24 kHz x 2 bytes

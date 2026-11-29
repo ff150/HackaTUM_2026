@@ -103,6 +103,13 @@ def _nonverbal_report(body: Any) -> Nonverbal:
     return Nonverbal(seconds, looking, turned, nods, leaning)
 
 
+def _face_start(case: Any, persona: Any) -> dict[str, Any]:
+    """Return the persona's starting mood and how it shows it, for the face on the setup screen."""
+    engine = MoodEngine(case, persona)
+    styles = engine.snapshot()["styles"]
+    return {"mood_start": {"anxiety": engine.baseline.anxiety, "irritation": engine.baseline.irritation}, "styles": styles}
+
+
 def _report_task_error(task: asyncio.Task) -> None:
     if not task.cancelled() and task.exception() is not None:
         log.error("sideband task failed", exc_info=task.exception())
@@ -195,7 +202,9 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
                     {"id": p.id, "name": p.name, "age": p.age, "sex": p.sex, "style": p.style, "voice": s.voice or p.voice,
                      # the editable traits, for the personality editor (no case facts in these)
                      "hexaco": p.hexaco, "humour": p.humour, "cefr": p.cefr,
-                     "speaking_style": p.speaking_style, "opening_line": p.opening_line}
+                     "speaking_style": p.speaking_style, "opening_line": p.opening_line,
+                     # how the face looks before the call: the persona's own mood, shown its own way (mood.py)
+                     **_face_start(c, p)}
                     for p in c.personas
                 ],
             })

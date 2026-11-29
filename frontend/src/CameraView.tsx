@@ -16,9 +16,11 @@ const STATE_LABELS: Record<CameraState, string> = {
   "no-face": "No face in the picture",
 };
 
-type Props = { sessionId: string; patientSpeaking: boolean; onOff: () => void };
+// selfView false (exam mode): the camera still measures, but the card stays out of sight and gives no hints.
+// sessionId null: a camera check before the call (nothing is sent); inline: in the page, not floating.
+type Props = { sessionId: string | null; patientSpeaking: boolean; onOff: () => void; selfView?: boolean; inline?: boolean };
 
-export default function CameraView({ sessionId, patientSpeaking, onOff }: Props) {
+export default function CameraView({ sessionId, patientSpeaking, onOff, selfView = true, inline = false }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const trackedRef = useRef<HTMLVideoElement>(null); // the second view: same stream, with the markings
@@ -38,6 +40,7 @@ export default function CameraView({ sessionId, patientSpeaking, onOff }: Props)
       video,
       (s) => !stopped && setState(s),
       (l) => !stopped && setLive(l),
+      () => stopped,
     )
       .then((t) => {
         if (stopped) t.stop();
@@ -47,7 +50,7 @@ export default function CameraView({ sessionId, patientSpeaking, onOff }: Props)
         }
       })
       .catch((err) => {
-        if (!stopped) setError(err instanceof CameraUnavailable ? err.message : String(err));
+        if (!stopped) setError(err instanceof CameraUnavailable ? err.message : String(err)); // after a stop: nothing to show
       });
     return () => {
       stopped = true;
@@ -80,13 +83,14 @@ export default function CameraView({ sessionId, patientSpeaking, onOff }: Props)
     const report = t.endAnswer();
     if (!report || report.seconds < MIN_REPORT_SECONDS) return;
     setLast(report);
+    if (!sessionId) return; // a camera check: nothing to report
     postNonverbal(sessionId, report).catch(() => {
       // A lost report only means one answer without body language.
     });
   }, [patientSpeaking, sessionId]);
 
   return (
-    <section className={`card camera${showTracking && !error ? " two" : ""}`}>
+    <section className={`card camera${showTracking && !error ? " two" : ""}${selfView ? "" : " offscreen"}${inline ? " inline" : ""}`} aria-hidden={!selfView || undefined}>
       <div className="card-head">
         <h2>Body language</h2>
         <span className="card-head-side">

@@ -44,11 +44,13 @@ export class BodyLanguageTracker {
     private readonly onLive: (live: LiveTracking) => void,
   ) {}
 
-  /** Ask for the camera, load the face model and start watching; throws CameraUnavailable. */
+  /** Ask for the camera, load the face model and start watching; throws CameraUnavailable.
+   *  `cancelled`: the view went away while waiting (the permission prompt): give the camera back untouched. */
   static async start(
     video: HTMLVideoElement,
     onState: (state: CameraState) => void,
     onLive: (live: LiveTracking) => void = () => {},
+    cancelled: () => boolean = () => false,
   ): Promise<BodyLanguageTracker> {
     onState("starting");
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -66,6 +68,10 @@ export class BodyLanguageTracker {
             ? "No camera found."
             : `Camera failed: ${(err as Error)?.message ?? err}`,
       );
+    }
+    if (cancelled()) {
+      stream.getTracks().forEach((t) => t.stop());
+      throw new CameraUnavailable("cancelled");
     }
     try {
       video.srcObject = stream;
@@ -140,7 +146,7 @@ export class BodyLanguageTracker {
     this.setOverlay(null);
     this.landmarker.close();
     this.stream.getTracks().forEach((t) => t.stop());
-    this.video.srcObject = null;
+    if (this.video.srcObject === this.stream) this.video.srcObject = null; // another start may own the view by now
   }
 
   private tick() {

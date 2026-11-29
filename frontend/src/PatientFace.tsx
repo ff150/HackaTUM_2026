@@ -95,3 +95,16 @@ export function FaceDrawing({ mood: m, styles, speaking, name, age, sex }: Drawi
     </svg>
   );
 }
+
+/** Draw a patient not chosen yet: a silhouette with a question mark (random or exam patient). */
+export function UnknownFace({ label }: { label: string }) {
+  return (
+    <svg className="patient-face unknown" viewBox="0 0 120 120" role="img" aria-label={label}>
+      <path d="M30 120 Q32 98 60 96 Q88 98 90 120 Z" fill="currentColor" opacity="0.35" />
+      <ellipse cx="60" cy="58" rx="27" ry="32" fill="currentColor" opacity="0.35" />
+      <text x="60" y="70" textAnchor="middle" fontSize="34" fontWeight="600" fill="currentColor">
+        ?
+      </text>
+    </svg>
+  );
+}

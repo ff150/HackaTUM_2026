@@ -66,7 +66,14 @@ export type Traits = {
   opening_line: string;
 };
 
-export type PersonaInfo = Traits & { id: string; name: string; age: number; sex?: "male" | "female" };
+export type PersonaInfo = Traits & {
+  id: string;
+  name: string;
+  age: number;
+  sex?: "male" | "female";
+  mood_start?: { anxiety: number; irritation: number }; // the face on the setup screen (backend/app/main.py)
+  styles?: { anxiety: string; irritation: string };
+};
 
 export type PersonaOptions = { axes: string[]; levels: string[]; humour: string[]; cefr: string[]; style: string[]; voices: string[] };
 

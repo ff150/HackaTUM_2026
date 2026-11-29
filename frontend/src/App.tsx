@@ -5,12 +5,14 @@ import { ControllerClient } from "./controllerClient";
 import { responseCost, transcriptionCost } from "./cost";
 import { isExamRequest } from "./exam";
 import Feedback from "./Feedback";
-import { ChartIcon, DiceIcon, HangUpIcon, MicIcon, PhoneIcon, StethoscopeIcon } from "./icons";
+import { CameraIcon, ChartIcon, ChevronIcon, GearIcon, HangUpIcon, MicIcon, PhoneIcon, StethoscopeIcon } from "./icons";
 import { EarLatency, percentile, type LatencySample } from "./latency";
 import MicCheck, { MIC_CONSTRAINTS } from "./MicCheck";
 import MoodMeter from "./MoodMeter";
-import PatientFace, { FaceDrawing } from "./PatientFace";
+import PatientFace, { FaceDrawing, UnknownFace } from "./PatientFace";
 import { makeIsNoise } from "./noise";
+import SettingsPanel from "./SettingsPanel";
+import { duringCall, personaChoices, RANDOM, stepChoice, type Training } from "./settings";
 import { connectLive, type LiveConnection } from "./liveCall";
 import { connectTurn, type TurnConnection } from "./turnCall";
 import { Conversation, type Line, type ReplyStats, type TurnRecord } from "./turns";
@@ -33,11 +35,6 @@ type Live = {
   openTimer: number | null; // live pipeline: offer accepted but audio never connects
   startedAt: number;
   lastSpeech: number;
-};
-
-const MODE_LABELS: Record<Mode, string> = {
-  prompt: "Baseline (M0): whole case in the prompt",
-  controller: "Controller (M1): facts unlocked per question",
 };
 
 const STATUS_LABELS: Record<Status, string> = {
@@ -80,6 +77,7 @@ const LAST_CASE_KEY = "vip.lastCase"; // the random patient avoids the case just
 const SHOW_TRANSCRIPT_KEY = "vip.showTranscript"; // "1": show the transcript during the call (default: hidden)
 const SHOW_MOOD_KEY = "vip.showMood"; // "1": show the patient's mood during the call (default: hidden, as in an exam)
 const PATIENT_FACE_KEY = "vip.patientFace"; // "0": show initials instead of the patient's face (default: face)
+const TRAINING_KEY = "vip.training"; // "exam": a random patient and no help during the call (default: practice)
 const BODY_LANGUAGE_KEY = "vip.bodyLanguage"; // "1": watch gaze and nods with the camera (default: off)
 const MIC_KEY = "vip.micDeviceId";
 const BUDGET_STOP = "Interview ended because the budget cannot cover another question.";
@@ -121,7 +119,6 @@ const initials = (name: string) =>
     .map((w) => w[0]?.toUpperCase() ?? "")
     .slice(0, 2)
     .join("");
-const titleCase = (s: string) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
 // Team tools (the personality editor) only with ?dev in the address; students never see them.
 const DEV_TOOLS = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("dev");
@@ -197,6 +194,16 @@ export default function App() {
     setBodyLanguage(on);
     savePref(BODY_LANGUAGE_KEY, on ? "1" : "");
   };
+  const [training, setTraining] = useState<Training>(() => (loadPref(TRAINING_KEY) === "exam" ? "exam" : "practice"));
+  const changeTraining = (t: Training) => {
+    setTraining(t);
+    savePref(TRAINING_KEY, t === "exam" ? "exam" : "");
+  };
+  const examMode = training === "exam";
+  const [randomPersona, setRandomPersona] = useState(false); // practice: the server picks one of the case's personalities
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [cameraCheck, setCameraCheck] = useState(false); // the camera test on the setup screen is running
+  const gearRef = useRef<HTMLButtonElement>(null);
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
@@ -374,7 +381,8 @@ export default function App() {
     setLines([...L.conv.lines]);
   }
 
-  async function start(random = false) {
+  // random: the server picks case and personality (exam). anyPersona: the chosen case, a personality picked by the server.
+  async function start(random = false, anyPersona = false) {
     if (!config || live.current || !audioRef.current) return;
     cancelConnect.current = false;
     setStatus("connecting");
@@ -391,7 +399,7 @@ export default function App() {
     setNetWarning("");
     setFallbacks(0);
     setBlind(random);
-    setSessionChanges(random ? [] : Object.keys(changes));
+    setSessionChanges(random || anyPersona ? [] : Object.keys(changes));
 
     const t0 = performance.now();
     let ready = false; // turn: capture is calibrated; live: the data channel is open
@@ -400,6 +408,15 @@ export default function App() {
     try {
       const audio: MediaTrackConstraints = { ...MIC_CONSTRAINTS };
       if (micDeviceId) audio.deviceId = { exact: micDeviceId };
+      if (bodyLanguage && navigator.mediaDevices?.getUserMedia) {
+        // Ask for the camera now, before the call: a permission prompt during the call hides the self-view.
+        try {
+          const camera = await navigator.mediaDevices.getUserMedia({ video: true });
+          camera.getTracks().forEach((t) => t.stop());
+        } catch {
+          // No camera or not allowed: the call goes on, and the camera card says why.
+        }
+      }
       mic = await navigator.mediaDevices.getUserMedia({ audio });
       if (cancelConnect.current) throw new DOMException("cancelled", "AbortError");
       const onSample = (s: LatencySample) => {
@@ -420,7 +437,9 @@ export default function App() {
         // random: the server picks the case and the personality, avoiding the case just played
         params: random
           ? { case: "random", persona: "random", mode, avoid: loadPref(LAST_CASE_KEY) }
-          : { case: caseId, persona: personaId, mode, traits: customPersona ? JSON.stringify(changes) : undefined },
+          : anyPersona
+            ? { case: caseId, persona: RANDOM, mode }
+            : { case: caseId, persona: personaId, mode, traits: customPersona ? JSON.stringify(changes) : undefined },
         // a code remembered from another server must not be sent where none is needed
         accessCode: config.access_code_required ? accessCode : "",
         audioEl: audioRef.current,
@@ -577,6 +596,16 @@ export default function App() {
   const patientName = currentPersona?.name ?? "the patient";
   const firstName = patientName.split(" ")[0];
   const patientInitials = initials(patientName);
+  const choices = personaChoices(currentCase?.personas ?? [], STYLE_LABELS);
+  const choiceId = randomPersona ? RANDOM : (currentPersona?.id ?? "");
+  const choice = choices.find((c) => c.id === choiceId) ?? choices[0];
+  const stepPersona = (delta: number) => {
+    const next = stepChoice(choices, choiceId, delta);
+    setRandomPersona(next === RANDOM);
+    if (next !== RANDOM) setPersonaId(next);
+    setTraits(null);
+  };
+  const shown = duringCall(training, { transcript: showTranscript, moodMeter: showMood, bodyLanguage });
   const startBlocked = !config
     ? "Loading…"
     : !config.has_key
@@ -613,7 +642,13 @@ export default function App() {
   }
 
   return (
-    <div className={`app${busy ? " is-live" : ""}`}>
+    <div className={`app${busy ? " is-live" : ""}${!busy && !reviewing ? " is-setup" : ""}`}>
+      {!busy && !reviewing && (
+        <div className={`mode-bar ${examMode ? "exam" : "practice"}`}>
+          <span className="mode-pill">{examMode ? "Exam mode" : "Practice mode"}</span>
+          {examMode ? "A new patient is waiting" : "Pick a patient and start"}
+        </div>
+      )}
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark">
@@ -624,10 +659,44 @@ export default function App() {
             <span>Virtual Interview Patient</span>
           </div>
         </div>
-        <span className={`status ${status}`}>
-          <span className="status-dot" />
-          {STATUS_LABELS[status]}
-        </span>
+        <div className="topbar-side">
+          <span className={`status ${status}`}>
+            <span className="status-dot" />
+            {STATUS_LABELS[status]}
+          </span>
+          <button
+            ref={gearRef}
+            type="button"
+            className="btn-icon settings-btn"
+            aria-label="Settings"
+            aria-expanded={settingsOpen}
+            onClick={() => setSettingsOpen((o) => !o)}
+          >
+            <GearIcon size={20} />
+          </button>
+        </div>
+        {settingsOpen && (
+          <SettingsPanel
+            anchor={gearRef}
+            onClose={() => setSettingsOpen(false)}
+            training={training}
+            onTraining={changeTraining}
+            pipelines={config?.pipelines ?? []}
+            pipeline={pipeline}
+            onPipeline={(p) => {
+              setPipeline(p);
+              savePref(PIPELINE_KEY, p);
+            }}
+            transcript={showTranscript}
+            onTranscript={toggleTranscript}
+            moodMeter={showMood}
+            onMoodMeter={toggleMood}
+            face={patientFace}
+            onFace={togglePatientFace}
+            bodyLanguage={bodyLanguage}
+            onBodyLanguage={toggleBodyLanguage}
+          />
+        )}
       </header>
 
       <main>
@@ -655,260 +724,202 @@ export default function App() {
         ) : !busy ? (
           <section className="card setup">
             <div className="setup-intro">
-              <h1>{status === "ended" || status === "error" ? "Start another consultation" : "Take a history"}</h1>
+              <span className="hero-line" aria-hidden="true" />
+              <span className="hero-line" aria-hidden="true" />
+              <span className="hero-line" aria-hidden="true" />
+              <h1>
+                {status === "ended" || status === "error" ? (
+                  "Start another consultation"
+                ) : (
+                  <>
+                    Take a <span className="accent-text">history</span>
+                  </>
+                )}
+              </h1>
               <p className="muted">
-                Pick a patient, put on your headphones and talk to them like in clinic. Take your time; there's no one watching.
+                <b>Talk to your patient like in clinic:</b> they only tell you what you ask.
               </p>
             </div>
 
-            <label className="field">
-              <span>Case</span>
-              <select
-                value={caseId}
-                onChange={(e) => {
-                  setCaseId(e.target.value);
-                  setPersonaId(config?.cases.find((c) => c.id === e.target.value)?.personas[0]?.id ?? "");
-                  setTraits(null);
-                }}
-              >
-                {config?.cases.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <div className="field">
-              <span>Patient</span>
-              <div className="persona-grid" role="radiogroup" aria-label="Patient">
-                {currentCase?.personas.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={p.id === currentPersona?.id}
-                    className={`persona${p.id === currentPersona?.id ? " selected" : ""}`}
-                    onClick={() => {
-                      setPersonaId(p.id);
-                      setTraits(null);
-                    }}
-                  >
-                    <span className="avatar">{initials(p.name)}</span>
-                    <span className="persona-text">
-                      <b>
-                        {p.name}, {p.age}
-                      </b>
-                      <span className="muted">
-                        {titleCase(p.id)} · {STYLE_LABELS[p.style] ?? p.style}
-                        {p.id === currentPersona?.id && customPersona && <span className="tag">adjusted</span>}
-                      </span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {DEV_TOOLS && edited && config?.persona_options && (
-              <details className="persona-edit">
-                <summary>
-                  Adjust {firstName}'s personality <span className="muted small">for testing</span>
-                  {customPersona && <span className="tag">adjusted</span>}
-                </summary>
-                <div className="traits-grid">
-                  {config.persona_options.axes.map((axis) => (
-                    <label key={axis} className="field">
-                      <span>{AXIS_LABELS[axis] ?? axis}</span>
-                      <select value={edited.hexaco[axis] ?? "medium"} onChange={(e) => setTrait("hexaco", { ...edited.hexaco, [axis]: e.target.value })}>
-                        {config.persona_options!.levels.map((l) => (
-                          <option key={l} value={l}>
-                            {l}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ))}
-                  <label className="field">
-                    <span>Humour</span>
-                    <select value={edited.humour} onChange={(e) => setTrait("humour", e.target.value)}>
-                      {config.persona_options.humour.map((h) => (
-                        <option key={h} value={h}>
-                          {h}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field">
-                    <span>Language level</span>
-                    <select value={edited.cefr} onChange={(e) => setTrait("cefr", e.target.value)}>
-                      {config.persona_options.cefr.map((c) => (
-                        <option key={c} value={c}>
-                          {CEFR_LABELS[c] ?? c}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field">
-                    <span>Style</span>
-                    <select value={edited.style} onChange={(e) => setTrait("style", e.target.value)}>
-                      {config.persona_options.style.map((st) => (
-                        <option key={st} value={st}>
-                          {STYLE_LABELS[st] ? `${st} (${STYLE_LABELS[st]})` : st}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field">
-                    <span>Voice</span>
-                    <select value={edited.voice} disabled={!!config.voice_override} onChange={(e) => setTrait("voice", e.target.value)}>
-                      {config.persona_options.voices.map((v) => (
-                        <option key={v} value={v}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                <label className="field">
-                  <span>Speaking style</span>
-                  <textarea rows={3} maxLength={600} value={edited.speaking_style} onChange={(e) => setTrait("speaking_style", e.target.value)} />
-                </label>
-                <label className="field">
-                  <span>Opening line (answer to "What brings you in?")</span>
-                  <input maxLength={240} value={edited.opening_line} onChange={(e) => setTrait("opening_line", e.target.value)} />
-                </label>
-                <div className="persona-edit-foot">
-                  <button type="button" className="btn btn-ghost btn-small" disabled={!customPersona} onClick={() => setTraits(null)}>
-                    Reset to the case's personality
-                  </button>
-                  <span className="muted small">
-                    Applies to the next consultation and is saved in its log. Symptoms, facts, name and age stay as in the case file.
-                    {config.voice_override && ` The server sets every voice to ${config.voice_override}.`}
-                  </span>
-                </div>
-              </details>
-            )}
-
-            <div className="setup-row">
-              {config && (config.pipelines?.length ?? 0) > 1 && (
-                <label className="field">
-                  <span>Voice</span>
-                  <select
-                    value={pipeline}
-                    onChange={(e) => {
-                      setPipeline(e.target.value as Pipeline);
-                      savePref(PIPELINE_KEY, e.target.value);
-                    }}
-                  >
-                    {config.pipelines?.map((p) => (
-                      <option key={p} value={p}>
-                        {PIPELINE_LABELS[p] ?? p}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {config && config.modes.length > 1 && (
-                <label className="field">
-                  <span>Mode</span>
-                  <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-                    {config.modes.map((m) => (
-                      <option key={m} value={m}>
-                        {MODE_LABELS[m] ?? m}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <label className="field">
-                <span>Transcript</span>
-                <select value={showTranscript ? "show" : "hide"} onChange={(e) => toggleTranscript(e.target.value === "show")}>
-                  <option value="hide">Hidden during the call</option>
-                  <option value="show">Shown during the call</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>Patient mood</span>
-                <select value={showMood ? "show" : "hide"} onChange={(e) => toggleMood(e.target.value === "show")}>
-                  <option value="hide">Hidden (exam)</option>
-                  <option value="show">Shown (teacher view)</option>
-                </select>
-              </label>
-              <div className="field">
-                <span>Patient face</span>
-                <label className="switch-row">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    className="switch"
-                    checked={patientFace}
-                    onChange={(e) => togglePatientFace(e.target.checked)}
+            <div className="setup-patient">
+              <div className="setup-face">
+                {examMode || randomPersona ? (
+                  <UnknownFace label={examMode ? "A new patient" : `${patientName}, personality not chosen yet`} />
+                ) : patientFace && currentPersona ? (
+                  <FaceDrawing
+                    mood={{ ...(currentPersona.mood_start ?? { anxiety: 0, irritation: 0 }), opened: false }}
+                    styles={currentPersona.styles ?? { anxiety: "open", irritation: "guarded" }}
+                    speaking={false}
+                    name={patientName}
+                    age={currentPersona.age}
+                    sex={currentPersona.sex}
                   />
-                  <span>{patientFace ? "Shows the mood" : "Initials only"}</span>
-                  <span className="face-preview" aria-hidden="true">
-                    {patientFace ? (
-                      <FaceDrawing
-                        mood={{ anxiety: 0, irritation: 0, opened: false }}
-                        styles={{ anxiety: "open", irritation: "guarded" }}
-                        speaking={false}
-                        name={patientName}
-                        age={currentPersona?.age ?? 50}
-                        sex={currentPersona?.sex}
-                      />
-                    ) : (
-                      <span className="avatar">{patientInitials}</span>
+                ) : (
+                  <span className="avatar xxl">{patientInitials}</span>
+                )}
+                <b className="setup-name">{examMode ? "A new patient" : `${patientName}${currentPersona ? `, ${currentPersona.age}` : ""}`}</b>
+              </div>
+
+              <div className="setup-choices">
+                {examMode ? (
+                  <p className="exam-note">
+                    <b>Case and personality are drawn when you start.</b>
+                    Like in the exam, you find out by asking.
+                  </p>
+                ) : (
+                  <>
+                      <label className="field">
+                        <span>Case</span>
+                        <select
+                          value={caseId}
+                          onChange={(e) => {
+                            setCaseId(e.target.value);
+                            setPersonaId(config?.cases.find((c) => c.id === e.target.value)?.personas[0]?.id ?? "");
+                            setTraits(null);
+                            setRandomPersona(false);
+                          }}
+                        >
+                          {config?.cases.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.title}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                    {choice && (
+                      <div className="field">
+                        <span id="personality-label">Personality</span>
+                        <div className="persona-picker" role="group" aria-labelledby="personality-label">
+                          <button type="button" className="btn-icon" aria-label="Previous personality" onClick={() => stepPersona(-1)}>
+                            <ChevronIcon size={20} left />
+                          </button>
+                          <span className="persona-picker-text" aria-live="polite">
+                            <b>{choice.label}</b>
+                            <span>
+                              {choice.hint}
+                              {!randomPersona && customPersona && <span className="tag">adjusted</span>}
+                            </span>
+                          </span>
+                          <button type="button" className="btn-icon" aria-label="Next personality" onClick={() => stepPersona(1)}>
+                            <ChevronIcon size={20} />
+                          </button>
+                        </div>
+                      </div>
                     )}
-                  </span>
-                </label>
-              </div>
-              <div className="field">
-                <span>Body language (camera)</span>
-                <label className="switch-row">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    className="switch"
-                    checked={bodyLanguage}
-                    onChange={(e) => toggleBodyLanguage(e.target.checked)}
-                  />
-                  <span>{bodyLanguage ? "On" : "Off"}</span>
-                </label>
-              </div>
-              {config?.access_code_required && (
-                <label className="field">
-                  <span>Access code</span>
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    value={accessCode}
-                    onChange={(e) => {
-                      setAccessCode(e.target.value);
-                      savePref(ACCESS_CODE_KEY, e.target.value);
-                    }}
-                  />
-                </label>
-              )}
-            </div>
 
-            <div className="setup-actions">
-              <button className="btn btn-call" onClick={() => void start(false)} disabled={!!startBlocked} title={startBlocked || undefined}>
-                <PhoneIcon size={20} />
-                Start consultation
-              </button>
-              <button
-                className="btn btn-ghost"
-                onClick={() => void start(true)}
-                disabled={!!startBlocked}
-                title={startBlocked || "A random case and personality; you find out the complaint by asking"}
-              >
-                <DiceIcon size={20} />
-                Random patient
-              </button>
-              <p className="muted small">
-                {startBlocked && startBlocked !== "Loading…"
-                  ? startBlocked
-                  : "Headphones recommended. Greet the patient to begin."}
-              </p>
+                    {DEV_TOOLS && !randomPersona && edited && config?.persona_options && (
+                      <details className="persona-edit">
+                        <summary>
+                          Adjust {firstName}'s personality <span className="muted small">for testing</span>
+                          {customPersona && <span className="tag">adjusted</span>}
+                        </summary>
+                        <div className="traits-grid">
+                          {config.persona_options.axes.map((axis) => (
+                            <label key={axis} className="field">
+                              <span>{AXIS_LABELS[axis] ?? axis}</span>
+                              <select value={edited.hexaco[axis] ?? "medium"} onChange={(e) => setTrait("hexaco", { ...edited.hexaco, [axis]: e.target.value })}>
+                                {config.persona_options!.levels.map((l) => (
+                                  <option key={l} value={l}>
+                                    {l}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          ))}
+                          <label className="field">
+                            <span>Humour</span>
+                            <select value={edited.humour} onChange={(e) => setTrait("humour", e.target.value)}>
+                              {config.persona_options.humour.map((h) => (
+                                <option key={h} value={h}>
+                                  {h}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="field">
+                            <span>Language level</span>
+                            <select value={edited.cefr} onChange={(e) => setTrait("cefr", e.target.value)}>
+                              {config.persona_options.cefr.map((c) => (
+                                <option key={c} value={c}>
+                                  {CEFR_LABELS[c] ?? c}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="field">
+                            <span>Style</span>
+                            <select value={edited.style} onChange={(e) => setTrait("style", e.target.value)}>
+                              {config.persona_options.style.map((st) => (
+                                <option key={st} value={st}>
+                                  {STYLE_LABELS[st] ? `${st} (${STYLE_LABELS[st]})` : st}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label className="field">
+                            <span>Voice</span>
+                            <select value={edited.voice} disabled={!!config.voice_override} onChange={(e) => setTrait("voice", e.target.value)}>
+                              {config.persona_options.voices.map((v) => (
+                                <option key={v} value={v}>
+                                  {v}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                        <label className="field">
+                          <span>Speaking style</span>
+                          <textarea rows={3} maxLength={600} value={edited.speaking_style} onChange={(e) => setTrait("speaking_style", e.target.value)} />
+                        </label>
+                        <label className="field">
+                          <span>Opening line (answer to "What brings you in?")</span>
+                          <input maxLength={240} value={edited.opening_line} onChange={(e) => setTrait("opening_line", e.target.value)} />
+                        </label>
+                        <div className="persona-edit-foot">
+                          <button type="button" className="btn btn-ghost btn-small" disabled={!customPersona} onClick={() => setTraits(null)}>
+                            Reset to the case's personality
+                          </button>
+                          <span className="muted small">
+                            Applies to the next consultation and is saved in its log. Symptoms, facts, name and age stay as in the case file.
+                            {config.voice_override && ` The server sets every voice to ${config.voice_override}.`}
+                          </span>
+                        </div>
+                      </details>
+                    )}
+                  </>
+                )}
+
+                {config?.access_code_required && (
+                  <label className="field">
+                    <span>Access code</span>
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      value={accessCode}
+                      onChange={(e) => {
+                        setAccessCode(e.target.value);
+                        savePref(ACCESS_CODE_KEY, e.target.value);
+                      }}
+                    />
+                  </label>
+                )}
+
+                <div className="setup-actions">
+                  <button
+                    className="btn btn-call"
+                    onClick={() => void (examMode ? start(true) : start(false, randomPersona))}
+                    disabled={!!startBlocked}
+                    title={startBlocked || undefined}
+                  >
+                    <PhoneIcon size={20} />
+                    Start consultation
+                  </button>
+                  <p className="muted small">
+                    {startBlocked && startBlocked !== "Loading…" ? startBlocked : "Headphones recommended. Greet the patient to begin."}
+                  </p>
+                </div>
+              </div>
             </div>
             {config && !config.has_key && (
               <p className="alert info">
@@ -1004,19 +1015,26 @@ export default function App() {
           </>
         )}
 
-        {busy && showMood && session && <MoodMeter sessionId={session.sessionId} onHide={() => toggleMood(false)} />}
+        {busy && shown.moodMeter && session && <MoodMeter sessionId={session.sessionId} onHide={() => toggleMood(false)} />}
 
         {busy && bodyLanguage && session && (
-          <CameraView sessionId={session.sessionId} patientSpeaking={voice === "patient"} onOff={() => toggleBodyLanguage(false)} />
+          <CameraView
+            sessionId={session.sessionId}
+            patientSpeaking={voice === "patient"}
+            onOff={() => toggleBodyLanguage(false)}
+            selfView={shown.selfView}
+          />
         )}
 
-        {busy && !showTranscript && (
+        {busy && !shown.transcript && (
           <section className="card chat">
             <div className="card-head">
               <h2>Conversation</h2>
-              <button type="button" className="btn btn-ghost btn-small" onClick={() => toggleTranscript(true)}>
-                Show transcript
-              </button>
+              {!examMode && (
+                <button type="button" className="btn btn-ghost btn-small" onClick={() => toggleTranscript(true)}>
+                  Show transcript
+                </button>
+              )}
             </div>
             <p className="empty">
               The transcript is hidden during the consultation, as in a real one; listen to the patient. It appears when you end
@@ -1025,7 +1043,7 @@ export default function App() {
           </section>
         )}
 
-        {((busy && showTranscript) || (!busy && !reviewing && lines.length > 0)) && (
+        {((busy && shown.transcript) || (!busy && !reviewing && lines.length > 0)) && (
           <section className="card chat">
             <div className="card-head">
               <h2>Conversation</h2>
@@ -1086,6 +1104,26 @@ export default function App() {
                 savePref(MIC_KEY, id);
               }}
             />
+          </details>
+        )}
+
+        {!busy && !reviewing && bodyLanguage && (
+          <details className="card panel" onToggle={(e) => !e.currentTarget.open && setCameraCheck(false)}>
+            <summary>
+              <CameraIcon size={18} /> Camera check
+            </summary>
+            <div className="camcheck">
+              <p className="muted small">
+                See yourself and what the camera tracks before you start. Allow the camera when the browser asks.
+              </p>
+              {cameraCheck ? (
+                <CameraView sessionId={null} patientSpeaking={false} inline onOff={() => setCameraCheck(false)} />
+              ) : (
+                <button type="button" onClick={() => setCameraCheck(true)}>
+                  Test camera
+                </button>
+              )}
+            </div>
           </details>
         )}
 

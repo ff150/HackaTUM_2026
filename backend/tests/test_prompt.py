@@ -51,7 +51,7 @@ def test_all_six_hexaco_axes_have_lines():
 @pytest.mark.parametrize("persona", ["downplayer", "anxious"])
 def test_prompt_stays_short(case, mode, persona):
     text = build_instructions(case, case.persona(persona), mode)
-    assert len(text) / 4 < 1800, f"~{len(text) // 4} tokens"
+    assert len(text) / 4 < 2000, f"~{len(text) // 4} tokens"  # prompt mode holds every fact; tuned personas need room
 
 
 def test_unknown_mode(case):

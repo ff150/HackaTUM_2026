@@ -19,7 +19,7 @@ REPO_DIR = BACKEND_DIR.parent
 MODES = ("prompt", "controller")  # prompt = M0 baseline (option A), controller = M1 (option B)
 TRANSPORTS = ("sideband", "relay")
 DELIVERIES = ("item", "instructions")
-# live = one WebRTC call with the Realtime model (streams, can be interrupted);
+# live = one WebRTC call with the Realtime model (streams, with optional voice interruptions);
 # turn = the browser records each question, the server transcribes it and returns the reply as audio
 PIPELINES = ("live", "turn")
 
@@ -57,6 +57,7 @@ class Settings:
     vad_threshold: float = 0.8
     vad_prefix_ms: int = 300
     vad_silence_ms: int = 900  # pause that ends the student's question; 500 cut students off mid-sentence
+    live_interrupt_response: bool = True
     voice_pipeline: str = "live"  # the default in the picker
     allowed_pipelines: tuple[str, ...] = PIPELINES
     disclosure_mode: str = "controller"
@@ -138,6 +139,7 @@ class Settings:
             vad_threshold=float(e.get("VAD_THRESHOLD", d.vad_threshold)),
             vad_prefix_ms=int(e.get("VAD_PREFIX_MS", d.vad_prefix_ms)),
             vad_silence_ms=int(e.get("VAD_SILENCE_MS", d.vad_silence_ms)),
+            live_interrupt_response=e.get("LIVE_INTERRUPT_RESPONSE", "1").strip() != "0",
             voice_pipeline=e.get("VOICE_PIPELINE", d.voice_pipeline),
             allowed_pipelines=_list(e["ALLOWED_PIPELINES"]) if e.get("ALLOWED_PIPELINES") else d.allowed_pipelines,
             disclosure_mode=e.get("DISCLOSURE_MODE", d.disclosure_mode),

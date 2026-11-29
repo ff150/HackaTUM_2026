@@ -6,6 +6,7 @@ import uuid
 
 from fastapi.testclient import TestClient
 
+from app.config import Settings
 from app.main import create_app
 
 from .conftest import SDP_ANSWER, SDP_OFFER, FakeOpenAI, with_, without_mood_notes
@@ -65,8 +66,18 @@ def test_controller_mode_turns_off_auto_response(settings, fake_openai):
     r = start(c, mode="controller")
     assert r.status_code == 200, r.text
     cfg = fake_openai.requests[0]["session"]
-    assert cfg["audio"]["input"]["turn_detection"]["create_response"] is False
+    td = cfg["audio"]["input"]["turn_detection"]
+    assert td["create_response"] is False and td["interrupt_response"] is True
     assert "Twenty a day" not in cfg["instructions"]
+
+
+def test_live_voice_interruption_can_be_disabled(settings, fake_openai, monkeypatch):
+    monkeypatch.setenv("LIVE_INTERRUPT_RESPONSE", "0")
+    disabled = Settings.from_env(None).live_interrupt_response
+    c = client_for(with_(settings, live_interrupt_response=disabled), fake_openai)
+    assert start(c, mode="controller").status_code == 200
+    cfg = fake_openai.requests[0]["session"]
+    assert cfg["audio"]["input"]["turn_detection"]["interrupt_response"] is False
 
 
 def test_persona_voice_and_voice_override(settings, fake_openai):

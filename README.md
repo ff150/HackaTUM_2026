@@ -43,8 +43,8 @@ All settings are in `backend/.env` ([.env.example](backend/.env.example) documen
 
 The "Voice" picker chooses per interview (`VOICE_PIPELINE` is the default, `ALLOWED_PIPELINES` what the server offers):
 
-- **Live call** (`frontend/src/liveCall.ts`): one WebRTC call with the Realtime model. The model hears the student directly, the reply streams as it is generated, and the student can interrupt. The server's sideband runs the disclosure controller and books every reply's real cost; at the cap it hangs up the call.
-- **Turn by turn** (`frontend/src/turnCall.ts`, `backend/app/paid_voice.py`): the browser records each question, the server transcribes it with gpt-transcribe and returns the whole reply as one audio file. Every paid call is reserved in the budget before it starts. Works on networks that block WebRTC.
+- **Live call** (`frontend/src/liveCall.ts`): one WebRTC call with the Realtime model. The model hears the student directly and streams its reply. Students can interrupt mid-reply by speaking. Loud noise can also stop him, in which case the controller lets him finish. Set `LIVE_INTERRUPT_RESPONSE=0` to disable voice interruption. The server's sideband runs the disclosure controller and books every reply's real cost. At the cap it hangs up the call.
+- **Turn by turn** (`frontend/src/turnCall.ts`, `backend/app/paid_voice.py`): the browser records each question, the server transcribes it and streams the reply as audio. The browser keeps listening during the reply, and real words in a question stop her mid-sentence (noise does not). Every paid call is reserved in the budget before it starts. Works on networks that block WebRTC.
 
 Both share the case files, the controller, the feedback screen and one budget. Comparing them is the point of having both; see the session details and `python -m app.report`.
 

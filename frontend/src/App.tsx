@@ -632,7 +632,10 @@ export default function App() {
   }
 
   return (
-    <div className={`app${busy ? " is-live" : ""}`}>
+    <div className={`app${busy ? " is-live" : ""}${!busy && !reviewing ? " is-setup" : ""}`}>
+      {!busy && !reviewing && (
+        <div className="mode-bar">{examMode ? "Exam mode · a new patient is waiting" : "Practice mode · pick a patient and start"}</div>
+      )}
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark">
@@ -708,6 +711,9 @@ export default function App() {
         ) : !busy ? (
           <section className="card setup">
             <div className="setup-intro">
+              <span className="hero-line" aria-hidden="true" />
+              <span className="hero-line" aria-hidden="true" />
+              <span className="hero-line" aria-hidden="true" />
               <h1>
                 {status === "ended" || status === "error" ? (
                   "Start another consultation"
@@ -717,7 +723,9 @@ export default function App() {
                   </>
                 )}
               </h1>
-              <p className="muted">Talk to your patient like in clinic: they only tell you what you ask.</p>
+              <p className="muted">
+                <b>Talk to your patient like in clinic:</b> they only tell you what you ask.
+              </p>
             </div>
 
             <div className="setup-patient">

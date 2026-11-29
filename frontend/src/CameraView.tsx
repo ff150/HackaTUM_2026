@@ -16,9 +16,10 @@ const STATE_LABELS: Record<CameraState, string> = {
   "no-face": "No face in the picture",
 };
 
-type Props = { sessionId: string; patientSpeaking: boolean; onOff: () => void };
+// selfView false (exam mode): the camera still measures, but the card stays out of sight and gives no hints.
+type Props = { sessionId: string; patientSpeaking: boolean; onOff: () => void; selfView?: boolean };
 
-export default function CameraView({ sessionId, patientSpeaking, onOff }: Props) {
+export default function CameraView({ sessionId, patientSpeaking, onOff, selfView = true }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const trackedRef = useRef<HTMLVideoElement>(null); // the second view: same stream, with the markings
@@ -86,7 +87,7 @@ export default function CameraView({ sessionId, patientSpeaking, onOff }: Props)
   }, [patientSpeaking, sessionId]);
 
   return (
-    <section className={`card camera${showTracking && !error ? " two" : ""}`}>
+    <section className={`card camera${showTracking && !error ? " two" : ""}${selfView ? "" : " offscreen"}`} aria-hidden={!selfView || undefined}>
       <div className="card-head">
         <h2>Body language</h2>
         <span className="card-head-side">

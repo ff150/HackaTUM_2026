@@ -208,6 +208,17 @@ def test_snapshot_afterAlarm_showsLevelAndTrigger(case):
     assert snap["signals"] == [{"kind": "alarm", "quote": "heart attack"}]
 
 
+def test_config_personas_carryTheirStartingMoodForTheSetupFace(settings, fake_openai):
+    from fastapi.testclient import TestClient
+    from app.main import create_app
+
+    c = TestClient(create_app(settings, http_transport=fake_openai.transport()))
+    case = next(x for x in c.get("/api/config").json()["cases"] if x["id"] == "chest_pain_driver")
+    faces = {p["id"]: (p["mood_start"], p["styles"]) for p in case["personas"]}
+    assert faces["anxious"] == ({"anxiety": 2, "irritation": 0}, {"anxiety": "open", "irritation": "polite"})
+    assert faces["downplayer"][0] == {"anxiety": 0, "irritation": 0}
+
+
 def test_snapshot_styles_tellTheFaceHowThePatientShowsIt(case):
     assert engine(case, "downplayer").snapshot()["styles"] == {"anxiety": "masking", "irritation": "sarcastic"}
     assert engine(case, "anxious").snapshot()["styles"] == {"anxiety": "open", "irritation": "polite"}

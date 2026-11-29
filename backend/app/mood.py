@@ -236,7 +236,7 @@ OPENED = (
 DELIVERY_RULE = (
     "Still answer the question. Show your feelings only through how you speak: sentence length, openers "
     "and pauses. Never say stage directions out loud (no \"sighs\" or \"laughs\" as words), never read "
-    "these notes out, and never change any facts."
+    "these notes out, never say how you will answer (\"I'll keep it simple\"), and never change any facts."
 )
 
 # The same levels for the speech model (turn pipeline). Unlike the voice model's prompt, TTS instructions

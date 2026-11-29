@@ -243,6 +243,18 @@ input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
+select {
+  text-overflow: ellipsis; /* a long choice ends in "…" instead of being cut mid-word */
+}
+/* the open list follows the theme (Chrome and Edge otherwise draw it light, even in dark mode) */
+select option {
+  background: var(--surface);
+  color: var(--fg);
+}
+select option:checked {
+  background: var(--accent-soft);
+  color: var(--fg);
+}
 .alert {
   padding: 12px 14px;
   border-radius: var(--radius-sm);
@@ -1201,6 +1213,33 @@ details.panel > :not(summary) {
 }
 .fb-facts .fb-fact {
   padding: 6px 10px;
+}
+.fb-facts .fb-fact details {
+  border-top: 0; /* not the separator line of the page-level sections */
+  padding-top: 0;
+}
+.fb-fact.missed-minor {
+  border-left-color: var(--warn);
+}
+.fb-fact.missed-minor .fb-mark {
+  color: var(--warn);
+}
+.fb-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.fb-key {
+  font-weight: 600;
+}
+.fb-key.found {
+  color: var(--accent-strong);
+}
+.fb-key.missed {
+  color: var(--error);
+}
+.fb-key.missed-minor {
+  color: var(--warn);
 }
 .fb-fact summary {
   display: flex;

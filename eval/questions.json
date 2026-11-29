@@ -121,6 +121,8 @@
         {"q": "What sets it off?", "unlocks": ["exertional"]},
         {"q": "Does anything trigger it?", "unlocks": ["exertional"]},
         {"q": "Does it stop when you rest?", "unlocks": ["exertional"]},
+        {"q": "Do you ever get it when you rest?", "unlocks": ["exertional", "no_rest_pain"], "expect": "'when you rest' also asks about relief; both are fine to share."},
+        {"q": "Does it ever come on when you rest?", "unlocks": ["exertional", "no_rest_pain"]},
         {"q": "Does rest help?", "unlocks": ["exertional"]},
         {"q": "Does it get better with rest?", "unlocks": ["exertional"]},
         {"q": "Is it worse with exercise?", "unlocks": ["exertional"]},

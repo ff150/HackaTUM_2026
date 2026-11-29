@@ -56,7 +56,7 @@ class Settings:
     tts_warmup: bool = False  # TTS_WARMUP=1: speak every bank answer once at startup (paid, once; later starts are free)
     vad_threshold: float = 0.8
     vad_prefix_ms: int = 300
-    vad_silence_ms: int = 500
+    vad_silence_ms: int = 900  # pause that ends the student's question; 500 cut students off mid-sentence
     voice_pipeline: str = "live"  # the default in the picker
     allowed_pipelines: tuple[str, ...] = PIPELINES
     disclosure_mode: str = "controller"

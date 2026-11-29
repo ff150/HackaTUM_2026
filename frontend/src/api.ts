@@ -400,7 +400,22 @@ export type FeedbackReport = {
   llm_available: boolean;
   stats?: SessionStats;
   mood?: FeedbackMood; // missing in reports from before the mood engine
+  nonverbal?: FeedbackNonverbal; // missing in reports from before the camera
 };
+
+/** backend/app/feedback.py nonverbal_summary: what the optional camera saw while the patient spoke (not scored). */
+export type FeedbackNonverbal =
+  | { available: false }
+  | {
+      available: true;
+      answers: number;
+      seconds: number;
+      eye_contact: number;
+      leaning: number;
+      nods: number;
+      turned_away_s: number;
+      low_eye_contact: { turn: number; question: string; eye_contact: number; mattered: boolean }[];
+    };
 
 /** backend/app/feedback.py mood_timeline: how the patient felt and what moved it (not scored). */
 export type MoodLevels = { anxiety: number; irritation: number; opened: boolean };

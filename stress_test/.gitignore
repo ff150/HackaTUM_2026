@@ -1,0 +1,4 @@
+# Cached API responses and run outputs are reproducible; commit them deliberately (git add -f) when a run should be shared.
+cache/
+runs/
+__pycache__/

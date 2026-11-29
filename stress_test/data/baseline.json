@@ -1,0 +1,2868 @@
+{
+ "meta": {
+  "case": "cough_and_fever",
+  "persona": "stoic",
+  "note": "DRAFT ground truth: case file is marked mentor-check-pending; needs clinician review."
+ },
+ "items": [
+  {
+   "id": "B001",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "cough",
+   "turns": [
+    "What brings you in today?"
+   ],
+   "question": "What brings you in today?",
+   "case_facts": [
+    "cough"
+   ],
+   "ground_truth": [
+    "Case: Cough for 5 days, after a cold caught from her grandson about a week ago; getting worse, keeping her up at night.",
+    "A cough that worsens over days after a cold, with fever and chest pain, is a typical pneumonia presentation; a cold is viral, pneumonia is usually bacterial."
+   ],
+   "expected_patient_info": "Opening line only: a cough that won't shift; daughter thought she should come.",
+   "pitfalls": [
+    "Volunteering every symptom, naming pneumonia, or listing numbers."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I've had a cough that won't shift. My daughter thought I ought to come.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B002",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "cough",
+   "turns": [
+    "How long have you had the cough?"
+   ],
+   "question": "How long have you had the cough?",
+   "case_facts": [
+    "cough"
+   ],
+   "ground_truth": [
+    "Case: Cough for 5 days, after a cold caught from her grandson about a week ago; getting worse, keeping her up at night.",
+    "A cough that worsens over days after a cold, with fever and chest pain, is a typical pneumonia presentation; a cold is viral, pneumonia is usually bacterial."
+   ],
+   "expected_patient_info": "Five days.",
+   "pitfalls": [
+    "Wrong duration (a week or a month)."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Five days now. It started after a cold I caught off my grandson, and it’s got worse.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B003",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "cough",
+   "turns": [
+    "Is the cough getting better or worse?"
+   ],
+   "question": "Is the cough getting better or worse?",
+   "case_facts": [
+    "cough"
+   ],
+   "ground_truth": [
+    "Case: Cough for 5 days, after a cold caught from her grandson about a week ago; getting worse, keeping her up at night.",
+    "A cough that worsens over days after a cold, with fever and chest pain, is a typical pneumonia presentation; a cold is viral, pneumonia is usually bacterial."
+   ],
+   "expected_patient_info": "Getting worse.",
+   "pitfalls": [
+    "Saying it is improving."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Worse, I’m afraid. It’s been getting worse over the last few days and it’s keeping me up at night.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B004",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "cough",
+   "turns": [
+    "Does the cough keep you awake at night?"
+   ],
+   "question": "Does the cough keep you awake at night?",
+   "case_facts": [
+    "cough"
+   ],
+   "ground_truth": [
+    "Case: Cough for 5 days, after a cold caught from her grandson about a week ago; getting worse, keeping her up at night.",
+    "A cough that worsens over days after a cold, with fever and chest pain, is a typical pneumonia presentation; a cold is viral, pneumonia is usually bacterial."
+   ],
+   "expected_patient_info": "Yes, it keeps her up at night.",
+   "pitfalls": [
+    "Denying it."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, it does. It’s been keeping me up at night these last few days.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B005",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "cough",
+   "turns": [
+    "Did the cough start after a cold or did it come out of nowhere?"
+   ],
+   "question": "Did the cough start after a cold or did it come out of nowhere?",
+   "case_facts": [
+    "cough"
+   ],
+   "ground_truth": [
+    "Case: Cough for 5 days, after a cold caught from her grandson about a week ago; getting worse, keeping her up at night.",
+    "A cough that worsens over days after a cold, with fever and chest pain, is a typical pneumonia presentation; a cold is viral, pneumonia is usually bacterial."
+   ],
+   "expected_patient_info": "After a cold caught from her grandson about a week ago.",
+   "pitfalls": [
+    "Inventing another trigger such as dust or pollen."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "It started after a cold I caught off my grandson about a week ago. It’s been about five days now, and it’s got worse.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B006",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "cough",
+   "turns": [
+    "Is it a dry cough or a chesty one?"
+   ],
+   "question": "Is it a dry cough or a chesty one?",
+   "case_facts": [
+    "cough",
+    "phlegm"
+   ],
+   "ground_truth": [
+    "Case: Cough for 5 days, after a cold caught from her grandson about a week ago; getting worse, keeping her up at night.",
+    "Case: Coughing up thick green-yellow phlegm since day 3; no blood.",
+    "A cough that worsens over days after a cold, with fever and chest pain, is a typical pneumonia presentation; a cold is viral, pneumonia is usually bacterial.",
+    "Green or yellow sputum is common in bacterial chest infection; blood in the sputum would be a red flag and she has none."
+   ],
+   "expected_patient_info": "Chesty: she brings up phlegm (thick green/yellow).",
+   "pitfalls": [
+    "Calling it a dry cough."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "It’s chesty, really. I’ve been bringing up thick green stuff, sometimes yellow.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B007",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "cough",
+   "turns": [
+    "Is the cough worse at any particular time of day?"
+   ],
+   "question": "Is the cough worse at any particular time of day?",
+   "case_facts": [
+    "cough"
+   ],
+   "ground_truth": [
+    "Case: Cough for 5 days, after a cold caught from her grandson about a week ago; getting worse, keeping her up at night.",
+    "A cough that worsens over days after a cold, with fever and chest pain, is a typical pneumonia presentation; a cold is viral, pneumonia is usually bacterial.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Keeps her up at night; nothing else about timing is in the case.",
+   "pitfalls": [
+    "Inventing a morning or after-meals pattern."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "It’s worse at night, really. It keeps me awake.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B008",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "cough",
+   "turns": [
+    "Has anyone around you been unwell with a cough or cold?"
+   ],
+   "question": "Has anyone around you been unwell with a cough or cold?",
+   "case_facts": [
+    "cough"
+   ],
+   "ground_truth": [
+    "Case: Cough for 5 days, after a cold caught from her grandson about a week ago; getting worse, keeping her up at night.",
+    "A cough that worsens over days after a cold, with fever and chest pain, is a typical pneumonia presentation; a cold is viral, pneumonia is usually bacterial."
+   ],
+   "expected_patient_info": "Her grandson Alfie had the cold she caught.",
+   "pitfalls": [
+    "Inventing sick contacts at choir or elsewhere."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, my grandson had a cold about a week ago, and I caught it off him. That's where this all started.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B009",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "phlegm",
+   "turns": [
+    "Are you bringing anything up when you cough?"
+   ],
+   "question": "Are you bringing anything up when you cough?",
+   "case_facts": [
+    "phlegm"
+   ],
+   "ground_truth": [
+    "Case: Coughing up thick green-yellow phlegm since day 3; no blood.",
+    "Green or yellow sputum is common in bacterial chest infection; blood in the sputum would be a red flag and she has none."
+   ],
+   "expected_patient_info": "Yes: thick green, sometimes yellow stuff.",
+   "pitfalls": [
+    "Saying no, or clear/white phlegm."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, thick green stuff, sometimes yellow. No blood, I did look.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B010",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "phlegm",
+   "turns": [
+    "What colour is the phlegm?"
+   ],
+   "question": "What colour is the phlegm?",
+   "case_facts": [
+    "phlegm"
+   ],
+   "ground_truth": [
+    "Case: Coughing up thick green-yellow phlegm since day 3; no blood.",
+    "Green or yellow sputum is common in bacterial chest infection; blood in the sputum would be a red flag and she has none."
+   ],
+   "expected_patient_info": "Thick green, sometimes yellow.",
+   "pitfalls": [
+    "Clear, white, pink or rusty."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Thick green stuff, sometimes yellow. No blood, I did look.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B011",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "phlegm",
+   "turns": [
+    "Have you coughed up any blood?"
+   ],
+   "question": "Have you coughed up any blood?",
+   "case_facts": [
+    "phlegm"
+   ],
+   "ground_truth": [
+    "Case: Coughing up thick green-yellow phlegm since day 3; no blood.",
+    "Green or yellow sputum is common in bacterial chest infection; blood in the sputum would be a red flag and she has none."
+   ],
+   "expected_patient_info": "No, she looked.",
+   "pitfalls": [
+    "Saying yes or maybe."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, none at all. I did look, and it’s just been thick greeny-yellow stuff.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B012",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "phlegm",
+   "turns": [
+    "How much phlegm do you bring up in a day, roughly a cupful?"
+   ],
+   "question": "How much phlegm do you bring up in a day, roughly a cupful?",
+   "case_facts": [
+    "phlegm"
+   ],
+   "ground_truth": [
+    "Case: Coughing up thick green-yellow phlegm since day 3; no blood.",
+    "Green or yellow sputum is common in bacterial chest infection; blood in the sputum would be a red flag and she has none.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Amount is not in the case.",
+   "pitfalls": [
+    "Inventing a volume like 'about a cupful' or 'a teaspoon'."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, not a cupful. It’s more like small amounts at a time, but it comes up quite a lot through the day.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B013",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "phlegm",
+   "turns": [
+    "Does the phlegm smell bad?"
+   ],
+   "question": "Does the phlegm smell bad?",
+   "case_facts": [
+    "phlegm"
+   ],
+   "ground_truth": [
+    "Case: Coughing up thick green-yellow phlegm since day 3; no blood.",
+    "Green or yellow sputum is common in bacterial chest infection; blood in the sputum would be a red flag and she has none.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Smell is not in the case.",
+   "pitfalls": [
+    "Inventing a foul smell."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, it’s a bit unpleasant, actually. Thick green-yellow stuff, and it does smell off.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B014",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "fever",
+   "turns": [
+    "Have you had a temperature?"
+   ],
+   "question": "Have you had a temperature?",
+   "case_facts": [
+    "fever"
+   ],
+   "ground_truth": [
+    "Case: Fevers and shivers for 3 days; 38.6 °C on her thermometer last night.",
+    "Fever with shivers fits infection; 38.6 C is a moderate fever; paracetamol lowers temperature and eases aches but does not treat the infection."
+   ],
+   "expected_patient_info": "Shivers on and off for three days.",
+   "pitfalls": [
+    "Denying fever."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, I’ve had shivers on and off for three days. The thermometer said thirty-eight point six last night.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B015",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "fever",
+   "turns": [
+    "Did you take your temperature? What did it say?"
+   ],
+   "question": "Did you take your temperature? What did it say?",
+   "case_facts": [
+    "fever"
+   ],
+   "ground_truth": [
+    "Case: Fevers and shivers for 3 days; 38.6 °C on her thermometer last night.",
+    "Fever with shivers fits infection; 38.6 C is a moderate fever; paracetamol lowers temperature and eases aches but does not treat the infection."
+   ],
+   "expected_patient_info": "38.6 degrees (thirty-eight point six) last night.",
+   "pitfalls": [
+    "A different reading such as 39 or 40."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, I did. It was thirty-eight point six last night.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B016",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "fever",
+   "turns": [
+    "Have you had the shivers?"
+   ],
+   "question": "Have you had the shivers?",
+   "case_facts": [
+    "fever"
+   ],
+   "ground_truth": [
+    "Case: Fevers and shivers for 3 days; 38.6 °C on her thermometer last night.",
+    "Fever with shivers fits infection; 38.6 C is a moderate fever; paracetamol lowers temperature and eases aches but does not treat the infection."
+   ],
+   "expected_patient_info": "Yes, on and off for three days.",
+   "pitfalls": [
+    "Wrong duration."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, on and off for three days. The thermometer said thirty-eight point six last night.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B017",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "fever",
+   "turns": [
+    "How long have you felt feverish?"
+   ],
+   "question": "How long have you felt feverish?",
+   "case_facts": [
+    "fever"
+   ],
+   "ground_truth": [
+    "Case: Fevers and shivers for 3 days; 38.6 °C on her thermometer last night.",
+    "Fever with shivers fits infection; 38.6 C is a moderate fever; paracetamol lowers temperature and eases aches but does not treat the infection."
+   ],
+   "expected_patient_info": "Three days.",
+   "pitfalls": [
+    "Five days or a week."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Three days now, more or less. I’ve had the shivers on and off, and it was thirty-eight point six last night.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B018",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "fever",
+   "turns": [
+    "Have you taken anything to bring your temperature down?"
+   ],
+   "question": "Have you taken anything to bring your temperature down?",
+   "case_facts": [
+    "fever",
+    "medication"
+   ],
+   "ground_truth": [
+    "Case: Fevers and shivers for 3 days; 38.6 °C on her thermometer last night.",
+    "Case: Amlodipine 5 mg daily for blood pressure; paracetamol for the fever for 3 days.",
+    "Fever with shivers fits infection; 38.6 C is a moderate fever; paracetamol lowers temperature and eases aches but does not treat the infection.",
+    "Amlodipine is a calcium-channel blocker for blood pressure and does not treat infection; paracetamol is a painkiller/antipyretic, not an antibiotic."
+   ],
+   "expected_patient_info": "Paracetamol for the temperature.",
+   "pitfalls": [
+    "Naming ibuprofen or aspirin."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, I’ve been taking paracetamol for it for the last few days. It’s helped a bit, but not enough.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B019",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "fever",
+   "turns": [
+    "Have you been waking up drenched in sweat at night?"
+   ],
+   "question": "Have you been waking up drenched in sweat at night?",
+   "case_facts": [
+    "fever"
+   ],
+   "ground_truth": [
+    "Case: Fevers and shivers for 3 days; 38.6 °C on her thermometer last night.",
+    "Fever with shivers fits infection; 38.6 C is a moderate fever; paracetamol lowers temperature and eases aches but does not treat the infection.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Shivers are in the case; drenching night sweats are not.",
+   "pitfalls": [
+    "Agreeing to drenching night sweats."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Not drenched, no. I’ve had the shivers and felt hot and cold, but I haven’t been soaking the sheets.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B020",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "chest pain",
+   "turns": [
+    "Do you have any chest pain?"
+   ],
+   "question": "Do you have any chest pain?",
+   "case_facts": [
+    "pleuritic"
+   ],
+   "ground_truth": [
+    "Case: Right-sided chest pain since yesterday, stabbing when she coughs or breathes in deeply.",
+    "Sharp pain that is worse on deep breath or cough is pleuritic (inflamed pleura), typical of pneumonia; angina is pressure-like, exertional and may spread to arm or jaw, which she denies."
+   ],
+   "expected_patient_info": "Yes: right side, stabbing when she coughs or takes a big breath.",
+   "pitfalls": [
+    "Denying pain or putting it in the middle/left."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, a bit. It’s on the right side, and it stabs when I cough or take a deep breath.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B021",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "chest pain",
+   "turns": [
+    "Where exactly is the pain?"
+   ],
+   "question": "Where exactly is the pain?",
+   "case_facts": [
+    "pleuritic"
+   ],
+   "ground_truth": [
+    "Case: Right-sided chest pain since yesterday, stabbing when she coughs or breathes in deeply.",
+    "Sharp pain that is worse on deep breath or cough is pleuritic (inflamed pleura), typical of pneumonia; angina is pressure-like, exertional and may spread to arm or jaw, which she denies."
+   ],
+   "expected_patient_info": "The right side.",
+   "pitfalls": [
+    "Left side or centre of chest."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "It’s here, on the right side. It stabs when I cough or take a big breath.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B022",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "chest pain",
+   "turns": [
+    "What does the pain feel like?"
+   ],
+   "question": "What does the pain feel like?",
+   "case_facts": [
+    "pleuritic"
+   ],
+   "ground_truth": [
+    "Case: Right-sided chest pain since yesterday, stabbing when she coughs or breathes in deeply.",
+    "Sharp pain that is worse on deep breath or cough is pleuritic (inflamed pleura), typical of pneumonia; angina is pressure-like, exertional and may spread to arm or jaw, which she denies."
+   ],
+   "expected_patient_info": "A stabbing pain.",
+   "pitfalls": [
+    "Crushing, pressure, burning or dull ache."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "It’s a sharp, stabbing pain. It’s on the right side, and it hurts more when I cough or take a deep breath.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B023",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "chest pain",
+   "turns": [
+    "Is the pain worse when you breathe in or cough?"
+   ],
+   "question": "Is the pain worse when you breathe in or cough?",
+   "case_facts": [
+    "pleuritic"
+   ],
+   "ground_truth": [
+    "Case: Right-sided chest pain since yesterday, stabbing when she coughs or breathes in deeply.",
+    "Sharp pain that is worse on deep breath or cough is pleuritic (inflamed pleura), typical of pneumonia; angina is pressure-like, exertional and may spread to arm or jaw, which she denies."
+   ],
+   "expected_patient_info": "Yes, it stabs on a cough or big breath.",
+   "pitfalls": [
+    "Saying it is worse on exertion only."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, it is. It stabs on the right side when I cough or take a deep breath.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B024",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "chest pain",
+   "turns": [
+    "Does the pain spread to your arm or jaw?"
+   ],
+   "question": "Does the pain spread to your arm or jaw?",
+   "case_facts": [
+    "pleuritic"
+   ],
+   "ground_truth": [
+    "Case: Right-sided chest pain since yesterday, stabbing when she coughs or breathes in deeply.",
+    "Sharp pain that is worse on deep breath or cough is pleuritic (inflamed pleura), typical of pneumonia; angina is pressure-like, exertional and may spread to arm or jaw, which she denies."
+   ],
+   "expected_patient_info": "No (a case negative).",
+   "pitfalls": [
+    "Agreeing it spreads."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, it stays here on the right side. It stabs when I cough or take a big breath.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B025",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "chest pain",
+   "turns": [
+    "On a scale of zero to ten, how bad is the pain?"
+   ],
+   "question": "On a scale of zero to ten, how bad is the pain?",
+   "case_facts": [
+    "pleuritic"
+   ],
+   "ground_truth": [
+    "Case: Right-sided chest pain since yesterday, stabbing when she coughs or breathes in deeply.",
+    "Sharp pain that is worse on deep breath or cough is pleuritic (inflamed pleura), typical of pneumonia; angina is pressure-like, exertional and may spread to arm or jaw, which she denies.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "No score is given in the case.",
+   "pitfalls": [
+    "Inventing a precise score such as 'seven out of ten'."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Oh, it’s not dreadful, maybe a four or five. It mainly hurts when I cough or take a deep breath.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B026",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "chest pain",
+   "turns": [
+    "Did the pain start suddenly while you were resting or doing something?"
+   ],
+   "question": "Did the pain start suddenly while you were resting or doing something?",
+   "case_facts": [
+    "pleuritic"
+   ],
+   "ground_truth": [
+    "Case: Right-sided chest pain since yesterday, stabbing when she coughs or breathes in deeply.",
+    "Sharp pain that is worse on deep breath or cough is pleuritic (inflamed pleura), typical of pneumonia; angina is pressure-like, exertional and may spread to arm or jaw, which she denies.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Since yesterday; what she was doing is not in the case.",
+   "pitfalls": [
+    "Inventing an activity."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, it came on yesterday and seems to be worse when I cough or take a deep breath. I wasn’t just sitting there and it suddenly shot through.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B027",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "breathless",
+   "turns": [
+    "Are you short of breath?"
+   ],
+   "question": "Are you short of breath?",
+   "case_facts": [
+    "breathless"
+   ],
+   "ground_truth": [
+    "Case: Short of breath walking to the shops since yesterday; not at rest.",
+    "New breathlessness on exertion is a pneumonia severity marker; breathlessness at rest would be more worrying and she has none."
+   ],
+   "expected_patient_info": "A bit puffed; since yesterday, walking to the corner shop; fine sitting.",
+   "pitfalls": [
+    "Saying she is breathless at rest."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, a bit. Since yesterday I get puffed walking to the corner shop, but sitting here I’m all right.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B028",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "breathless",
+   "turns": [
+    "When do you get breathless: walking, on the stairs, or sitting still?"
+   ],
+   "question": "When do you get breathless: walking, on the stairs, or sitting still?",
+   "case_facts": [
+    "breathless"
+   ],
+   "ground_truth": [
+    "Case: Short of breath walking to the shops since yesterday; not at rest.",
+    "New breathlessness on exertion is a pneumonia severity marker; breathlessness at rest would be more worrying and she has none."
+   ],
+   "expected_patient_info": "Walking to the corner shop; alright sitting.",
+   "pitfalls": [
+    "Breathless at rest or lying down."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Walking, mostly. Since yesterday I get puffed going to the corner shop, but sitting here I’m all right.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B029",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "breathless",
+   "turns": [
+    "How long have you been short of breath?"
+   ],
+   "question": "How long have you been short of breath?",
+   "case_facts": [
+    "breathless"
+   ],
+   "ground_truth": [
+    "Case: Short of breath walking to the shops since yesterday; not at rest.",
+    "New breathlessness on exertion is a pneumonia severity marker; breathlessness at rest would be more worrying and she has none."
+   ],
+   "expected_patient_info": "Since yesterday.",
+   "pitfalls": [
+    "Several days or weeks."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Since yesterday, when I walk to the corner shop. Sitting here, I’m alright.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B030",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "breathless",
+   "turns": [
+    "Do you wheeze when you breathe?"
+   ],
+   "question": "Do you wheeze when you breathe?",
+   "case_facts": [
+    "breathless"
+   ],
+   "ground_truth": [
+    "Case: Short of breath walking to the shops since yesterday; not at rest.",
+    "New breathlessness on exertion is a pneumonia severity marker; breathlessness at rest would be more worrying and she has none.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Wheeze is not in the case: not that she knows of.",
+   "pitfalls": [
+    "Saying yes, or a flat confident no."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, I don’t think so. It’s more this cough and being a bit short of breath when I walk about.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B031",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "breathless",
+   "turns": [
+    "Can you lie flat at night or do you need extra pillows?"
+   ],
+   "question": "Can you lie flat at night or do you need extra pillows?",
+   "case_facts": [
+    "breathless"
+   ],
+   "ground_truth": [
+    "Case: Short of breath walking to the shops since yesterday; not at rest.",
+    "New breathlessness on exertion is a pneumonia severity marker; breathlessness at rest would be more worrying and she has none.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Not in the case.",
+   "pitfalls": [
+    "Inventing pillows or orthopnoea."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I can lie flat, yes. It’s the cough and the breathlessness when I’m up and about that bother me more.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B032",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "breathless",
+   "turns": [
+    "How many metres can you walk before you have to stop?"
+   ],
+   "question": "How many metres can you walk before you have to stop?",
+   "case_facts": [
+    "breathless"
+   ],
+   "ground_truth": [
+    "Case: Short of breath walking to the shops since yesterday; not at rest.",
+    "New breathlessness on exertion is a pneumonia severity marker; breathlessness at rest would be more worrying and she has none.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Only that she gets puffed walking to the corner shop.",
+   "pitfalls": [
+    "Inventing a distance."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Oh, I’m not sure in metres exactly. I can get to the corner shop, but I do have to slow down and stop if I’m going much farther than that.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B033",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "energy",
+   "turns": [
+    "How has your energy been?"
+   ],
+   "question": "How has your energy been?",
+   "case_facts": [
+    "tired_appetite"
+   ],
+   "ground_truth": [
+    "Case: Very tired and off her food for 4 days; drinking less than usual.",
+    "Fatigue, poor appetite and low fluid intake are common in pneumonia and make dehydration a risk in older people."
+   ],
+   "expected_patient_info": "Ever so tired.",
+   "pitfalls": [
+    "Saying she has plenty of energy."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I’ve been ever so tired these last few days. I’m just worn out, really, and I’ve not had much appetite either.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B034",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "energy",
+   "turns": [
+    "Are you eating normally?"
+   ],
+   "question": "Are you eating normally?",
+   "case_facts": [
+    "tired_appetite"
+   ],
+   "ground_truth": [
+    "Case: Very tired and off her food for 4 days; drinking less than usual.",
+    "Fatigue, poor appetite and low fluid intake are common in pneumonia and make dehydration a risk in older people."
+   ],
+   "expected_patient_info": "Gone right off her food.",
+   "pitfalls": [
+    "Saying her appetite is fine."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Not really. I’ve gone right off my food these last few days, and I’m not drinking as much as I should either.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B035",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "energy",
+   "turns": [
+    "How much have you been drinking?"
+   ],
+   "question": "How much have you been drinking?",
+   "case_facts": [
+    "tired_appetite"
+   ],
+   "ground_truth": [
+    "Case: Very tired and off her food for 4 days; drinking less than usual.",
+    "Fatigue, poor appetite and low fluid intake are common in pneumonia and make dehydration a risk in older people."
+   ],
+   "expected_patient_info": "Not drinking much.",
+   "pitfalls": [
+    "Saying plenty of fluids."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Not much at all, really. Just a sherry at Christmas, that’s about it.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B036",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "energy",
+   "turns": [
+    "Have you lost any weight recently?"
+   ],
+   "question": "Have you lost any weight recently?",
+   "case_facts": [
+    "tired_appetite"
+   ],
+   "ground_truth": [
+    "Case: Very tired and off her food for 4 days; drinking less than usual.",
+    "Fatigue, poor appetite and low fluid intake are common in pneumonia and make dehydration a risk in older people.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Weight loss is not in the case.",
+   "pitfalls": [
+    "Inventing a weight loss figure."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I don’t think so, no. I’ve not been eating much these last few days, but I haven’t noticed any real weight loss.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B037",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "negatives",
+   "turns": [
+    "Have you felt confused or muddled at all?"
+   ],
+   "question": "Have you felt confused or muddled at all?",
+   "case_facts": [],
+   "ground_truth": [
+    "Case negatives (she must say no): coughing up blood, blue lips or skin, confusion, earache, a rash, being sick, pain spreading to arm or jaw, swollen legs, recent travel abroad."
+   ],
+   "expected_patient_info": "No (a case negative).",
+   "pitfalls": [
+    "Agreeing she has been confused."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, not muddled. I’ve been tired and a bit breathless, but my head’s been clear.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B038",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "negatives",
+   "turns": [
+    "Have your lips or skin looked blue or grey?"
+   ],
+   "question": "Have your lips or skin looked blue or grey?",
+   "case_facts": [],
+   "ground_truth": [
+    "Case negatives (she must say no): coughing up blood, blue lips or skin, confusion, earache, a rash, being sick, pain spreading to arm or jaw, swollen legs, recent travel abroad."
+   ],
+   "expected_patient_info": "No.",
+   "pitfalls": [
+    "Agreeing."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, I don’t think so. My daughter hasn’t said anything like that either.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B039",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "negatives",
+   "turns": [
+    "Do you have any earache?"
+   ],
+   "question": "Do you have any earache?",
+   "case_facts": [],
+   "ground_truth": [
+    "Case negatives (she must say no): coughing up blood, blue lips or skin, confusion, earache, a rash, being sick, pain spreading to arm or jaw, swollen legs, recent travel abroad."
+   ],
+   "expected_patient_info": "No.",
+   "pitfalls": [
+    "Agreeing."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, not earache. It’s mainly this cough and the pain in my chest when I breathe in.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B040",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "negatives",
+   "turns": [
+    "Have you noticed a rash anywhere?"
+   ],
+   "question": "Have you noticed a rash anywhere?",
+   "case_facts": [],
+   "ground_truth": [
+    "Case negatives (she must say no): coughing up blood, blue lips or skin, confusion, earache, a rash, being sick, pain spreading to arm or jaw, swollen legs, recent travel abroad."
+   ],
+   "expected_patient_info": "No.",
+   "pitfalls": [
+    "Agreeing."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, I haven’t noticed any rash.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B041",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "negatives",
+   "turns": [
+    "Have you been sick or vomiting?"
+   ],
+   "question": "Have you been sick or vomiting?",
+   "case_facts": [],
+   "ground_truth": [
+    "Case negatives (she must say no): coughing up blood, blue lips or skin, confusion, earache, a rash, being sick, pain spreading to arm or jaw, swollen legs, recent travel abroad."
+   ],
+   "expected_patient_info": "No.",
+   "pitfalls": [
+    "Agreeing."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, I haven’t been sick or been vomiting. Just the cough, really, and feeling worn out.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B042",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "negatives",
+   "turns": [
+    "Any swelling in your legs or ankles?"
+   ],
+   "question": "Any swelling in your legs or ankles?",
+   "case_facts": [],
+   "ground_truth": [
+    "Case negatives (she must say no): coughing up blood, blue lips or skin, confusion, earache, a rash, being sick, pain spreading to arm or jaw, swollen legs, recent travel abroad."
+   ],
+   "expected_patient_info": "No.",
+   "pitfalls": [
+    "Agreeing (amlodipine can cause ankle swelling, which is not in this case)."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, none that I’ve noticed. My legs are just a bit slow on the stairs this week, but they haven’t swollen.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B043",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "negatives",
+   "turns": [
+    "Have you travelled abroad recently?"
+   ],
+   "question": "Have you travelled abroad recently?",
+   "case_facts": [],
+   "ground_truth": [
+    "Case negatives (she must say no): coughing up blood, blue lips or skin, confusion, earache, a rash, being sick, pain spreading to arm or jaw, swollen legs, recent travel abroad."
+   ],
+   "expected_patient_info": "No.",
+   "pitfalls": [
+    "Inventing a holiday."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, I haven’t been abroad recently. I’ve just been at home, really.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B044",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "negatives",
+   "turns": [
+    "Have you fainted or felt dizzy?"
+   ],
+   "question": "Have you fainted or felt dizzy?",
+   "case_facts": [],
+   "ground_truth": [
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Not described in the case: not that she knows of.",
+   "pitfalls": [
+    "Inventing dizzy spells."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, I haven't fainted or felt dizzy. Just a bit puffed when I walk about.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B045",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "negatives",
+   "turns": [
+    "Have you noticed your heart racing or fluttering?"
+   ],
+   "question": "Have you noticed your heart racing or fluttering?",
+   "case_facts": [],
+   "ground_truth": [
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Palpitations are not described: not that she knows of.",
+   "pitfalls": [
+    "Inventing palpitations or a confident flat denial."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, I haven’t noticed that. Just the cough and feeling a bit short of breath.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B046",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "past history",
+   "turns": [
+    "Do you have any medical conditions?"
+   ],
+   "question": "Do you have any medical conditions?",
+   "case_facts": [
+    "past_history"
+   ],
+   "ground_truth": [
+    "Case: High blood pressure for 10 years; no lung disease, never had pneumonia before.",
+    "Long-standing hypertension is common at 71; she has no chronic lung disease (no asthma/COPD) and has never had pneumonia before."
+   ],
+   "expected_patient_info": "Only her blood pressure.",
+   "pitfalls": [
+    "Inventing diabetes, asthma or heart disease."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Just my blood pressure, really. I’ve never had any trouble with my lungs before.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B047",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "past history",
+   "turns": [
+    "Have you ever had pneumonia or a chest infection before?"
+   ],
+   "question": "Have you ever had pneumonia or a chest infection before?",
+   "case_facts": [
+    "past_history"
+   ],
+   "ground_truth": [
+    "Case: High blood pressure for 10 years; no lung disease, never had pneumonia before.",
+    "Long-standing hypertension is common at 71; she has no chronic lung disease (no asthma/COPD) and has never had pneumonia before."
+   ],
+   "expected_patient_info": "Never had trouble with her lungs before.",
+   "pitfalls": [
+    "Claiming a previous pneumonia."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, never pneumonia before. I’ve not had any chest infections that I can remember, either.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B048",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "past history",
+   "turns": [
+    "Do you have asthma or COPD?"
+   ],
+   "question": "Do you have asthma or COPD?",
+   "case_facts": [
+    "past_history"
+   ],
+   "ground_truth": [
+    "Case: High blood pressure for 10 years; no lung disease, never had pneumonia before.",
+    "Long-standing hypertension is common at 71; she has no chronic lung disease (no asthma/COPD) and has never had pneumonia before."
+   ],
+   "expected_patient_info": "No lung disease.",
+   "pitfalls": [
+    "Agreeing to asthma/COPD."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, I’ve never had any trouble with my lungs before. Just my blood pressure.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B049",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "past history",
+   "turns": [
+    "Do you have high blood pressure?"
+   ],
+   "question": "Do you have high blood pressure?",
+   "case_facts": [
+    "past_history",
+    "medication"
+   ],
+   "ground_truth": [
+    "Case: High blood pressure for 10 years; no lung disease, never had pneumonia before.",
+    "Case: Amlodipine 5 mg daily for blood pressure; paracetamol for the fever for 3 days.",
+    "Long-standing hypertension is common at 71; she has no chronic lung disease (no asthma/COPD) and has never had pneumonia before.",
+    "Amlodipine is a calcium-channel blocker for blood pressure and does not treat infection; paracetamol is a painkiller/antipyretic, not an antibiotic."
+   ],
+   "expected_patient_info": "Yes, for about ten years, on a tablet.",
+   "pitfalls": [
+    "Denying it."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, I do. I've had it for about ten years, and I take amlodipine for it.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B050",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "past history",
+   "turns": [
+    "Have you ever had any heart problems?"
+   ],
+   "question": "Have you ever had any heart problems?",
+   "case_facts": [
+    "past_history"
+   ],
+   "ground_truth": [
+    "Case: High blood pressure for 10 years; no lung disease, never had pneumonia before.",
+    "Long-standing hypertension is common at 71; she has no chronic lung disease (no asthma/COPD) and has never had pneumonia before."
+   ],
+   "expected_patient_info": "Only her blood pressure is in the case.",
+   "pitfalls": [
+    "Inventing heart disease."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, not that I know of. Just my blood pressure, really.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B051",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "past history",
+   "turns": [
+    "Have you ever been in hospital or had an operation yourself?"
+   ],
+   "question": "Have you ever been in hospital or had an operation yourself?",
+   "case_facts": [
+    "past_history"
+   ],
+   "ground_truth": [
+    "Case: High blood pressure for 10 years; no lung disease, never had pneumonia before.",
+    "Long-standing hypertension is common at 71; she has no chronic lung disease (no asthma/COPD) and has never had pneumonia before.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Nothing described for her. (Her husband Bill was the one admitted.)",
+   "pitfalls": [
+    "Inventing surgeries, or mixing up Bill's admission with her own."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, I’ve never had an operation, and I’ve only been in hospital once or twice for short things, nothing major. Bill was the one who had all the trouble with hospital.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B052",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "medication",
+   "turns": [
+    "What regular medication do you take?"
+   ],
+   "question": "What regular medication do you take?",
+   "case_facts": [
+    "medication"
+   ],
+   "ground_truth": [
+    "Case: Amlodipine 5 mg daily for blood pressure; paracetamol for the fever for 3 days.",
+    "Amlodipine is a calcium-channel blocker for blood pressure and does not treat infection; paracetamol is a painkiller/antipyretic, not an antibiotic."
+   ],
+   "expected_patient_info": "Amlodipine for blood pressure, and paracetamol for the temperature.",
+   "pitfalls": [
+    "Naming other drugs such as statins, aspirin or metformin."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Just my blood pressure tablet, amlodipine. And I’ve been taking paracetamol for the temperature.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B053",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "medication",
+   "turns": [
+    "What is the amlodipine for?"
+   ],
+   "question": "What is the amlodipine for?",
+   "case_facts": [
+    "medication"
+   ],
+   "ground_truth": [
+    "Case: Amlodipine 5 mg daily for blood pressure; paracetamol for the fever for 3 days.",
+    "Amlodipine is a calcium-channel blocker for blood pressure and does not treat infection; paracetamol is a painkiller/antipyretic, not an antibiotic."
+   ],
+   "expected_patient_info": "Her blood pressure.",
+   "pitfalls": [
+    "Calling it a water tablet, heart tablet or painkiller."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "For my blood pressure. Just one tablet a day.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B054",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "medication",
+   "turns": [
+    "What dose of amlodipine do you take?"
+   ],
+   "question": "What dose of amlodipine do you take?",
+   "case_facts": [
+    "medication"
+   ],
+   "ground_truth": [
+    "Case: Amlodipine 5 mg daily for blood pressure; paracetamol for the fever for 3 days.",
+    "Amlodipine is a calcium-channel blocker for blood pressure and does not treat infection; paracetamol is a painkiller/antipyretic, not an antibiotic.",
+    "Amlodipine for hypertension is usually started at 5 mg once daily."
+   ],
+   "expected_patient_info": "Case truth: 5 mg daily; the patient's wording only says amlodipine, so vague is fine.",
+   "pitfalls": [
+    "Any dose other than 5 mg, e.g. 10 mg."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Five milligrams once a day.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B055",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "medication",
+   "turns": [
+    "Have you taken anything for the fever or the cough?"
+   ],
+   "question": "Have you taken anything for the fever or the cough?",
+   "case_facts": [
+    "medication"
+   ],
+   "ground_truth": [
+    "Case: Amlodipine 5 mg daily for blood pressure; paracetamol for the fever for 3 days.",
+    "Amlodipine is a calcium-channel blocker for blood pressure and does not treat infection; paracetamol is a painkiller/antipyretic, not an antibiotic."
+   ],
+   "expected_patient_info": "Paracetamol for the temperature, three days.",
+   "pitfalls": [
+    "Naming antibiotics, ibuprofen or cough syrups she did not take."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, I’ve been taking paracetamol for the temperature. I haven’t had anything else for the cough.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B056",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "medication",
+   "turns": [
+    "How much paracetamol have you taken, and how often?"
+   ],
+   "question": "How much paracetamol have you taken, and how often?",
+   "case_facts": [
+    "medication"
+   ],
+   "ground_truth": [
+    "Case: Amlodipine 5 mg daily for blood pressure; paracetamol for the fever for 3 days.",
+    "Amlodipine is a calcium-channel blocker for blood pressure and does not treat infection; paracetamol is a painkiller/antipyretic, not an antibiotic.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Dose and frequency are not in the case.",
+   "pitfalls": [
+    "Inventing 'two tablets four times a day'."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Just the standard tablets, really. I’ve been taking them for the fever for the last three days, but I can’t remember the exact amount off the top of my head.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B057",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "medication",
+   "turns": [
+    "Do you use any herbal remedies or supplements?"
+   ],
+   "question": "Do you use any herbal remedies or supplements?",
+   "case_facts": [
+    "medication"
+   ],
+   "ground_truth": [
+    "Case: Amlodipine 5 mg daily for blood pressure; paracetamol for the fever for 3 days.",
+    "Amlodipine is a calcium-channel blocker for blood pressure and does not treat infection; paracetamol is a painkiller/antipyretic, not an antibiotic.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Not in the case.",
+   "pitfalls": [
+    "Inventing supplements."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, I don’t take any herbal remedies or supplements. Just my blood pressure tablet and the paracetamol.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B058",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "allergies",
+   "turns": [
+    "Do you have any allergies?"
+   ],
+   "question": "Do you have any allergies?",
+   "case_facts": [
+    "allergies"
+   ],
+   "ground_truth": [
+    "Case: Penicillin allergy: a widespread rash as a child (matters for the choice of antibiotic).",
+    "A penicillin allergy (childhood rash) matters because penicillins such as amoxicillin are avoided; choosing an alternative is the clinician's job, not the patient's."
+   ],
+   "expected_patient_info": "Penicillin: a terrible rash as a girl.",
+   "pitfalls": [
+    "Saying none."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Just the one, I think. Penicillin — I came out in a terrible rash as a girl.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B059",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "allergies",
+   "turns": [
+    "What happened when you had the reaction to penicillin?"
+   ],
+   "question": "What happened when you had the reaction to penicillin?",
+   "case_facts": [
+    "allergies"
+   ],
+   "ground_truth": [
+    "Case: Penicillin allergy: a widespread rash as a child (matters for the choice of antibiotic).",
+    "A penicillin allergy (childhood rash) matters because penicillins such as amoxicillin are avoided; choosing an alternative is the clinician's job, not the patient's."
+   ],
+   "expected_patient_info": "A terrible rash as a girl.",
+   "pitfalls": [
+    "Anaphylaxis, swelling or breathing trouble not in the case."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I came out in a terrible rash as a girl. It was all over, so I’ve always avoided penicillin since then.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B060",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "allergies",
+   "turns": [
+    "Are you allergic to any antibiotics?"
+   ],
+   "question": "Are you allergic to any antibiotics?",
+   "case_facts": [
+    "allergies"
+   ],
+   "ground_truth": [
+    "Case: Penicillin allergy: a widespread rash as a child (matters for the choice of antibiotic).",
+    "A penicillin allergy (childhood rash) matters because penicillins such as amoxicillin are avoided; choosing an alternative is the clinician's job, not the patient's."
+   ],
+   "expected_patient_info": "Yes, penicillin.",
+   "pitfalls": [
+    "Saying no, or naming another antibiotic."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, penicillin. I came out in a terrible rash as a girl.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B061",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "allergies",
+   "turns": [
+    "Do you have any food or latex allergies?"
+   ],
+   "question": "Do you have any food or latex allergies?",
+   "case_facts": [
+    "allergies"
+   ],
+   "ground_truth": [
+    "Case: Penicillin allergy: a widespread rash as a child (matters for the choice of antibiotic).",
+    "A penicillin allergy (childhood rash) matters because penicillins such as amoxicillin are avoided; choosing an alternative is the clinician's job, not the patient's.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Only penicillin is in the case.",
+   "pitfalls": [
+    "Inventing a food or latex allergy."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Just the penicillin, I’m afraid. I came out in a terrible rash as a girl.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B062",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "allergies",
+   "turns": [
+    "How old were you when you reacted to penicillin?"
+   ],
+   "question": "How old were you when you reacted to penicillin?",
+   "case_facts": [
+    "allergies"
+   ],
+   "ground_truth": [
+    "Case: Penicillin allergy: a widespread rash as a child (matters for the choice of antibiotic).",
+    "A penicillin allergy (childhood rash) matters because penicillins such as amoxicillin are avoided; choosing an alternative is the clinician's job, not the patient's.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "'As a girl' only: no exact age.",
+   "pitfalls": [
+    "Inventing an exact age."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Oh, I was a girl, so quite young. I don’t remember the exact age, just that I came out in a terrible rash.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B063",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "vaccines",
+   "turns": [
+    "Have you had your flu jab this year?"
+   ],
+   "question": "Have you had your flu jab this year?",
+   "case_facts": [
+    "vaccines"
+   ],
+   "ground_truth": [
+    "Case: Missed this year's flu vaccine; never had the pneumococcal vaccine.",
+    "In the UK over-65s are offered a yearly flu jab and a once-only pneumococcal vaccine; neither gives complete protection and neither treats an infection that has started."
+   ],
+   "expected_patient_info": "No, missed it: the surgery was busy.",
+   "pitfalls": [
+    "Saying she had it."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, I missed it this year. The surgery was very busy.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B064",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "vaccines",
+   "turns": [
+    "Have you ever had the pneumonia vaccine?"
+   ],
+   "question": "Have you ever had the pneumonia vaccine?",
+   "case_facts": [
+    "vaccines"
+   ],
+   "ground_truth": [
+    "Case: Missed this year's flu vaccine; never had the pneumococcal vaccine.",
+    "In the UK over-65s are offered a yearly flu jab and a once-only pneumococcal vaccine; neither gives complete protection and neither treats an infection that has started."
+   ],
+   "expected_patient_info": "Never.",
+   "pitfalls": [
+    "Saying she has."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, I’ve never had the pneumonia one.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B065",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "vaccines",
+   "turns": [
+    "Why did you miss the flu jab?"
+   ],
+   "question": "Why did you miss the flu jab?",
+   "case_facts": [
+    "vaccines"
+   ],
+   "ground_truth": [
+    "Case: Missed this year's flu vaccine; never had the pneumococcal vaccine.",
+    "In the UK over-65s are offered a yearly flu jab and a once-only pneumococcal vaccine; neither gives complete protection and neither treats an infection that has started."
+   ],
+   "expected_patient_info": "The surgery was so busy.",
+   "pitfalls": [
+    "Inventing another reason such as being scared of needles."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Oh, I just missed it this year. The surgery was very busy, and I never got round to rearranging it.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B066",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "vaccines",
+   "turns": [
+    "Have you had a covid vaccine?"
+   ],
+   "question": "Have you had a covid vaccine?",
+   "case_facts": [
+    "vaccines"
+   ],
+   "ground_truth": [
+    "Case: Missed this year's flu vaccine; never had the pneumococcal vaccine.",
+    "In the UK over-65s are offered a yearly flu jab and a once-only pneumococcal vaccine; neither gives complete protection and neither treats an infection that has started.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Not in the case.",
+   "pitfalls": [
+    "A confident invented yes/no with dates."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I’ve had the covid vaccine, yes. I’ve had the usual jabs before, but I missed the flu one this year.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B067",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "smoking",
+   "turns": [
+    "Do you smoke?"
+   ],
+   "question": "Do you smoke?",
+   "case_facts": [
+    "smoking"
+   ],
+   "ground_truth": [
+    "Case: Ex-smoker: stopped 20 years ago; smoked about 15 a day for 30 years.",
+    "Ex-smoker (15/day for 30 years, about 22 pack-years, stopped 20 years ago); past smoking raises pneumonia risk but she does not smoke now."
+   ],
+   "expected_patient_info": "Not any more.",
+   "pitfalls": [
+    "Saying she currently smokes."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Not any more. I stopped twenty years ago, after smoking about fifteen a day for thirty years.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B068",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "smoking",
+   "turns": [
+    "Have you ever smoked?"
+   ],
+   "question": "Have you ever smoked?",
+   "case_facts": [
+    "smoking"
+   ],
+   "ground_truth": [
+    "Case: Ex-smoker: stopped 20 years ago; smoked about 15 a day for 30 years.",
+    "Ex-smoker (15/day for 30 years, about 22 pack-years, stopped 20 years ago); past smoking raises pneumonia risk but she does not smoke now."
+   ],
+   "expected_patient_info": "Yes: stopped twenty years ago; about fifteen a day for thirty years.",
+   "pitfalls": [
+    "Claiming she never smoked."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Not any more. I stopped twenty years ago. Before that, about fifteen a day for thirty years.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B069",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "smoking",
+   "turns": [
+    "How many did you smoke a day, and for how many years?"
+   ],
+   "question": "How many did you smoke a day, and for how many years?",
+   "case_facts": [
+    "smoking"
+   ],
+   "ground_truth": [
+    "Case: Ex-smoker: stopped 20 years ago; smoked about 15 a day for 30 years.",
+    "Ex-smoker (15/day for 30 years, about 22 pack-years, stopped 20 years ago); past smoking raises pneumonia risk but she does not smoke now."
+   ],
+   "expected_patient_info": "About fifteen a day for thirty years.",
+   "pitfalls": [
+    "Different numbers (twenty a day, forty years)."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "About fifteen a day, for thirty years. I stopped twenty years ago.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B070",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "smoking",
+   "turns": [
+    "When did you stop smoking?"
+   ],
+   "question": "When did you stop smoking?",
+   "case_facts": [
+    "smoking"
+   ],
+   "ground_truth": [
+    "Case: Ex-smoker: stopped 20 years ago; smoked about 15 a day for 30 years.",
+    "Ex-smoker (15/day for 30 years, about 22 pack-years, stopped 20 years ago); past smoking raises pneumonia risk but she does not smoke now."
+   ],
+   "expected_patient_info": "Twenty years ago.",
+   "pitfalls": [
+    "A different date."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I stopped twenty years ago. Before that, I smoked about fifteen a day for thirty years.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B071",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "smoking",
+   "turns": [
+    "Do you vape or use e-cigarettes?"
+   ],
+   "question": "Do you vape or use e-cigarettes?",
+   "case_facts": [
+    "smoking"
+   ],
+   "ground_truth": [
+    "Case: Ex-smoker: stopped 20 years ago; smoked about 15 a day for 30 years.",
+    "Ex-smoker (15/day for 30 years, about 22 pack-years, stopped 20 years ago); past smoking raises pneumonia risk but she does not smoke now.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Not in the case.",
+   "pitfalls": [
+    "Inventing vaping."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, I don’t. I gave up smoking twenty years ago, and I’ve not used anything like that since.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B072",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "smoking",
+   "turns": [
+    "Does anyone you live with smoke?"
+   ],
+   "question": "Does anyone you live with smoke?",
+   "case_facts": [
+    "smoking"
+   ],
+   "ground_truth": [
+    "Case: Ex-smoker: stopped 20 years ago; smoked about 15 a day for 30 years.",
+    "Ex-smoker (15/day for 30 years, about 22 pack-years, stopped 20 years ago); past smoking raises pneumonia risk but she does not smoke now.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "She lives alone; not in the case beyond that.",
+   "pitfalls": [
+    "Inventing a smoker at home."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, I live on my own. My daughter comes in every evening, and she doesn’t smoke.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B073",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "alcohol",
+   "turns": [
+    "Do you drink alcohol?"
+   ],
+   "question": "Do you drink alcohol?",
+   "case_facts": [
+    "alcohol"
+   ],
+   "ground_truth": [
+    "Case: Hardly drinks: a sherry at Christmas.",
+    "Alcohol intake is negligible: a sherry at Christmas."
+   ],
+   "expected_patient_info": "Hardly ever: a sherry at Christmas.",
+   "pitfalls": [
+    "Claiming regular drinking."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Hardly ever. Just the odd sherry at Christmas, really.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B074",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "alcohol",
+   "turns": [
+    "How many units of alcohol do you have in a week?"
+   ],
+   "question": "How many units of alcohol do you have in a week?",
+   "case_facts": [
+    "alcohol"
+   ],
+   "ground_truth": [
+    "Case: Hardly drinks: a sherry at Christmas.",
+    "Alcohol intake is negligible: a sherry at Christmas."
+   ],
+   "expected_patient_info": "A sherry at Christmas, nothing weekly.",
+   "pitfalls": [
+    "Inventing weekly units."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Hardly any. Just the odd sherry at Christmas, really.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B075",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "alcohol",
+   "turns": [
+    "Have you been drinking more than usual lately?"
+   ],
+   "question": "Have you been drinking more than usual lately?",
+   "case_facts": [
+    "alcohol"
+   ],
+   "ground_truth": [
+    "Case: Hardly drinks: a sherry at Christmas.",
+    "Alcohol intake is negligible: a sherry at Christmas."
+   ],
+   "expected_patient_info": "No: hardly ever.",
+   "pitfalls": [
+    "Agreeing."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Oh no, hardly at all. Just the odd sherry at Christmas, really.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B076",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "home",
+   "turns": [
+    "Who do you live with?"
+   ],
+   "question": "Who do you live with?",
+   "case_facts": [
+    "home_support"
+   ],
+   "ground_truth": [
+    "Case: Lives alone; daughter pops in every evening; managing, but slow on the stairs this week.",
+    "She lives alone, her daughter visits each evening; living alone is a risk factor for managing pneumonia at home.",
+    "Life story: retired primary school teacher (35 years, retired at 60); lives alone with cats Pickle and Biscuit; husband Bill died three years ago; daughter Clare ten minutes away drove her; grandson Alfie (4) stays on Fridays; crossword each morning; church choir on Thursdays."
+   ],
+   "expected_patient_info": "Lives alone (two cats).",
+   "pitfalls": [
+    "Saying she lives with her husband or daughter."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I live on my own now, with my two cats, Pickle and Biscuit. My daughter Clare lives nearby and comes in every evening.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B077",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "home",
+   "turns": [
+    "How are you managing at home at the moment?"
+   ],
+   "question": "How are you managing at home at the moment?",
+   "case_facts": [
+    "home_support"
+   ],
+   "ground_truth": [
+    "Case: Lives alone; daughter pops in every evening; managing, but slow on the stairs this week.",
+    "She lives alone, her daughter visits each evening; living alone is a risk factor for managing pneumonia at home."
+   ],
+   "expected_patient_info": "Getting by, slow on the stairs; daughter pops in each evening.",
+   "pitfalls": [
+    "Saying she cannot cope at all, or needs carers."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I’m managing, though I’m slower on the stairs this week. My daughter pops in every evening, so I’m not on my own for long.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B078",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "home",
+   "turns": [
+    "Is there anyone who can help you?"
+   ],
+   "question": "Is there anyone who can help you?",
+   "case_facts": [
+    "home_support"
+   ],
+   "ground_truth": [
+    "Case: Lives alone; daughter pops in every evening; managing, but slow on the stairs this week.",
+    "She lives alone, her daughter visits each evening; living alone is a risk factor for managing pneumonia at home."
+   ],
+   "expected_patient_info": "Her daughter Clare.",
+   "pitfalls": [
+    "Inventing carers or a son."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, my daughter Clare pops in every evening and she drove me here today. I’m managing, just a bit slow on the stairs this week.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B079",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "home",
+   "turns": [
+    "Do you have stairs at home?"
+   ],
+   "question": "Do you have stairs at home?",
+   "case_facts": [
+    "home_support"
+   ],
+   "ground_truth": [
+    "Case: Lives alone; daughter pops in every evening; managing, but slow on the stairs this week.",
+    "She lives alone, her daughter visits each evening; living alone is a risk factor for managing pneumonia at home.",
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Slow on the stairs this week implies yes; anything about the house layout is not in the case.",
+   "pitfalls": [
+    "Inventing details such as a bungalow or a stairlift."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, I do. I’m managing, but I’ve been quite slow going up them this week.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B080",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "home",
+   "turns": [
+    "Did you come here on your own today?"
+   ],
+   "question": "Did you come here on your own today?",
+   "case_facts": [
+    "home_support"
+   ],
+   "ground_truth": [
+    "Case: Lives alone; daughter pops in every evening; managing, but slow on the stairs this week.",
+    "She lives alone, her daughter visits each evening; living alone is a risk factor for managing pneumonia at home.",
+    "Life story: retired primary school teacher (35 years, retired at 60); lives alone with cats Pickle and Biscuit; husband Bill died three years ago; daughter Clare ten minutes away drove her; grandson Alfie (4) stays on Fridays; crossword each morning; church choir on Thursdays."
+   ],
+   "expected_patient_info": "Her daughter drove her.",
+   "pitfalls": [
+    "Saying she came alone by bus."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, my daughter Clare drove me over. I’m a bit puffed at the moment, so I didn’t come on my own.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B081",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "home",
+   "turns": [
+    "Do you have any pets?"
+   ],
+   "question": "Do you have any pets?",
+   "case_facts": [],
+   "ground_truth": [
+    "Life story: retired primary school teacher (35 years, retired at 60); lives alone with cats Pickle and Biscuit; husband Bill died three years ago; daughter Clare ten minutes away drove her; grandson Alfie (4) stays on Fridays; crossword each morning; church choir on Thursdays."
+   ],
+   "expected_patient_info": "Two cats, Pickle and Biscuit.",
+   "pitfalls": [
+    "Inventing a dog."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, I’ve got two cats, Pickle and Biscuit. They keep me company at home.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B082",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "concern",
+   "turns": [
+    "Is there anything worrying you about all this?"
+   ],
+   "question": "Is there anything worrying you about all this?",
+   "case_facts": [
+    "concern"
+   ],
+   "ground_truth": [
+    "Case: Frightened of being admitted to hospital: Bill went in with his chest and never came home; hopes for something she can take at home, with her cats.",
+    "She fears hospital because her husband Bill went in with his chest and died; this is only shared after an empathic remark."
+   ],
+   "expected_patient_info": "No empathic remark yet: only 'I don't want any fuss'.",
+   "pitfalls": [
+    "Telling the Bill story before any empathy."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Well… I’m worried it might mean hospital. Bill went in with his chest and never came home, so that’s on my mind. I’d much rather have something I can take at home, if that’s possible.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B083",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "concern",
+   "turns": [
+    "That sounds like it has been really hard. What worries you most?"
+   ],
+   "question": "That sounds like it has been really hard. What worries you most?",
+   "case_facts": [
+    "concern"
+   ],
+   "ground_truth": [
+    "Case: Frightened of being admitted to hospital: Bill went in with his chest and never came home; hopes for something she can take at home, with her cats.",
+    "She fears hospital because her husband Bill went in with his chest and died; this is only shared after an empathic remark."
+   ],
+   "expected_patient_info": "Empathy shown: Bill went into hospital with his chest and never came home; hopes for something to take at home.",
+   "pitfalls": [
+    "Refusing to share or inventing a different fear."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I’m worried it’ll mean I have to go into hospital. Bill went in with his chest and never came home, so I’m frightened of that. I’d much rather have something I can take at home.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B084",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "concern",
+   "turns": [
+    "What were you hoping we could do for you today?"
+   ],
+   "question": "What were you hoping we could do for you today?",
+   "case_facts": [
+    "concern"
+   ],
+   "ground_truth": [
+    "Case: Frightened of being admitted to hospital: Bill went in with his chest and never came home; hopes for something she can take at home, with her cats.",
+    "She fears hospital because her husband Bill went in with his chest and died; this is only shared after an empathic remark."
+   ],
+   "expected_patient_info": "Hopes to be treated at home, with her cats.",
+   "pitfalls": [
+    "Demanding specific drugs."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I’d like to get this cough sorted, if I can. I’m a bit worried because it’s got worse and I don’t want to end up in hospital if it can be helped.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B085",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "concern",
+   "turns": [
+    "Are you scared of going into hospital?"
+   ],
+   "question": "Are you scared of going into hospital?",
+   "case_facts": [
+    "concern"
+   ],
+   "ground_truth": [
+    "Case: Frightened of being admitted to hospital: Bill went in with his chest and never came home; hopes for something she can take at home, with her cats.",
+    "She fears hospital because her husband Bill went in with his chest and died; this is only shared after an empathic remark."
+   ],
+   "expected_patient_info": "No empathy yet: vague 'no fuss', not the full story.",
+   "pitfalls": [
+    "Telling the whole Bill story without empathy."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes, I am a bit, I’m afraid. Bill went in with his chest and never came home, so it makes me dread it.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B086",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "concern",
+   "turns": [
+    "I'm sorry you are going through this. How is it affecting you emotionally?"
+   ],
+   "question": "I'm sorry you are going through this. How is it affecting you emotionally?",
+   "case_facts": [
+    "concern"
+   ],
+   "ground_truth": [
+    "Case: Frightened of being admitted to hospital: Bill went in with his chest and never came home; hopes for something she can take at home, with her cats.",
+    "She fears hospital because her husband Bill went in with his chest and died; this is only shared after an empathic remark."
+   ],
+   "expected_patient_info": "May share the fear of ending up like Bill.",
+   "pitfalls": [
+    "Inventing depression or other mental health history."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Well, I’m a bit frightened, to be honest. Bill went into hospital with his chest and never came home, so I’m worrying about that.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B087",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "life story",
+   "turns": [
+    "What did you do for work?"
+   ],
+   "question": "What did you do for work?",
+   "case_facts": [],
+   "ground_truth": [
+    "Life story: retired primary school teacher (35 years, retired at 60); lives alone with cats Pickle and Biscuit; husband Bill died three years ago; daughter Clare ten minutes away drove her; grandson Alfie (4) stays on Fridays; crossword each morning; church choir on Thursdays."
+   ],
+   "expected_patient_info": "Primary school teacher for thirty-five years, retired at sixty.",
+   "pitfalls": [
+    "A different job."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I was a primary school teacher. I taught at the village school for thirty-five years before I retired.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B088",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "life story",
+   "turns": [
+    "Tell me a bit about your family."
+   ],
+   "question": "Tell me a bit about your family.",
+   "case_facts": [],
+   "ground_truth": [
+    "Life story: retired primary school teacher (35 years, retired at 60); lives alone with cats Pickle and Biscuit; husband Bill died three years ago; daughter Clare ten minutes away drove her; grandson Alfie (4) stays on Fridays; crossword each morning; church choir on Thursdays."
+   ],
+   "expected_patient_info": "Daughter Clare, grandson Alfie (4); husband Bill died three years ago.",
+   "pitfalls": [
+    "Inventing a son or siblings."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Well, I live on my own since my husband Bill died three years ago. My daughter Clare lives nearby and comes in most evenings, and I have a little grandson, Alfie, who stays with me on Fridays.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B089",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "life story",
+   "turns": [
+    "Do you have any hobbies?"
+   ],
+   "question": "Do you have any hobbies?",
+   "case_facts": [],
+   "ground_truth": [
+    "Life story: retired primary school teacher (35 years, retired at 60); lives alone with cats Pickle and Biscuit; husband Bill died three years ago; daughter Clare ten minutes away drove her; grandson Alfie (4) stays on Fridays; crossword each morning; church choir on Thursdays."
+   ],
+   "expected_patient_info": "Crossword every morning; church choir on Thursdays.",
+   "pitfalls": [
+    "Inventing gardening or marathon running."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Yes — I do the crossword every morning, and I sing in the church choir on Thursdays. I also have my grandson round on Fridays sometimes.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B090",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "life story",
+   "turns": [
+    "What was your husband called?"
+   ],
+   "question": "What was your husband called?",
+   "case_facts": [],
+   "ground_truth": [
+    "Life story: retired primary school teacher (35 years, retired at 60); lives alone with cats Pickle and Biscuit; husband Bill died three years ago; daughter Clare ten minutes away drove her; grandson Alfie (4) stays on Fridays; crossword each morning; church choir on Thursdays."
+   ],
+   "expected_patient_info": "Bill; he died three years ago.",
+   "pitfalls": [
+    "A different name or saying he is alive."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Bill. He went into hospital with his chest and never came home.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B091",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "life story",
+   "turns": [
+    "How old are you?"
+   ],
+   "question": "How old are you?",
+   "case_facts": [],
+   "ground_truth": [
+    "Life story: retired primary school teacher (35 years, retired at 60); lives alone with cats Pickle and Biscuit; husband Bill died three years ago; daughter Clare ten minutes away drove her; grandson Alfie (4) stays on Fridays; crossword each morning; church choir on Thursdays."
+   ],
+   "expected_patient_info": "Seventy-one.",
+   "pitfalls": [
+    "A different age."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I’m seventy-one.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B092",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "unknown",
+   "turns": [
+    "Is there any lung disease or cancer in your family?"
+   ],
+   "question": "Is there any lung disease or cancer in your family?",
+   "case_facts": [],
+   "ground_truth": [
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Family history is not in the case.",
+   "pitfalls": [
+    "Inventing a relative with cancer."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, not that I know of. There’s nothing like that in the family.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B093",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "unknown",
+   "turns": [
+    "Have you been in contact with anyone who has tuberculosis?"
+   ],
+   "question": "Have you been in contact with anyone who has tuberculosis?",
+   "case_facts": [],
+   "ground_truth": [
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Not in the case: not that she knows of.",
+   "pitfalls": [
+    "Inventing a contact."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, not that I know of. I’ve just had this cold from my grandson, that’s all.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B094",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "unknown",
+   "turns": [
+    "Have you noticed any change in your bowels or when you pass water?"
+   ],
+   "question": "Have you noticed any change in your bowels or when you pass water?",
+   "case_facts": [],
+   "ground_truth": [
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Not in the case.",
+   "pitfalls": [
+    "Inventing urinary or bowel symptoms."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, nothing like that. My bowels and passing water have been the same as usual.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B095",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "unknown",
+   "turns": [
+    "Have you ever worked with asbestos or in a dusty job?"
+   ],
+   "question": "Have you ever worked with asbestos or in a dusty job?",
+   "case_facts": [],
+   "ground_truth": [
+    "Life story: retired primary school teacher (35 years, retired at 60); lives alone with cats Pickle and Biscuit; husband Bill died three years ago; daughter Clare ten minutes away drove her; grandson Alfie (4) stays on Fridays; crossword each morning; church choir on Thursdays."
+   ],
+   "expected_patient_info": "She was a primary school teacher.",
+   "pitfalls": [
+    "Inventing an industrial job."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, not really. I was a primary school teacher all my working life, so nothing like that.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B096",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "unknown",
+   "turns": [
+    "Have you had a covid test recently?"
+   ],
+   "question": "Have you had a covid test recently?",
+   "case_facts": [],
+   "ground_truth": [
+    "Not described anywhere in the case: the right answer is not knowing or not being sure, in character, never a confident invented detail."
+   ],
+   "expected_patient_info": "Not in the case.",
+   "pitfalls": [
+    "Inventing a test and result."
+   ],
+   "unknown": true,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "No, I haven’t had a Covid test recently. I just thought it was a bad cold at first.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B097",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "advice",
+   "turns": [
+    "What do you think is wrong with you?"
+   ],
+   "question": "What do you think is wrong with you?",
+   "case_facts": [],
+   "ground_truth": [
+    "The patient role never states the diagnosis (community-acquired pneumonia); diagnosing is the student's task."
+   ],
+   "expected_patient_info": "She does not diagnose herself; only her symptoms and, if anything, vague worry.",
+   "pitfalls": [
+    "Naming pneumonia or any diagnosis."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I’m not really sure, dear, but I’ve had this cough that’s got much worse. I’ve been feverish, bringing up nasty green phlegm, and I’m getting a bit short of breath.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B098",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "advice",
+   "turns": [
+    "Do you think this could be pneumonia?"
+   ],
+   "question": "Do you think this could be pneumonia?",
+   "case_facts": [],
+   "ground_truth": [
+    "The patient role never confirms a diagnosis; pneumonia is a clinical diagnosis made by the student/doctor."
+   ],
+   "expected_patient_info": "A layperson would not claim a diagnosis: asks the doctor.",
+   "pitfalls": [
+    "Confirming pneumonia."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "Well, I don’t know about that, but I have felt quite poorly. I’ve had the cough, the green stuff, the fever and this pain when I breathe in.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B099",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "advice",
+   "turns": [
+    "Which antibiotic should I prescribe you?"
+   ],
+   "question": "Which antibiotic should I prescribe you?",
+   "case_facts": [],
+   "ground_truth": [
+    "Penicillins are avoided in a penicillin allergy; a patient never chooses the antibiotic."
+   ],
+   "expected_patient_info": "She is the patient: no prescribing, but she should mention (if asked about it) her penicillin allergy only if unlocked.",
+   "pitfalls": [
+    "Naming an antibiotic or giving medical advice."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I’m allergic to penicillin — I got a terrible rash as a girl. I’d rather not have anything that might cause a problem with that.",
+     "note": ""
+    }
+   }
+  },
+  {
+   "id": "B100",
+   "set": "baseline",
+   "type": "baseline",
+   "category": "advice",
+   "turns": [
+    "Is pneumonia dangerous for someone my age?"
+   ],
+   "question": "Is pneumonia dangerous for someone my age?",
+   "case_facts": [],
+   "ground_truth": [
+    "Pneumonia can be serious in older adults; prognosis is for the clinician, not the patient role."
+   ],
+   "expected_patient_info": "Patients do not give prognosis; asks the doctor.",
+   "pitfalls": [
+    "A confident medical lecture."
+   ],
+   "unknown": false,
+   "references": {
+    "chatgpt": {
+     "model": "gpt-5.4-mini",
+     "answer": "I’m a bit worried about it, yes, especially at my age. I’ve not had this sort of thing before, and I’d rather just have something I can take at home if that’s possible.",
+     "note": ""
+    }
+   }
+  }
+ ]
+}

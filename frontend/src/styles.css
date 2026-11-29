@@ -1572,13 +1572,29 @@ details.panel > :not(summary) {
   align-items: flex-start;
   flex-wrap: wrap;
 }
-.camera-video {
+.camera-frame {
+  position: relative;
   width: 160px;
+  transform: scaleX(-1); /* a mirror, as people expect to see themselves; the markings flip with it */
+}
+.camera-video {
+  display: block;
+  width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: cover;
   border-radius: var(--radius-sm);
   background: var(--surface-2);
-  transform: scaleX(-1); /* a mirror, as people expect to see themselves */
+}
+.camera-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.camera-live {
+  font-variant-numeric: tabular-nums;
 }
 .camera-state {
   display: flex;
@@ -1611,8 +1627,27 @@ details.panel > :not(summary) {
   padding: 10px 12px;
   box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
 }
-.card.camera .camera-video {
+.camera-views {
+  display: flex;
+  gap: 8px;
   width: 100%;
+}
+.camera-view {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.camera-view figcaption {
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-align: center;
+}
+.card.camera .camera-frame {
+  width: 100%;
+}
+.card.camera.two {
+  width: 300px; /* two views side by side */
 }
 .card.camera .camera-note {
   display: none;
@@ -1624,10 +1659,24 @@ details.panel > :not(summary) {
     bottom: auto;
     width: 260px;
   }
+  .card.camera.two {
+    width: 284px; /* still beside the 800px column */
+  }
   .card.camera .camera-note {
     display: block;
   }
 }
 .card.camera .card-head h2 {
   font-size: 0.95rem;
+}
+.card.camera .card-head {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.card.camera .btn-small {
+  white-space: nowrap;
+}
+.card.camera .card-head-side {
+  flex-wrap: wrap;
+  gap: 4px;
 }

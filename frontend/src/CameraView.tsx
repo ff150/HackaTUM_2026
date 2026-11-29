@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { postNonverbal } from "./api";
 import type { NonverbalReport } from "./bodyLanguage";
-import { BodyLanguageTracker, CameraUnavailable, type CameraState } from "./camera";
+import { BodyLanguageTracker, CameraUnavailable, type CameraState, type LiveTracking } from "./camera";
 import { describeNonverbal } from "./mood";
 
 const MIN_REPORT_SECONDS = 1; // a cut-off "Well..." says nothing
@@ -20,7 +20,12 @@ type Props = { sessionId: string; patientSpeaking: boolean; onOff: () => void };
 
 export default function CameraView({ sessionId, patientSpeaking, onOff }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const trackedRef = useRef<HTMLVideoElement>(null); // the second view: same stream, with the markings
   const tracker = useRef<BodyLanguageTracker | null>(null);
+  const [ready, setReady] = useState(false);
+  const [showTracking, setShowTracking] = useState(true); // the markings show what the camera follows
+  const [live, setLive] = useState<LiveTracking | null>(null);
   const [state, setState] = useState<CameraState>("starting");
   const [error, setError] = useState("");
   const [last, setLast] = useState<NonverbalReport | null>(null);
@@ -29,10 +34,17 @@ export default function CameraView({ sessionId, patientSpeaking, onOff }: Props)
     const video = videoRef.current;
     if (!video) return;
     let stopped = false;
-    BodyLanguageTracker.start(video, (s) => !stopped && setState(s))
+    BodyLanguageTracker.start(
+      video,
+      (s) => !stopped && setState(s),
+      (l) => !stopped && setLive(l),
+    )
       .then((t) => {
         if (stopped) t.stop();
-        else tracker.current = t;
+        else {
+          tracker.current = t;
+          setReady(true);
+        }
       })
       .catch((err) => {
         if (!stopped) setError(err instanceof CameraUnavailable ? err.message : String(err));
@@ -43,6 +55,19 @@ export default function CameraView({ sessionId, patientSpeaking, onOff }: Props)
       tracker.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const t = tracker.current;
+    const tracked = trackedRef.current;
+    if (!ready || !t) return;
+    if (showTracking && tracked) {
+      tracked.srcObject = videoRef.current?.srcObject ?? null;
+      void tracked.play().catch(() => {
+        // a view that doesn't play only leaves the markings without a picture
+      });
+    }
+    t.setOverlay(showTracking ? canvasRef.current : null);
+  }, [ready, showTracking]);
 
   // One report per patient answer: from when he starts speaking until he stops (or is cut off).
   useEffect(() => {
@@ -61,14 +86,19 @@ export default function CameraView({ sessionId, patientSpeaking, onOff }: Props)
   }, [patientSpeaking, sessionId]);
 
   return (
-    <section className="card camera">
+    <section className={`card camera${showTracking && !error ? " two" : ""}`}>
       <div className="card-head">
         <h2>Body language</h2>
         <span className="card-head-side">
           {!error && (
-            <button type="button" className="btn btn-ghost btn-small" onClick={() => tracker.current?.recalibrate()}>
-              Recalibrate
-            </button>
+            <>
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => setShowTracking((on) => !on)}>
+                {showTracking ? "Hide tracking" : "Show tracking"}
+              </button>
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => tracker.current?.recalibrate()}>
+                Recalibrate
+              </button>
+            </>
           )}
           <button type="button" className="btn btn-ghost btn-small" onClick={onOff}>
             Turn off
@@ -76,7 +106,23 @@ export default function CameraView({ sessionId, patientSpeaking, onOff }: Props)
         </span>
       </div>
       <div className="camera-body">
-        <video ref={videoRef} className="camera-video" playsInline muted hidden={!!error} />
+        <div className="camera-views" hidden={!!error}>
+          <figure className="camera-view">
+            <div className="camera-frame">
+              <video ref={videoRef} className="camera-video" playsInline muted />
+            </div>
+            {showTracking && <figcaption>You</figcaption>}
+          </figure>
+          {showTracking && (
+            <figure className="camera-view">
+              <div className="camera-frame">
+                <video ref={trackedRef} className="camera-video" playsInline muted />
+                <canvas ref={canvasRef} className="camera-overlay" />
+              </div>
+              <figcaption>Tracking</figcaption>
+            </figure>
+          )}
+        </div>
         <div>
           {error ? (
             <p className="muted">{error}</p>
@@ -84,6 +130,12 @@ export default function CameraView({ sessionId, patientSpeaking, onOff }: Props)
             <p className={`camera-state ${state}`}>
               <span className="camera-dot" />
               {STATE_LABELS[state]}
+            </p>
+          )}
+          {showTracking && live && state !== "calibrating" && (
+            <p className="muted small camera-live">
+              head {live.turn}° turned · {live.tilt}° tilted
+              {live.nods !== null && ` · nods ${live.nods}`}
             </p>
           )}
           {last && <p className="muted small">Last answer: {describeNonverbal(last)}</p>}

@@ -12,7 +12,10 @@ export type Frame = {
   eyesDown: number; // 0-1: eyes looking down (taking notes)
   eyesSide: number; // 0-1: eyes looking to the side
   size: number; // face width in the picture: grows when the student leans in
+  nose?: Point; // nose tip relative to the face centre, in face widths (only for the tracking overlay)
 };
+
+export type Point = { x: number; y: number };
 
 /** How the student sat while looking at the screen. */
 export type Calibration = Omit<Frame, "t" | "face">;
@@ -67,7 +70,21 @@ export function calibrate(frames: Frame[]): Calibration | null {
     eyesDown: median(faces.map((f) => f.eyesDown)),
     eyesSide: median(faces.map((f) => f.eyesSide)),
     size: median(faces.map((f) => f.size)),
+    nose: faces.every((f) => f.nose)
+      ? { x: median(faces.map((f) => f.nose!.x)), y: median(faces.map((f) => f.nose!.y)) }
+      : undefined,
   };
+}
+
+/** Place the nose tip relative to the face centre, in face widths: it moves when the head turns or tilts. */
+export function noseOffset(nose: Point, left: Point, right: Point): Point {
+  const width = Math.hypot(right.x - left.x, right.y - left.y) || 1;
+  return { x: (nose.x - (left.x + right.x) / 2) / width, y: (nose.y - (left.y + right.y) / 2) / width };
+}
+
+/** Say how far the head is from the calibrated pose, in whole degrees, for the live tracking line. */
+export function headOffset(f: Frame, c: Calibration): { turn: number; tilt: number } {
+  return { turn: Math.round(Math.abs(f.yaw - c.yaw)), tilt: Math.round(Math.abs(f.pitch - c.pitch)) };
 }
 
 /** Tell whether the student looks at the screen, where the patient is. */

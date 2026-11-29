@@ -83,6 +83,14 @@ def test_update_repeatMatching_stripsPriorLeadInButKeepsAgainInsideQuestion(case
     assert "repeat" in kinds(e.update("Has it returned?", 3))
 
 
+def test_update_repeatFillerLeadIns_stillCountAsRepeat(case):
+    e = engine(case)
+    e.update("Have you had a temperature?", 1)
+
+    assert "repeat" in kinds(e.update("So, sorry, have you had a temperature?", 2))
+    assert "repeat" in kinds(e.update("Wait, what did you say? Have you had a temperature?", 3))
+
+
 def test_update_manySignals_moveOneStepAtMost(case):
     e = engine(case)
     e.update("Is it your heart? Have you had angina?", 1)

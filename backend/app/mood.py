@@ -19,7 +19,11 @@ from .feedback import JARGON
 
 LEVEL_MAX = 4
 RECENT_QUESTIONS = 12  # a question that repeats one of these counts as asked again
-_REPEAT_LEAD_IN = re.compile(r"^ (?:asking again|let me ask again|i'll ask again) ")
+# Words a student puts in front of a question they are asking again; any number of them are ignored
+# when comparing, but only at the start ("has it returned again?" keeps its "again").
+_REPEAT_LEAD_IN = re.compile(
+    r"^ (?:(?:asking again|let me ask again|i'll ask again|what did you say|what was that|say that again|"
+    r"i didn't catch that|sorry|so|wait|um|uh|er|okay|ok|well|pardon|hang on|hold on|excuse me) )+")
 # A worried patient who keeps feeling unheard gets frustrated rather than ever more scared: from this
 # anxiety level on, what would worry him more makes him irritated instead (first listening test).
 FRUSTRATED_AT = 3
@@ -479,11 +483,11 @@ class TextSignals:
     @staticmethod
     def _is_repeat(text: str, recent_questions: Iterable[str]) -> bool:
         """Compare normalized question words after stripping explicit repetition lead-ins."""
-        words = set(_REPEAT_LEAD_IN.sub("", text).split())
+        words = set(_REPEAT_LEAD_IN.sub(" ", text).split())
         if len(words) < 3:
             return False
         for previous in recent_questions:
-            old = set(_REPEAT_LEAD_IN.sub("", normalize(previous)).split())
+            old = set(_REPEAT_LEAD_IN.sub(" ", normalize(previous)).split())
             if old and len(words & old) / len(words | old) >= 0.8:
                 return True
         return False

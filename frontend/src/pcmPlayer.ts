@@ -7,6 +7,7 @@ const LEAD_S = 0.05; // a little head start, so the first chunks do not underrun
 export class PcmPlayer {
   private ctx = new AudioContext({ sampleRate: RATE }); // made with the player, inside the click that starts the call
   private nextAt = 0;
+  private firstAt = 0;
   private sources = new Set<AudioBufferSourceNode>();
   private started = false;
   private done = false;
@@ -29,6 +30,7 @@ export class PcmPlayer {
     source.buffer = buffer;
     source.connect(ctx.destination);
     this.nextAt = Math.max(this.nextAt, ctx.currentTime + LEAD_S);
+    if (!this.started) this.firstAt = this.nextAt;
     source.start(this.nextAt);
     this.nextAt += buffer.duration;
     this.sources.add(source);
@@ -46,6 +48,12 @@ export class PcmPlayer {
   finish() {
     this.done = true;
     this.maybeEnd();
+  }
+
+  /** How much of the reply has been heard so far (ms). */
+  playedMs() {
+    if (!this.started) return 0;
+    return Math.max(0, Math.min(this.ctx.currentTime, this.nextAt) - this.firstAt) * 1000;
   }
 
   /** Cut the reply off (the student talks, or the interview ends). */

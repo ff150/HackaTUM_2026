@@ -288,3 +288,17 @@ def test_a_streamed_turn_records_when_the_first_sound_went_out_and_warm_up_is_fr
     log = next(settings.log_dir.glob("*.jsonl")).read_text()
     timing = next(json.loads(x) for x in log.splitlines() if '"server_timing"' in x)
     assert 0 < timing["first_audio_ms"] <= timing["server_ms"]
+
+
+def test_a_question_that_cuts_in_on_the_reply_moves_the_mood(settings, monkeypatch):
+    provider = Provider(monkeypatch)
+    client = TestClient(create_app(settings, provider.transport()))
+    sid = start(client, mode="controller")
+    assert turn(client, sid, wav(2.5)).status_code == 200
+    cut = client.post(f"/api/session/{sid}/turn/{uuid4()}", content=wav(2.5),
+                      headers={"Content-Type": "audio/wav", "X-Heard-Ms": "3000"})
+    assert cut.status_code == 200, cut.text
+    assert turn(client, sid, wav(2.5)).status_code == 200  # the next one did not cut in
+    log = [json.loads(line) for line in (settings.log_dir / f"{sid}.jsonl").read_text(encoding="utf-8").splitlines()]
+    signals = [[s["kind"] for s in r["mood"]["signals"]] for r in log if r["kind"] == "controller"]
+    assert "interrupted" not in signals[0] and "interrupted" in signals[1] and "interrupted" not in signals[2]

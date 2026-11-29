@@ -42,6 +42,10 @@ export async function connectTurn(opts: {
   let muted = false; // the student talked over the reply: drop the chunks still streaming in
   let loudAbove = Infinity; // set once the room is measured
   let loudRun = 0;
+  let heardAtCut = 0; // how much of her reply had played when the student started talking over it (ms)
+  const markCut = () => {
+    if (player.playing && !heardAtCut) heardAtCut = player.playedMs();
+  };
   let queued: QuestionClip | undefined; // a question asked over a reply, sent when the server is free again
   const player = new PcmPlayer({
     onStart() {
@@ -67,6 +71,8 @@ export async function connectTurn(opts: {
     if (voice) filler = new FillerScheduler({ voice, phrases: ["Hmm..."] });
     async function ask(clip: QuestionClip) {
       muted = false;
+      const heardMs = heardAtCut;
+      heardAtCut = 0;
       submitting = true;
       lastTurnId = clip.turnId;
       const item_id = clip.turnId;
@@ -96,7 +102,7 @@ export async function connectTurn(opts: {
               opts.onEvent(e);
             }
           },
-        });
+        }, heardMs);
         player.finish();
         filler?.end();
         if (controller.signal.aborted) return;
@@ -135,10 +141,12 @@ export async function connectTurn(opts: {
         if (loudRun < LOUD_FRAMES) return;
         loudRun = 0;
         muted = true;
+        markCut();
         player.stop();
         opts.onEvent({ type: "input_audio_buffer.speech_started" });
       },
       onSpeaking(speaking) {
+        if (speaking) markCut();
         if (!speaking || submitting || controller.signal.aborted) return;
         filler?.end();
         void warmTurn(interview.sessionId);

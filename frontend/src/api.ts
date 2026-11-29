@@ -265,6 +265,7 @@ export async function submitQuestion(
   audio: Blob,
   signal: AbortSignal,
   on: { audio: (pcm: Uint8Array) => void; events: (events: VoiceEvent[]) => void },
+  heardMs = 0, // how much of the patient's last reply played before this question cut in
 ): Promise<{
   events: VoiceEvent[];
   audio: null;
@@ -273,7 +274,7 @@ export async function submitQuestion(
 }> {
   const r = await fetch(`/api/session/${sessionId}/turn/${turnId}`, {
     method: "POST",
-    headers: { "Content-Type": "audio/wav", Accept: "application/x-ndjson" },
+    headers: { "Content-Type": "audio/wav", Accept: "application/x-ndjson", ...(heardMs > 0 ? { "X-Heard-Ms": String(Math.round(heardMs)) } : {}) },
     body: audio,
     signal,
   });

@@ -19,6 +19,7 @@ vi.mock("./pcmPlayer", () => ({
     });
     finish = vi.fn();
     stop = vi.fn(() => { this.started = false; });
+    playedMs = vi.fn(() => 2400);
     get playing() { return this.started; }
     close = vi.fn();
     constructor(private cb: { onStart: () => void; onEnd: () => void }) {
@@ -271,6 +272,7 @@ describe("speaking over the patient", () => {
     session.request.resolve(REPLY);
     await turn;
     expect(submitQuestion).toHaveBeenCalledOnce();
+    expect(vi.mocked(submitQuestion).mock.calls[0][5]).toBe(2400); // what she had said when the student cut in
     session.close();
   });
 

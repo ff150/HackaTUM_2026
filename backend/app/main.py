@@ -475,6 +475,11 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             raise HTTPException(415, "expected Content-Type: audio/wav")
         body = await _read_limited(request, MAX_WAV_BYTES)
         try:
+            # How much of her last reply the browser had played when the student cut in (0: not cut off).
+            heard_ms = min(max(int(request.headers.get("x-heard-ms", "0")), 0), 600_000)
+        except ValueError:
+            heard_ms = 0
+        try:
             seconds = wav_seconds(body)
         except ValueError as e:
             raise HTTPException(422, str(e)) from e
@@ -492,7 +497,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
             return {**result, "budget": snapshot}
 
         if "application/x-ndjson" not in request.headers.get("accept", ""):
-            return finish(await turns.run(session, turn_id, turn, body, seconds))
+            return finish(await turns.run(session, turn_id, turn, body, seconds, heard_ms=heard_ms))
 
         # Streaming: one JSON per line, {"events": [...]} as soon as they exist, {"a": base64 PCM}
         # while the patient is being spoken, then {"done": <the usual reply, without the events already sent>}.
@@ -506,7 +511,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
 
         async def work() -> None:
             try:
-                queue.put_nowait({"done": finish(await turns.run(session, turn_id, turn, body, seconds, on_audio, on_events))})
+                queue.put_nowait({"done": finish(await turns.run(session, turn_id, turn, body, seconds, on_audio, on_events, heard_ms))})
             finally:
                 queue.put_nowait(None)
 

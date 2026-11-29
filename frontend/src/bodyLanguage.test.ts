@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calibrate, countNods, isLeaningIn, isLooking, isTurnedAway, poseFromMatrix, summarize, type Calibration, type Frame } from "./bodyLanguage";
+import { calibrate, countNods, headOffset, isLeaningIn, isLooking, isTurnedAway, noseOffset, poseFromMatrix, summarize, type Calibration, type Frame } from "./bodyLanguage";
 
 const CAL: Calibration = { yaw: 2, pitch: -5, eyesDown: 0.2, eyesSide: 0.1, size: 0.3 };
 
@@ -86,5 +86,23 @@ describe("summarize", () => {
 
   it("caps a long gap between frames (the tab was hidden)", () => {
     expect(summarize([frame(0), frame(10_000), frame(10_500)], CAL).seconds).toBe(1);
+  });
+});
+
+describe("tracking overlay helpers", () => {
+  it("places the nose relative to the face centre, in face widths", () => {
+    const off = noseOffset({ x: 0.55, y: 0.6 }, { x: 0.4, y: 0.5 }, { x: 0.6, y: 0.5 });
+    expect(off.x).toBeCloseTo(0.25, 9);
+    expect(off.y).toBeCloseTo(0.5, 9);
+  });
+
+  it("learns the nose position at calibration only when every frame has it", () => {
+    const withNose = [0, 1, 2, 3, 4].map((t) => frame(t, { nose: { x: 0.01 * t, y: 0.3 } }));
+    expect(calibrate(withNose)?.nose?.x).toBeCloseTo(0.02, 9);
+    expect(calibrate([...withNose, frame(5)])?.nose).toBeUndefined();
+  });
+
+  it("says how far the head is from the calibrated pose, either way", () => {
+    expect(headOffset(frame(0, { yaw: CAL.yaw - 12.4, pitch: CAL.pitch + 4.6 }), CAL)).toEqual({ turn: 12, tilt: 5 });
   });
 });

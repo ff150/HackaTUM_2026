@@ -34,6 +34,7 @@ Taking notes is normal. That's why looking away only counts when the answer matt
   - leaning in from the face width in the picture
 - **Calibration**: the first 1.5 s learn how the student sits while looking at the screen. Everything is compared with that, so the camera's position doesn't matter. Button **Recalibrate** in the call
 - **Where**: the card floats at the right edge during the call, so the student sees the self-view without scrolling
+- **Tracking overlay**: next to the plain self-view (**You**), a second view (**Tracking**) shows what the camera follows: face outline, eyes and irises (green: looking, orange: away), an arrow where the head points, and a live line `head 12° turned · 4° tilted · nods 2` (nods count while the patient speaks). **Hide tracking** leaves only the plain view. The markings don't change the measurement
 - **Code**: `frontend/src/bodyLanguage.ts` (rules, tested), `frontend/src/camera.ts` (camera and model), `frontend/src/CameraView.tsx` (the card in the call)
 - The model loads only when the camera is on
 

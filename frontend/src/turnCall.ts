@@ -1,10 +1,11 @@
-import { BudgetCutoff, createSession, endSession, submitQuestion, type BudgetSnapshot, type SessionInfo, type SessionParams, type VoiceEvent } from "./api";
+import { BudgetCutoff, createSession, endSession, submitQuestion, warmTurn, type BudgetSnapshot, type SessionInfo, type SessionParams, type VoiceEvent } from "./api";
 import { captureQuestions } from "./questionCapture";
 import { FillerScheduler, recordedFillerVoice } from "./filler";
+import { PcmPlayer } from "./pcmPlayer";
 import type { VadOptions } from "./questionVad";
 
 // Turn pipeline: the browser records each question (browser VAD), the server transcribes it and
-// returns the patient's whole reply as one audio file, booking every paid call in advance.
+// streams the patient's reply back as PCM that plays while it is still being spoken, booking every paid call in advance.
 // The other pipeline (one streaming WebRTC call) is liveCall.ts.
 
 export type TurnConnection = {
@@ -17,44 +18,34 @@ export async function connectTurn(opts: {
   params: SessionParams;
   accessCode: string;
   vad: VadOptions;
-  audioEl: HTMLAudioElement;
   onEvent: (event: VoiceEvent) => void;
   onReady: () => void;
   onBudget: (budget: BudgetSnapshot) => void;
   onCutoff: () => void;
   onError: (message: string) => void;
   onPlayback: () => void;
+  onPlaybackEnd?: () => void;
 }): Promise<TurnConnection> {
   const ctx = new AudioContext({ sampleRate: 16_000 });
   const controller = new AbortController();
   let session: SessionInfo | undefined;
   let stopCapture: (() => void) | undefined;
-  let replyUrl: string | undefined;
   let filler: FillerScheduler | undefined;
   let lastTurnId: string | undefined;
   let submitting = false;
-  const { audioEl } = opts;
-
-  function clearAudio() {
-    audioEl.pause();
-    audioEl.removeAttribute("src");
-    audioEl.controls = false;
-    if (replyUrl) URL.revokeObjectURL(replyUrl);
-    replyUrl = undefined;
-  }
-
-  function onPlaying() {
-    if (!replyUrl) return;
-    filler?.end();
-    opts.onPlayback();
-  }
+  const player = new PcmPlayer({
+    onStart() {
+      filler?.end();
+      opts.onPlayback();
+    },
+    onEnd: () => opts.onPlaybackEnd?.(),
+  });
 
   function close() {
     controller.abort();
     filler?.end();
     stopCapture?.();
-    audioEl.removeEventListener("playing", onPlaying);
-    clearAudio();
+    player.close();
     void ctx.close();
   }
 
@@ -71,7 +62,8 @@ export async function connectTurn(opts: {
       onSpeaking(speaking) {
         if (!speaking || submitting || controller.signal.aborted) return;
         filler?.end();
-        clearAudio();
+        player.stop();
+        void warmTurn(interview.sessionId);
         opts.onEvent({ type: "input_audio_buffer.speech_started" });
       },
       onError: () => opts.onError("Question capture stopped. Restart the interview to try again."),
@@ -82,23 +74,26 @@ export async function connectTurn(opts: {
         const item_id = clip.turnId;
         opts.onEvent({ type: "input_audio_buffer.speech_stopped", item_id });
         opts.onEvent({ type: "input_audio_buffer.committed", item_id });
-        if (!replyUrl) filler?.begin();
+        player.stop();
+        filler?.begin();
         try {
-          const turn = await submitQuestion(interview.sessionId, clip.turnId, clip.audio, controller.signal);
-          filler?.end(); // Stop before publishing the answer or starting its audio.
+          const turn = await submitQuestion(interview.sessionId, clip.turnId, clip.audio, controller.signal, {
+            audio: (pcm) => {
+              if (!controller.signal.aborted) player.push(pcm);
+            },
+            events: (events) => {
+              if (!controller.signal.aborted) events.forEach(opts.onEvent);
+            },
+          });
+          player.finish();
+          filler?.end();
           if (controller.signal.aborted) return;
           turn.events.forEach(opts.onEvent);
           opts.onBudget(turn.budget);
           if (turn.budget.cutoff || controller.signal.aborted) return;
           if (turn.error) throw new Error(turn.error);
-          if (!turn.audio) return;
-          const samples = Uint8Array.from(atob(turn.audio), (char) => char.charCodeAt(0));
-          replyUrl = URL.createObjectURL(new Blob([samples], { type: "audio/wav" }));
-          audioEl.src = replyUrl;
-          void audioEl.play().catch(() => {
-            if (replyUrl) audioEl.controls = true;
-          });
         } catch (err) {
+          player.stop();
           filler?.end();
           if (controller.signal.aborted) return;
           if (err instanceof BudgetCutoff) opts.onCutoff();
@@ -108,7 +103,6 @@ export async function connectTurn(opts: {
         }
       },
     });
-    audioEl.addEventListener("playing", onPlaying);
     return { session, close };
   } catch (err) {
     close();

@@ -438,7 +438,11 @@ export default function App() {
           : await connectTurn({
               ...common,
               vad,
-              onPlayback: () => m.playbackStarted(),
+              onPlayback: () => {
+                m.playbackStarted();
+                setVoice("patient");
+              },
+              onPlaybackEnd: () => setVoice((v) => (v === "patient" ? "idle" : v)),
               onReady,
               onBudget: applyBudget,
               onCutoff: budgetCutoff,

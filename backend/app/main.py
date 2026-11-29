@@ -23,6 +23,7 @@ Budget state persists in SQLite.
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import hashlib
 import json
@@ -34,6 +35,7 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import pricing
@@ -107,16 +109,29 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
     budget = Budget(s.log_dir / "budget.sqlite3", s.budget_phase, s.budget_opening_usd,
                     (reply_limit or 0) + MAX_STT_RESERVATION)
     turns = TurnPipeline(s, budget, engine, fact_tags, http_transport)  # the turn voice pipeline, apart from the live one
+    background_turns: set[asyncio.Task] = set()
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        warmup = None
+        if s.tts_warmup and engine is not None and s.budget_api_key:
+            async def warm() -> None:  # in the background: the server answers while the clips are made
+                try:
+                    done = await turns.warm_up(scan_cases(s.cases_dir)[0])
+                    log.info("tts warm-up finished: %s", done)
+                except Exception:
+                    log.exception("tts warm-up failed")
+            warmup = asyncio.create_task(warm())
         yield
+        if warmup and not warmup.done():
+            warmup.cancel()
         # Server shutting down (or --reload): close the sidebands and let them log it.
         tasks = [t for t in (x.sideband_task for x in sessions.all()) if t and not t.done()]
         for session in sessions.all():
             session.stop()
         if tasks:
             await asyncio.wait(tasks, timeout=2)
+        await turns.aclose()
 
     app = FastAPI(title="VIP – Virtual Interview Patient", lifespan=lifespan)
     app.state.settings = s
@@ -408,6 +423,13 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         response.headers["Cache-Control"] = "no-store"
         return budget.snapshot()
 
+    @app.post("/api/session/{session_id}/warm", status_code=204)
+    async def warm_turn(session_id: str) -> None:
+        """Turn pipeline: the browser heard the student start talking; open the connection to OpenAI now."""
+        if sessions.get(session_id) is None:
+            raise HTTPException(404, "unknown session")
+        await turns.warm()
+
     @app.post("/api/session/{session_id}/turn/{turn_id}")
     async def submit_turn(session_id: str, turn_id: str, request: Request) -> dict:
         """Turn pipeline (turn_pipeline.py): STT, then the bank or the text model, then TTS."""
@@ -432,12 +454,44 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         if session.turn_active:
             raise HTTPException(409, "This interview is already processing a question")
         turn = turns.reserve(session, turn_id, seconds)
-        result = await turns.run(session, turn_id, turn, body, seconds)
-        snapshot = budget.snapshot()
-        if snapshot["cutoff"]:
-            for active_session in sessions.all():
-                active_session.stop()
-        return {**result, "budget": snapshot}
+
+        def finish(result: dict[str, Any]) -> dict[str, Any]:
+            snapshot = budget.snapshot()
+            if snapshot["cutoff"]:
+                for active_session in sessions.all():
+                    active_session.stop()
+            return {**result, "budget": snapshot}
+
+        if "application/x-ndjson" not in request.headers.get("accept", ""):
+            return finish(await turns.run(session, turn_id, turn, body, seconds))
+
+        # Streaming: one JSON per line, {"events": [...]} as soon as they exist, {"a": base64 PCM}
+        # while the patient is being spoken, then {"done": <the usual reply, without the events already sent>}.
+        queue: asyncio.Queue[dict | None] = asyncio.Queue()
+
+        async def on_audio(pcm: bytes) -> None:
+            queue.put_nowait({"a": base64.b64encode(pcm).decode("ascii")})
+
+        def on_events(events: list[dict]) -> None:
+            queue.put_nowait({"events": events})
+
+        async def work() -> None:
+            try:
+                queue.put_nowait({"done": finish(await turns.run(session, turn_id, turn, body, seconds, on_audio, on_events))})
+            finally:
+                queue.put_nowait(None)
+
+        session.turn_active = True  # now, not when the task first runs: a second POST must not slip into the gap
+        # Its own task, so a closed tab cannot cancel the turn between a paid call and its settling.
+        task = asyncio.create_task(work())
+        background_turns.add(task)
+        task.add_done_callback(background_turns.discard)
+
+        async def lines() -> AsyncIterator[bytes]:
+            while (item := await queue.get()) is not None:
+                yield json.dumps(item).encode() + b"\n"
+
+        return StreamingResponse(lines(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})  # no: nginx must not hold the stream back
 
     @app.post("/api/session/{session_id}/events")
     async def relay_events(session_id: str, request: Request) -> dict[str, Any]:

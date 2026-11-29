@@ -600,14 +600,15 @@ class MoodEngine:
             "expression": [EXPRESSION_LABELS[style] for style in self.expression],
         }
 
-    def voice_line(self) -> str:
-        """Describe how the patient sounds right now, for the speech model's instructions (turn pipeline)."""
+    def voice_line(self, mood: Mood | None = None) -> str:
+        """Describe how the patient sounds right now (or in `mood`), for the speech model's instructions (turn pipeline)."""
+        mood = mood or self.mood
         anxiety_style, irritation_style = self.expression
-        anxiety = VOICE_ANXIETY[anxiety_style][self.mood.anxiety]
-        if self.mood.anxiety == 0 and self.mood.irritation > 0:
+        anxiety = VOICE_ANXIETY[anxiety_style][mood.anxiety]
+        if mood.anxiety == 0 and mood.irritation > 0:
             anxiety = ""  # "relaxed" would contradict the irritation
-        lines = [anxiety, VOICE_IRRITATION[irritation_style][self.mood.irritation]]
-        if self.mood.opened:
+        lines = [anxiety, VOICE_IRRITATION[irritation_style][mood.irritation]]
+        if mood.opened:
             lines.append(VOICE_OPENED)
         return "Right now you sound: " + " ".join(line for line in lines if line) + " " + VOICE_RULE
 

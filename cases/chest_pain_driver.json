@@ -10,7 +10,7 @@
   "diagnosis_close": ["coronary artery disease", "coronary heart disease", "ischaemic heart disease", "ischemic heart disease", "cad", "chd", "ihd", "acute coronary syndrome", "acs", "unstable angina", "heart attack", "myocardial infarction", "mi", "nstemi", "stemi", "cardiac chest pain", "cardiac ischaemia", "cardiac ischemia", "myocardial ischaemia", "myocardial ischemia"],
   "diagnosis_not": ["unstable", "prinzmetal", "vasospastic", "variant"],
   "setting": "GP practice, an early-morning appointment before his shift",
-  "life_story": "Gary has driven a delivery van for a parcel depot for 22 years. Married to Linda, two grown-up kids. Lives in a terraced house in town and watches the football on Saturdays. He came because Linda insisted.",
+  "life_story": "Gary has driven a delivery van for a parcel depot for 22 years; the depot is a fifteen-minute drive from home and his shift starts at six. Married to Linda, two grown-up kids, a son and a daughter, both moved out, no grandchildren yet. One younger brother, Steve, who lives up north; no sisters. His mum lives in a care home across town; the family never talked much about health. Lives in a terraced house in town and watches the football on Saturdays. He came because Linda insisted.",
   "sources": [
     {"id": "avelios_slides", "name": "Avelios challenge slides, hackaTUM 2026", "licence": "provided to participants for the challenge",
      "used_for": "the patient and complaint (tight chest on the stairs at the depot, wife made him come), and the answers for smoking, medication and the arm"},
@@ -50,13 +50,16 @@
       "cefr": "B1",
       "style": "plain",
       "voice": "cedar",
-      "speaking_style": "Speaks slowly, short sentences, dry humour. Downplays everything and blames other causes. Gets a bit uneasy, but hides it, if the doctor mentions the heart.",
+      "speaking_style": "Speaks slowly, short sentences, dry humour. Downplays everything and blames other causes: the van, the cold, getting older. Gets a bit uneasy, but hides it, if the doctor mentions the heart. Plays things down but never lies: asked about tablets, it's \"just the one, nothing special\", never a flat no. Asked for details (how many, how much), he gives them as he knows them. Asked what he means by \"nothing\", he grudgingly says it is his chest. Doesn't invent details he hasn't got; then he says he doesn't know.",
       "opening_line": "Honestly, it's probably nothing. My wife made me come.",
       "example_lines": [
         {"text": "It hasn't been, that in particular hasn't been too worrying.", "source": "primock57:day3_consultation10_patient.TextGrid#37"},
         {"text": "Not that I know of, no.", "source": "primock57:day2_consultation04_patient.TextGrid#106"},
         {"text": "Um, it's still the same.", "source": "primock57:day4_consultation01_patient.TextGrid#40"},
-        {"text": "I can't remember, I'm sorry doctor. I have to check.", "source": "primock57:day1_consultation06_patient.TextGrid#67"}
+        {"text": "I can't remember, I'm sorry doctor. I have to check.", "source": "primock57:day1_consultation06_patient.TextGrid#67"},
+        {"text": "Ohh. Uh, no. No no, it's fine.", "source": "primock57:day1_consultation14_patient.TextGrid#39"},
+        {"text": "I wouldn't say unhealthy.", "source": "primock57:day2_consultation10_patient.TextGrid#82"},
+        {"text": "Um, not really, um, no, not too much.", "source": "primock57:day5_consultation01_patient.TextGrid#58"}
       ],
       "volunteers": [],
       "fact_variants": {}

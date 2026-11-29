@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import io
 import json
@@ -215,3 +216,75 @@ def test_the_server_keeps_the_conversation(settings, monkeypatch):
     said = [(r["who"], r["text"]) for r in log if r["kind"] == "utterance"]
     assert said == [("student", "Does it spread anywhere?"), ("patient", "Sometimes it does.")]
     assert next(r for r in log if r["kind"] == "utterance" and r["who"] == "student")["item_id"] == turn_id
+
+
+def test_streamed_turn_sends_the_text_first_then_the_speech_and_books_the_same(settings, monkeypatch):
+    provider = Provider(monkeypatch)
+    client = TestClient(create_app(settings, provider.transport()))
+    sid = start(client, mode="controller")
+    result = client.post(f"/api/session/{sid}/turn/{uuid4()}", content=wav(2.5),
+                         headers={"Content-Type": "audio/wav", "Accept": "application/x-ndjson"})
+    assert result.status_code == 200, result.text
+    assert result.headers["x-accel-buffering"] == "no"
+    lines = [json.loads(line) for line in result.text.splitlines()]
+    kinds = ["events" if "events" in x else "a" if "a" in x else "done" for x in lines]
+    assert kinds == ["events", "events", "a", "done"]  # transcript, reply start, speech, the rest
+    assert lines[0]["events"][0]["transcript"] == "Does it spread anywhere?"
+    assert [e["type"] for e in lines[1]["events"]][-1] == "response.output_audio_transcript.done"
+    assert b"".join(base64.b64decode(x["a"]) for x in lines if "a" in x) == SPEECH
+    done = lines[-1]["done"]
+    assert done["error"] is None and done["audio"] is None
+    assert [e["type"] for e in done["events"]] == ["response.done"]
+    assert done["events"][0]["usd"] == 0.000368  # text model 118 + speech 250 micros, as without streaming
+    assert done["budget"]["pending_usd"] == 0
+
+
+def test_a_refused_speech_call_releases_its_hold(settings, monkeypatch):
+    provider = Provider(monkeypatch)
+    handler = provider.handler
+    provider.handler = lambda r: httpx.Response(429, json={"error": "rate"}) if r.url.path == "/v1/audio/speech" else handler(r)
+    client = TestClient(create_app(settings, provider.transport()))
+    sid = start(client, mode="controller")
+    result = client.post(f"/api/session/{sid}/turn/{uuid4()}", content=wav(2.5),
+                         headers={"Content-Type": "audio/wav", "Accept": "application/x-ndjson"})
+    done = json.loads(result.text.splitlines()[-1])["done"]
+    assert done["error"] == "The patient reply could not be completed."
+    assert done["budget"]["pending_usd"] == 0
+
+
+def test_speech_pieces_split_inside_a_sample_come_out_whole(settings):
+    from app.paid_voice import speak_pcm
+    pieces = [b"\x01", b"\x00\x02", b"\x00", b"\x03\x00"]
+    sent = []
+
+    async def go():
+        async def chunks():
+            for p in pieces:
+                yield p
+        transport = httpx.MockTransport(lambda r: httpx.Response(200, content=chunks()))
+        async with httpx.AsyncClient(transport=transport) as c:
+            async def keep(x):
+                sent.append(x)
+            return await speak_pcm(c, settings, "hi", "cedar", "", keep)
+
+    assert asyncio.run(go()) == b"\x01\x00\x02\x00\x03\x00"
+    assert all(len(x) % 2 == 0 for x in sent)
+
+
+def test_a_streamed_turn_records_when_the_first_sound_went_out_and_warm_up_is_free(settings, monkeypatch):
+    provider = Provider(monkeypatch)
+    paths = []
+    handler = provider.handler
+    provider.handler = lambda r: (paths.append(r.url.path), httpx.Response(200, json={"data": []}))[1] if r.url.path == "/v1/models" else handler(r)
+    client = TestClient(create_app(settings, provider.transport()))
+    sid = start(client, mode="controller")
+    assert client.post(f"/api/session/{sid}/warm").status_code == 204
+    assert client.post(f"/api/session/{sid}/warm").status_code == 204  # throttled: no second call
+    assert client.post("/api/session/nope/warm").status_code == 404
+    assert paths == ["/v1/models"]
+    assert client.get("/api/budget").json()["spent_usd"] == 0
+    client.post(f"/api/session/{sid}/turn/{uuid4()}", content=wav(2.5),
+                headers={"Content-Type": "audio/wav", "Accept": "application/x-ndjson"})
+    log = next(settings.log_dir.glob("*.jsonl")).read_text()
+    timing = next(json.loads(x) for x in log.splitlines() if '"server_timing"' in x)
+    assert 0 < timing["first_audio_ms"] <= timing["server_ms"]

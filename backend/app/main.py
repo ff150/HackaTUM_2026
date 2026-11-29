@@ -192,7 +192,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
                 # attribution (CC BY / OGL require it): names, links and licences only, never case facts
                 "sources": [{"name": src.name, "url": src.url, "licence": src.licence} for src in c.sources],
                 "personas": [
-                    {"id": p.id, "name": p.name, "age": p.age, "style": p.style, "voice": s.voice or p.voice,
+                    {"id": p.id, "name": p.name, "age": p.age, "sex": p.sex, "style": p.style, "voice": s.voice or p.voice,
                      # the editable traits, for the personality editor (no case facts in these)
                      "hexaco": p.hexaco, "humour": p.humour, "cefr": p.cefr,
                      "speaking_style": p.speaking_style, "opening_line": p.opening_line}

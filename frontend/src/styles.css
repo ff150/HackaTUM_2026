@@ -1680,3 +1680,44 @@ details.panel > :not(summary) {
   flex-wrap: wrap;
   gap: 4px;
 }
+
+/* ---------- the patient's face (follows the mood, talks while he speaks) ---------- */
+.patient-face {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: linear-gradient(140deg, var(--accent-soft), color-mix(in srgb, var(--accent) 30%, var(--accent-soft)));
+  box-shadow: var(--shadow-lift);
+}
+.patient-face .face-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: face-blink 5s infinite;
+}
+.patient-face .face-talk {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scaleY(0);
+}
+.patient-face.talking .face-talk {
+  animation: face-talk 0.28s ease-in-out infinite alternate;
+}
+@keyframes face-blink {
+  0%, 95%, 100% { transform: scaleY(1); }
+  97% { transform: scaleY(0.1); }
+}
+@keyframes face-talk {
+  from { transform: scaleY(0.25); }
+  to { transform: scaleY(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .patient-face .face-eyes,
+  .patient-face.talking .face-talk {
+    animation: none;
+  }
+}
+.voice-student .call-avatar .patient-face,
+.voice-thinking .call-avatar .patient-face {
+  opacity: 0.85;
+}

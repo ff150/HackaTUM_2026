@@ -66,7 +66,7 @@ export type Traits = {
   opening_line: string;
 };
 
-export type PersonaInfo = Traits & { id: string; name: string; age: number };
+export type PersonaInfo = Traits & { id: string; name: string; age: number; sex?: "male" | "female" };
 
 export type PersonaOptions = { axes: string[]; levels: string[]; humour: string[]; cefr: string[]; style: string[]; voices: string[] };
 
@@ -220,6 +220,7 @@ export type MoodSnapshot =
       turn: number;
       signals: MoodSignal[];
       expression?: string[]; // how this persona shows anxiety and irritation, e.g. "covers the worry with jokes"
+      styles?: { anxiety: string; irritation: string }; // the same as style keys, for the patient's face
     };
 
 export async function getMood(sessionId: string): Promise<MoodSnapshot> {

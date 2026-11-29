@@ -208,6 +208,11 @@ def test_snapshot_afterAlarm_showsLevelAndTrigger(case):
     assert snap["signals"] == [{"kind": "alarm", "quote": "heart attack"}]
 
 
+def test_snapshot_styles_tellTheFaceHowThePatientShowsIt(case):
+    assert engine(case, "downplayer").snapshot()["styles"] == {"anxiety": "masking", "irritation": "sarcastic"}
+    assert engine(case, "anxious").snapshot()["styles"] == {"anxiety": "open", "irritation": "polite"}
+
+
 def test_moodEndpoint_controllerAndBaselineSessions_reportAvailability(settings, fake_openai):
     from fastapi.testclient import TestClient
     from app.main import create_app

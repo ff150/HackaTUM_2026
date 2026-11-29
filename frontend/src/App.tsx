@@ -9,6 +9,7 @@ import { ChartIcon, DiceIcon, HangUpIcon, MicIcon, PhoneIcon, StethoscopeIcon } 
 import { EarLatency, percentile, type LatencySample } from "./latency";
 import MicCheck, { MIC_CONSTRAINTS } from "./MicCheck";
 import MoodMeter from "./MoodMeter";
+import PatientFace from "./PatientFace";
 import { makeIsNoise } from "./noise";
 import { connectLive, type LiveConnection } from "./liveCall";
 import { connectTurn, type TurnConnection } from "./turnCall";
@@ -78,6 +79,7 @@ const PIPELINE_KEY = "vip.pipeline";
 const LAST_CASE_KEY = "vip.lastCase"; // the random patient avoids the case just played
 const SHOW_TRANSCRIPT_KEY = "vip.showTranscript"; // "1": show the transcript during the call (default: hidden)
 const SHOW_MOOD_KEY = "vip.showMood"; // "1": show the patient's mood during the call (default: hidden, as in an exam)
+const PATIENT_FACE_KEY = "vip.patientFace"; // "0": show initials instead of the patient's face (default: face)
 const BODY_LANGUAGE_KEY = "vip.bodyLanguage"; // "1": watch gaze and nods with the camera (default: off)
 const MIC_KEY = "vip.micDeviceId";
 const BUDGET_STOP = "Interview ended because the budget cannot cover another question.";
@@ -183,6 +185,11 @@ export default function App() {
   const toggleMood = (on: boolean) => {
     setShowMood(on);
     savePref(SHOW_MOOD_KEY, on ? "1" : "");
+  };
+  const [patientFace, setPatientFace] = useState(() => loadPref(PATIENT_FACE_KEY) !== "0");
+  const togglePatientFace = (on: boolean) => {
+    setPatientFace(on);
+    savePref(PATIENT_FACE_KEY, on ? "" : "0");
   };
   // Off by default: the camera is optional, and the deployed site doesn't allow it (localhost only).
   const [bodyLanguage, setBodyLanguage] = useState(() => loadPref(BODY_LANGUAGE_KEY) === "1");
@@ -828,6 +835,13 @@ export default function App() {
                 </select>
               </label>
               <label className="field">
+                <span>Patient face</span>
+                <select value={patientFace ? "face" : "initials"} onChange={(e) => togglePatientFace(e.target.value === "face")}>
+                  <option value="face">Face that shows the mood</option>
+                  <option value="initials">Initials only</option>
+                </select>
+              </label>
+              <label className="field">
                 <span>Body language (camera)</span>
                 <select value={bodyLanguage ? "on" : "off"} onChange={(e) => toggleBodyLanguage(e.target.value === "on")}>
                   <option value="off">Off</option>
@@ -883,7 +897,17 @@ export default function App() {
               <div className="call-avatar">
                 <span className="ring" />
                 <span className="ring ring-2" />
-                <span className="avatar xl">{patientInitials}</span>
+                {patientFace ? (
+                  <PatientFace
+                    sessionId={session?.sessionId ?? null}
+                    speaking={voice === "patient"}
+                    name={patientName}
+                    age={currentPersona?.age ?? 50}
+                    sex={currentPersona?.sex}
+                  />
+                ) : (
+                  <span className="avatar xl">{patientInitials}</span>
+                )}
               </div>
               <div className="call-who">
                 <h1>{patientName}</h1>

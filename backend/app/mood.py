@@ -689,6 +689,8 @@ class MoodEngine:
             "turn": last.turn if last else 0,
             "signals": [{"kind": s.kind, "quote": s.quote} for s in last.signals] if last else [],
             "expression": [EXPRESSION_LABELS[style] for style in self.expression],
+            # for the patient's face: the joker keeps smiling, the downplayer hides the worry
+            "styles": {"anxiety": self.expression[0], "irritation": self.expression[1]},
         }
 
     def voice_line(self, mood: Mood | None = None) -> str:

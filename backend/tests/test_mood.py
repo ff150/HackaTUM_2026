@@ -248,6 +248,12 @@ def test_update_ownPaceOrUnknownDuration_noRushed(case):
     assert "rushed" not in kinds(e.update("Do you smoke?", 5, speech_seconds=0.5))  # too short to judge
 
 
+def test_update_shortQuestionSpokenFast_noRushed(case):
+    e = engine(case)
+    change = e.update("You mean you know what this is?", 1, speech_seconds=1.5)  # 7 words, 4.7 words/s
+    assert "rushed" not in kinds(change)
+
+
 def test_controller_audioOffsets_measureSpeechSeconds(case):
     logs = []
     cs = ControllerSession(case, case.persona("downplayer"), log=lambda kind, **f: logs.append((kind, f)))
@@ -438,7 +444,7 @@ def test_voiceLine_calmAnxiousAndIrritated_soundDifferent(case):
     downplayer.mood = Mood(0, 2)
     line = downplayer.voice_line()
     assert "sarcastic" in line and "Relaxed" not in line  # calm would contradict the irritation
-    assert line.endswith("no acting, no crying, no shouting.")
+    assert "Nooo?" in line and line.endswith("a raised voice are fine when annoyed.")
 
 
 def test_voiceLine_everyStyleAndLevel_hasWording():
@@ -446,6 +452,13 @@ def test_voiceLine_everyStyleAndLevel_hasWording():
 
     assert all(len(levels) == LEVEL_MAX + 1 and all(levels) for levels in VOICE_ANXIETY.values())
     assert all(len(levels) == LEVEL_MAX + 1 and all(levels[1:]) for levels in VOICE_IRRITATION.values())
+
+
+def test_voiceLine_irritatedPersonas_soundAnnoyedInTheirOwnWay(case):
+    downplayer, anxious = engine(case), engine(case, "anxious")
+    downplayer.mood = anxious.mood = Mood(0, 3)
+    assert "sigh" in downplayer.voice_line() and "drawn-out" in downplayer.voice_line()  # sarcastic
+    assert "sigh" in anxious.voice_line() and "polite" in anxious.voice_line().lower()  # polite
 
 
 def test_turnPipeline_speech_soundsLikeTheMoodAfterTheQuestion(settings, monkeypatch):
@@ -499,6 +512,13 @@ def test_ignoredQuestion_patientOnlyInvitesTheNextQuestion_notIgnored(case):
     change = e.update("What brings you in today, Mr Holt?", 1,
                       last_patient_reply="Morning. Yeah, that's fine. What do you want to know?")
     assert kinds(change) == ["name"] and e.mood == Mood(1, 0)
+
+
+def test_ignoredQuestion_patientDidNotCatchTheQuestion_notIgnored(case):
+    e = engine(case)
+    for reply in ("Have I ever had what, doctor?", "Sorry, what?", "What do you mean by that?"):
+        assert e._detector.ignored_question("Angina.", reply) == ""
+    assert e._detector.ignored_question("Do you smoke?", "Is this something I should worry about?") != ""
 
 
 def test_update_askingAboutHisWorries_calmsAndAnswersHisQuestion(case):

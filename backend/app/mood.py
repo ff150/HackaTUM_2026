@@ -57,6 +57,9 @@ INVITATIONS = ["want to know", "like to know", "need to know", "where should i s
 ICE_QUESTIONS = ["most concerned", "most worried", "concerned about", "worried about", "worrying you",
                  "what worries you", "on your mind", "what do you think it", "what do you think is causing",
                  "what do you think might", "hoping for", "hoping we", "expecting from", "what would you like"]
+# The patient didn't catch the question ("Have I ever had what, doctor?"): the student's next words answer it.
+CLARIFICATIONS = ["what do you mean", "what was that", "say that again", "come again", "what did you say",
+                  "pardon", "sorry what"]
 COMMON_WORDS = {
     "what", "that", "this", "does", "have", "with", "about", "there", "they", "then", "than", "your",
     "would", "could", "should", "will", "know", "doctor", "really", "think", "something", "anything",
@@ -70,6 +73,7 @@ TEMPO_MIN_SECONDS = 1.0
 TEMPO_CALIBRATION = 2  # questions that set the student's own pace before "faster than usual" counts
 RUSHED_FACTOR = 1.35  # this much faster than his own median pace
 RUSHED_WORDS_PER_SECOND = 3.8
+RUSHED_MIN_WORDS = 8  # short questions always come out fast (first listening test: 7 words at 3.5 words/s)
 
 # An unsure student: fillers, a stutter ("the the") or very slow speech. The transcription may
 # drop fillers, so pace and stutters count too. First guesses as well.
@@ -291,16 +295,29 @@ VOICE_ANXIETY = {
         "The composure cracks: slow and quiet, the voice a little shaky.",
     ],
 }
+# Annoyance has to be heard (first listening test: it came out too flat). Each style shows it in its own way:
+# the blunt one gets faster and louder, the dry one drawn out, the polite one sighs but stays quiet.
 VOICE_IRRITATION = {
-    "curt": ["", "A little short.", "Flat and curt.", "Clipped and impatient.", "Cold and fed up, but not rude."],
-    "sarcastic": ["", "A slightly dry edge.", "Dry, with a sarcastic edge.", "Pointedly sarcastic.",
-                  "Cold and fed up, but not rude."],
-    "polite": ["", "Still friendly, a little reserved.", "Polite but noticeably cooler and tight.",
-               "Strained politeness, a tired sigh in the voice.", "Quiet and tired, still polite."],
-    "guarded": ["", "Slightly reserved.", "Guarded and flat.", "Flat and impatient.", "Cold and fed up, but not rude."],
+    "curt": ["", "A little short.", "Curt and a bit faster, an impatient breath out before answering.",
+             "Impatient: faster and a little louder, clipped, with a short annoyed sigh.",
+             "Fed up: fast, louder and sharp, but not rude."],
+    "sarcastic": ["", "A slightly dry edge.", "Dry and a little drawn out, with a sarcastic edge and a small sigh.",
+                  "Pointedly sarcastic: slow, drawn-out words and an audible sigh before answering.",
+                  "Fed up: a heavy sigh, then flat and cutting, but not rude."],
+    "polite": ["", "Still friendly, a little reserved.", "Polite but cooler and tight, with a small tired sigh.",
+               "Strained politeness: an audible tired sigh before answering, a little faster.",
+               "Quiet and tired, a heavy sigh, still polite."],
+    "guarded": ["", "Slightly reserved.", "Guarded and flat, a short breath out before answering.",
+                "Impatient: a bit faster and louder, with a short annoyed sigh.",
+                "Fed up: fast and sharp, a heavy sigh, but not rude."],
 }
 VOICE_OPENED = "Now softer and slower, as if admitting something kept to yourself."
-VOICE_RULE = "Keep it realistic and subtle, like a real patient: no acting, no crying, no shouting."
+# Each sentence has its own feeling too, not only the mood (first listening test: "Angina?" sounded unsurprised).
+VOICE_SENTENCE = (
+    "Let each sentence carry its own feeling: puzzled and a little drawn out when you ask back or say no to "
+    "something you don't know (\"Nooo?\"), a small sigh before admitting something."
+)
+VOICE_RULE = "Keep it realistic, like a real patient: no crying or shouting, but sighs and a raised voice are fine when annoyed."
 
 
 @dataclass(frozen=True)
@@ -381,6 +398,7 @@ _MARKERS = [normalize(m) for m in ANSWER_MARKERS]
 _TAGS = tuple(normalize(t).strip() for t in TAG_QUESTIONS)
 _INVITATIONS = PhraseSet(INVITATIONS)
 _ICE = PhraseSet(ICE_QUESTIONS)
+_CLARIFICATIONS = PhraseSet(CLARIFICATIONS)
 
 
 class TextSignals:
@@ -395,7 +413,7 @@ class TextSignals:
         """Return the patient's own question if the student just went past it, else an empty string."""
         asked = [q.strip() for q in re.findall(r"[^.!?]*\?", last_patient_reply)]
         asked = [q for q in asked if len(q.split()) >= 2 and not normalize(q).strip().endswith(_TAGS)
-                 and not _INVITATIONS.first_match(normalize(q))]
+                 and not _INVITATIONS.first_match(normalize(q)) and not _asks_to_repeat(q)]
         if not asked:
             return ""
         text = normalize(question)
@@ -463,7 +481,8 @@ class DeliverySignals:
         rate, own = self._pace(words, speech_seconds)
         if not rate:
             return []
-        if rate >= RUSHED_WORDS_PER_SECOND or (own and rate >= own * RUSHED_FACTOR):
+        fast = rate >= RUSHED_WORDS_PER_SECOND or (own and rate >= own * RUSHED_FACTOR)
+        if fast and len(words) >= RUSHED_MIN_WORDS:
             return [("rushed", f"{rate:.1f} words/s")]
         slow = rate <= SLOW_WORDS_PER_SECOND or (own and rate <= own * SLOW_FACTOR)
         if slow and len(words) >= SLOW_MIN_WORDS:
@@ -682,7 +701,7 @@ class MoodEngine:
         lines = [anxiety, VOICE_IRRITATION[irritation_style][mood.irritation]]
         if mood.opened:
             lines.append(VOICE_OPENED)
-        return "Right now you sound: " + " ".join(line for line in lines if line) + " " + VOICE_RULE
+        return "Right now you sound: " + " ".join(line for line in lines if line) + f" {VOICE_SENTENCE} {VOICE_RULE}"
 
     def mood_section(self) -> str:
         """Return the instructions section for the current mood (turn pipeline, instructions delivery)."""
@@ -702,6 +721,14 @@ def _hesitation(words: list[str]) -> str:
         if a == b and a not in FILLERS and a not in REPEATS_ALLOWED:
             return f"{a} {a}"
     return ""
+
+
+def _asks_to_repeat(patient_question: str) -> bool:
+    """Tell whether the patient only asks what the student meant ("You've had what, doctor?", "Sorry, what?")."""
+    words = normalize(patient_question).split()
+    if words and words[-1] in ("doctor", "sorry"):
+        words = words[:-1]
+    return bool(words and words[-1] == "what") or bool(_CLARIFICATIONS.first_match(normalize(patient_question)))
 
 
 def _shares_content_word(patient_question: str, student_words: list[str]) -> bool:

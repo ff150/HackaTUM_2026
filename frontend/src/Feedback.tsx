@@ -42,7 +42,9 @@ function MoodSection({ mood, name }: { mood: Extract<FeedbackMood, { available: 
             <li key={c.turn} className="fb-row">
               <div>
                 <b>Question {c.turn}:</b> {describeChange(c.before, c.after)}{" "}
-                <span className="muted small">· {describeSignals(c.signals)}</span>
+                <span className="muted small">
+                  · {c.signals.length ? describeSignals(c.signals) : `settled back towards ${name}'s usual mood`}
+                </span>
               </div>
               {c.question && <div className="fb-quote">“{c.question}”</div>}
             </li>

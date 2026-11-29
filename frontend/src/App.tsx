@@ -9,7 +9,7 @@ import { ChartIcon, DiceIcon, HangUpIcon, MicIcon, PhoneIcon, StethoscopeIcon } 
 import { EarLatency, percentile, type LatencySample } from "./latency";
 import MicCheck, { MIC_CONSTRAINTS } from "./MicCheck";
 import MoodMeter from "./MoodMeter";
-import PatientFace from "./PatientFace";
+import PatientFace, { FaceDrawing } from "./PatientFace";
 import { makeIsNoise } from "./noise";
 import { connectLive, type LiveConnection } from "./liveCall";
 import { connectTurn, type TurnConnection } from "./turnCall";
@@ -834,13 +834,33 @@ export default function App() {
                   <option value="show">Shown (teacher view)</option>
                 </select>
               </label>
-              <label className="field">
+              <div className="field">
                 <span>Patient face</span>
-                <select value={patientFace ? "face" : "initials"} onChange={(e) => togglePatientFace(e.target.value === "face")}>
-                  <option value="face">Face that shows the mood</option>
-                  <option value="initials">Initials only</option>
-                </select>
-              </label>
+                <label className="switch-row">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="switch"
+                    checked={patientFace}
+                    onChange={(e) => togglePatientFace(e.target.checked)}
+                  />
+                  <span>{patientFace ? "Shows the mood" : "Initials only"}</span>
+                  <span className="face-preview" aria-hidden="true">
+                    {patientFace ? (
+                      <FaceDrawing
+                        mood={{ anxiety: 0, irritation: 0, opened: false }}
+                        styles={{ anxiety: "open", irritation: "guarded" }}
+                        speaking={false}
+                        name={patientName}
+                        age={currentPersona?.age ?? 50}
+                        sex={currentPersona?.sex}
+                      />
+                    ) : (
+                      <span className="avatar">{patientInitials}</span>
+                    )}
+                  </span>
+                </label>
+              </div>
               <label className="field">
                 <span>Body language (camera)</span>
                 <select value={bodyLanguage ? "on" : "off"} onChange={(e) => toggleBodyLanguage(e.target.value === "on")}>

@@ -23,10 +23,8 @@ type Props = { sessionId: string | null; patientSpeaking: boolean; onOff: () => 
 export default function CameraView({ sessionId, patientSpeaking, onOff, selfView = true, inline = false }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const trackedRef = useRef<HTMLVideoElement>(null); // the second view: same stream, with the markings
   const tracker = useRef<BodyLanguageTracker | null>(null);
   const [ready, setReady] = useState(false);
-  const [showTracking, setShowTracking] = useState(true); // the markings show what the camera follows
   const [live, setLive] = useState<LiveTracking | null>(null);
   const [state, setState] = useState<CameraState>("starting");
   const [error, setError] = useState("");
@@ -59,18 +57,10 @@ export default function CameraView({ sessionId, patientSpeaking, onOff, selfView
     };
   }, []);
 
+  // The markings over the picture show what the camera follows.
   useEffect(() => {
-    const t = tracker.current;
-    const tracked = trackedRef.current;
-    if (!ready || !t) return;
-    if (showTracking && tracked) {
-      tracked.srcObject = videoRef.current?.srcObject ?? null;
-      void tracked.play().catch(() => {
-        // a view that doesn't play only leaves the markings without a picture
-      });
-    }
-    t.setOverlay(showTracking ? canvasRef.current : null);
-  }, [ready, showTracking]);
+    if (ready) tracker.current?.setOverlay(canvasRef.current);
+  }, [ready]);
 
   // One report per patient answer: from when he starts speaking until he stops (or is cut off).
   useEffect(() => {
@@ -90,19 +80,14 @@ export default function CameraView({ sessionId, patientSpeaking, onOff, selfView
   }, [patientSpeaking, sessionId]);
 
   return (
-    <section className={`card camera${showTracking && !error ? " two" : ""}${selfView ? "" : " offscreen"}${inline ? " inline" : ""}`} aria-hidden={!selfView || undefined}>
+    <section className={`card camera${selfView ? "" : " offscreen"}${inline ? " inline" : ""}`} aria-hidden={!selfView || undefined}>
       <div className="card-head">
         <h2>Body language</h2>
         <span className="card-head-side">
           {!error && (
-            <>
-              <button type="button" className="btn btn-ghost btn-small" onClick={() => setShowTracking((on) => !on)}>
-                {showTracking ? "Hide tracking" : "Show tracking"}
-              </button>
-              <button type="button" className="btn btn-ghost btn-small" onClick={() => tracker.current?.recalibrate()}>
-                Recalibrate
-              </button>
-            </>
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => tracker.current?.recalibrate()}>
+              Recalibrate
+            </button>
           )}
           <button type="button" className="btn btn-ghost btn-small" onClick={onOff}>
             Turn off
@@ -110,22 +95,9 @@ export default function CameraView({ sessionId, patientSpeaking, onOff, selfView
         </span>
       </div>
       <div className="camera-body">
-        <div className="camera-views" hidden={!!error}>
-          <figure className="camera-view">
-            <div className="camera-frame">
-              <video ref={videoRef} className="camera-video" playsInline muted />
-            </div>
-            {showTracking && <figcaption>You</figcaption>}
-          </figure>
-          {showTracking && (
-            <figure className="camera-view">
-              <div className="camera-frame">
-                <video ref={trackedRef} className="camera-video" playsInline muted />
-                <canvas ref={canvasRef} className="camera-overlay" />
-              </div>
-              <figcaption>Tracking</figcaption>
-            </figure>
-          )}
+        <div className="camera-frame" hidden={!!error}>
+          <video ref={videoRef} className="camera-video" playsInline muted />
+          <canvas ref={canvasRef} className="camera-overlay" />
         </div>
         <div>
           {error ? (
@@ -136,7 +108,7 @@ export default function CameraView({ sessionId, patientSpeaking, onOff, selfView
               {STATE_LABELS[state]}
             </p>
           )}
-          {showTracking && live && state !== "calibrating" && (
+          {live && state !== "calibrating" && (
             <p className="muted small camera-live">
               head {live.turn}° turned · {live.tilt}° tilted
               {live.nods !== null && ` · nods ${live.nods}`}

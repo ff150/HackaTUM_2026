@@ -101,7 +101,8 @@ export class BodyLanguageTracker {
       return tracker;
     } catch (err) {
       stream.getTracks().forEach((t) => t.stop());
-      throw new CameraUnavailable(`Face model could not load (${(err as Error)?.message ?? err}). The call works without it.`);
+      const why = err instanceof Error ? err.message : "no connection to the model files"; // a failed script load is an Event
+      throw new CameraUnavailable(`Face model could not load (${why}). The call works without it.`);
     }
   }
 

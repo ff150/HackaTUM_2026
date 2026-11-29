@@ -3,14 +3,16 @@
 // 2. the rule-based report (instant), compact: the score, the diagnosis and the top things to do next on
 //    top; the details in tabs (history and answer key, communication, AI coach, mood, transcript)
 // 3. the AI coach (optional, separate call, never changes the score)
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { getCoach, getFeedback, type CoachReport, type FeedbackFact, type FeedbackMood, type FeedbackNonverbal, type FeedbackReport, type SessionStats, type Verdict } from "./api";
 import { criterionLabel, describeChange, describeSignals } from "./mood";
+import { tipKind, verdict } from "./feedbackSummary";
 
 type Props = {
   sessionId: string;
   accessCode: string;
   llmEnabled: boolean;
+  onAgain: () => void; // back to the setup for the next consultation
 };
 
 type Tab = "history" | "communication" | "coach" | "mood" | "transcript";
@@ -83,6 +85,25 @@ function NonverbalSection({ n, name }: { n: Extract<FeedbackNonverbal, { availab
   );
 }
 
+/** Show the total as a ring that fills with the score. */
+function ScoreRing({ total, max }: { total: number; max: number }) {
+  const r = 70;
+  const full = 2 * Math.PI * r;
+  const part = max ? (Math.min(total, max) / max) * full : 0;
+  return (
+    <svg className="fb-ring" width="168" height="168" viewBox="0 0 168 168" role="img" aria-label={`Score ${total} of ${max}`}>
+      <circle cx="84" cy="84" r={r} className="fb-ring-track" />
+      <circle cx="84" cy="84" r={r} className="fb-ring-fill" strokeDasharray={`${part} ${full}`} transform="rotate(-90 84 84)" />
+      <text x="84" y="88" textAnchor="middle" className="fb-ring-total">
+        {total}
+      </text>
+      <text x="84" y="114" textAnchor="middle" className="fb-ring-max">
+        of {max}
+      </text>
+    </svg>
+  );
+}
+
 function ScoreTile({ label, points, max, sub }: { label: string; points: number; max: number; sub: string }) {
   const pct = max ? Math.round((points / max) * 100) : 0;
   return (
@@ -102,46 +123,35 @@ function ScoreTile({ label, points, max, sub }: { label: string; points: number;
   );
 }
 
-/** One line per fact; click it for the answer and the question that finds it. A missed red flag is red;
- *  any other missed fact orange: worth asking, but missing it is not dangerous. */
-function FactRow({ f, name }: { f: FeedbackFact; name: string }) {
-  const state = f.found ? "found" : f.red_flag ? "missed" : "missed-minor";
+/** What the patient knew about one fact and the question that finds it. */
+function FactDetail({ f, name }: { f: FeedbackFact; name: string }) {
   return (
-    <li className={`fb-fact ${state}`}>
-      <details>
-        <summary>
-          <span className="fb-mark" aria-label={f.found ? "found" : f.red_flag ? "missed red flag" : "missed"}>
-            {f.found ? "✓" : "✗"}
-          </span>
-          <span className="fb-fact-label">{f.label}</span>
-          {f.red_flag && <span className="fb-tag red">red flag</span>}
-          {f.volunteered && <span className="fb-tag">told you unprompted</span>}
-        </summary>
-        <div className="fb-fact-body">
-          <div>
-            <span className="muted">The truth:</span> {f.truth}
-          </div>
-          <div>
-            <span className="muted">{name} would have said:</span> “{f.answer}”{" "}
-            <span className="muted">(to a vague question: “{f.vague}”)</span>
-          </div>
-          {f.found && f.question && (
-            <div>
-              <span className="muted">Your question:</span> “{f.question}”
-            </div>
-          )}
-          {!f.found && f.good_question && (
-            <div>
-              <span className="muted">Try asking:</span> “{f.good_question}”
-            </div>
-          )}
+    <div className="fb-fact-body">
+      <div>
+        <span className="muted">The truth:</span> {f.truth}
+      </div>
+      <div>
+        <span className="muted">{name} would have said:</span> “{f.answer}”{" "}
+        <span className="muted">(to a vague question: “{f.vague}”)</span>
+      </div>
+      {f.volunteered && <div className="muted">{name} told you this unprompted.</div>}
+      {f.found && f.question && (
+        <div>
+          <span className="muted">Your question:</span> “{f.question}”
         </div>
-      </details>
-    </li>
+      )}
+      {!f.found && f.good_question && (
+        <div>
+          <span className="muted">Try asking:</span> “{f.good_question}”
+        </div>
+      )}
+    </div>
   );
 }
 
+/** One row per topic with a chip per fact: found, a missed red flag, or missed. A tap opens the fact. */
 function HistoryTab({ r, name }: { r: FeedbackReport; name: string }) {
+  const [open, setOpen] = useState<string | null>(null);
   const groups = new Map<string, FeedbackFact[]>();
   for (const f of r.facts) groups.set(f.category_label, [...(groups.get(f.category_label) ?? []), f]);
   return (
@@ -150,27 +160,37 @@ function HistoryTab({ r, name }: { r: FeedbackReport; name: string }) {
         <p className="muted small">This session ran without the controller, so the facts found are estimated from your questions.</p>
       )}
       <p className="muted small fb-legend">
-        <span className="fb-key found">✓ found</span>
-        <span className="fb-key missed">✗ missed red flag</span>
-        <span className="fb-key missed-minor">✗ missed, less critical</span>
-        <span>Click a fact to see what {name} knew and the question that finds it.</span>
+        Tap a topic to see what {name} knew and the question that finds it. <span className="fb-key found">✓ found</span> ·{" "}
+        <span className="fb-key red">! red flag</span> · grey: missed
       </p>
-      <div className="fb-groups">
+      <div className="fb-cats-rows">
         {[...groups.entries()].map(([cat, facts]) => {
-          const found = facts.filter((f) => f.found).length;
+          const found = facts.filter((f) => f.found || f.volunteered).length;
+          const shown = facts.find((f) => f.id === open);
           return (
-            <div key={cat} className="fb-group">
-              <div className="fb-group-head">
-                <span>{cat}</span>
-                <span className={`fb-count${found === facts.length ? " ok" : ""}`}>
-                  {found}/{facts.length}
-                </span>
+            <div key={cat} className="fb-cat-row">
+              <span className="fb-cat-name">{cat}</span>
+              <span className="fb-cat-count">
+                {found}/{facts.length}
+              </span>
+              <div className="fb-chips">
+                {facts.map((f) => {
+                  const state = f.found || f.volunteered ? "found" : f.red_flag ? "red" : "missed";
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={`fb-chip ${state}`}
+                      aria-expanded={open === f.id}
+                      onClick={() => setOpen((o) => (o === f.id ? null : f.id))}
+                    >
+                      {state === "found" ? "✓ " : state === "red" ? "! " : ""}
+                      {f.label}
+                    </button>
+                  );
+                })}
               </div>
-              <ul className="fb-facts">
-                {facts.map((f) => (
-                  <FactRow key={f.id} f={f} name={name} />
-                ))}
-              </ul>
+              {shown && <FactDetail f={shown} name={name} />}
             </div>
           );
         })}
@@ -298,10 +318,11 @@ function SessionLine({ s }: { s: SessionStats }) {
     s.random ? "random patient" : "",
     `${mins} min`,
     `${s.replies} ${s.replies === 1 ? "reply" : "replies"}`,
-    ear.n ? `reply time ${sec(ear.p50)} typical, ${sec(ear.p95)} slowest` : "",
-    `cost ${usd(s.cost.usd)}${s.replies ? ` (${usd(s.cost.usd / s.replies)} per reply)` : ""}`,
+    ear.n ? `reply ${sec(ear.p50)}` : "",
+    usd(s.cost.usd),
   ].filter(Boolean);
   const title = [
+    ear.n ? `reply time ${sec(ear.p50)} typical, ${sec(ear.p95)} slowest` : "",
     `replies ${usd(s.cost.replies_usd)}, transcription ${usd(s.cost.transcription_usd)}, AI coach ${usd(s.cost.coach_usd)} (${s.cost.source === "server" ? "booked by the server" : "measured in the browser"})`,
     s.model && `model ${s.model}`,
     s.transcribe_model && `transcription ${s.transcribe_model}`,
@@ -313,7 +334,7 @@ function SessionLine({ s }: { s: SessionStats }) {
   );
 }
 
-export default function Feedback({ sessionId, accessCode, llmEnabled }: Props) {
+export default function Feedback({ sessionId, accessCode, llmEnabled, onAgain }: Props) {
   const [guesses, setGuesses] = useState(["", "", ""]);
   const [report, setReport] = useState<FeedbackReport | null>(null);
   const [loading, setLoading] = useState(false);
@@ -387,6 +408,9 @@ export default function Feedback({ sessionId, accessCode, llmEnabled }: Props) {
             <button className="btn btn-ghost" type="button" disabled={loading} onClick={() => void submit(true)}>
               Skip the diagnosis
             </button>
+            <button className="btn btn-ghost" type="button" disabled={loading} onClick={onAgain}>
+              Back to start
+            </button>
           </div>
         </form>
         {error && <p className="alert error">{error}</p>}
@@ -396,7 +420,7 @@ export default function Feedback({ sessionId, accessCode, llmEnabled }: Props) {
 
   const r = report;
   const name = r.persona.name.split(" ")[0];
-  const pct = r.score.max ? Math.round((r.score.total / r.score.max) * 100) : 0;
+  const [plain, highlight] = verdict(r, name);
   const guessed = r.diagnosis.guesses;
   const dxSub =
     guessed.length === 0
@@ -416,25 +440,33 @@ export default function Feedback({ sessionId, accessCode, llmEnabled }: Props) {
   ];
 
   return (
-    <section className="card feedback">
-      {/* 1. the score at a glance */}
+    <section className="card feedback compact">
+      {/* 1. the score and a one-sentence verdict */}
       <div className="fb-top">
-        <div className="score-ring" style={{ "--pct": pct } as CSSProperties} role="img" aria-label={`Score ${r.score.total} of ${r.score.max}`}>
-          <span>
-            <b>{r.score.total}</b>
-            <small>/ {r.score.max}</small>
-          </span>
-        </div>
+        <ScoreRing total={r.score.total} max={r.score.max} />
         <div className="fb-top-main">
-          <h2>
-            Your feedback <span className="fb-who">· {r.persona.name}</span>
-          </h2>
+          <div className="fb-headline">
+            <h1>
+              {plain}
+              {highlight && <span className="accent-text">{highlight}</span>}
+            </h1>
+            <p className="fb-dx">
+              Diagnosis: <b>{r.diagnosis.correct}</b> ·{" "}
+              {guessed.length === 0
+                ? "you didn't give one"
+                : guessed.map((g) => (
+                    <span key={g.rank} className={`fb-guess ${g.verdict}`} title={g.points > 0 ? `+${g.points} points` : "0 points"}>
+                      {g.rank}. {g.guess} · {VERDICT_LABEL[g.verdict]}
+                    </span>
+                  ))}
+            </p>
+          </div>
           <div className="fb-tiles">
             <ScoreTile
               label="History"
               points={r.score.history}
               max={r.history.max}
-              sub={`${r.history.found}/${r.history.total} facts · ${r.history.red_flags_found}/${r.history.red_flags_total} red flags`}
+              sub={`${r.history.found} of ${r.history.total} facts · ${r.history.red_flags_found} of ${r.history.red_flags_total} red flags`}
             />
             <ScoreTile label="Diagnosis" points={r.score.diagnosis} max={r.diagnosis.max} sub={dxSub} />
             <ScoreTile
@@ -447,34 +479,22 @@ export default function Feedback({ sessionId, accessCode, llmEnabled }: Props) {
         </div>
       </div>
 
-      {/* 2. the diagnosis in one line */}
-      <div className="fb-dx">
-        <span className="fb-dx-label">Diagnosis</span>
-        <b className="fb-dx-answer">{r.diagnosis.correct}</b>
-        <span className="fb-dx-guesses">
-          {guessed.length === 0 ? (
-            <span className="muted small">you didn't give one</span>
-          ) : (
-            guessed.map((g) => (
-              <span key={g.rank} className={`fb-guess ${g.verdict}`} title={g.points > 0 ? `+${g.points} points` : "0 points"}>
-                {g.rank}. {g.guess} · {VERDICT_LABEL[g.verdict]}
-              </span>
-            ))
-          )}
-        </span>
-      </div>
-
-      {/* 3. what to do next, what went well */}
+      {/* 2. what to ask next time, what went well */}
       <div className="fb-summary">
-        <div className="fb-panel next">
-          <h3>Next time</h3>
+        <div className="fb-panel">
+          <h2>Ask next time</h2>
           {r.improve.length === 0 ? (
             <p className="muted small">Nothing important missed.</p>
           ) : (
             <ol className="fb-next">
               {tips.map((x, i) => (
                 <li key={i}>
-                  {x.text}
+                  <span className="fb-next-text">
+                    <span className={`fb-dot ${tipKind(x.text)}`} aria-hidden="true">
+                      ●
+                    </span>{" "}
+                    {x.text}
+                  </span>
                   {x.question && <span className="fb-try">Try: “{x.question}”</span>}
                 </li>
               ))}
@@ -486,45 +506,58 @@ export default function Feedback({ sessionId, accessCode, llmEnabled }: Props) {
             </button>
           )}
         </div>
-        <div className="fb-panel good">
-          <h3>What went well</h3>
+        <div className="fb-panel">
+          <h2>Went well</h2>
           {r.strengths.length === 0 ? (
             <p className="muted small">Nothing to highlight yet. An open first question is a good start.</p>
           ) : (
             <ul className="fb-good-list">
-              {r.strengths.map((s, i) => (
-                <li key={i}>{s}</li>
+              {r.strengths.map((x, i) => (
+                <li key={i}>
+                  <span className="fb-check" aria-hidden="true">
+                    ✓
+                  </span>
+                  {x}
+                </li>
               ))}
             </ul>
           )}
         </div>
       </div>
 
-      {/* 4. the details, one tab at a time */}
-      <div className="fb-tabs" role="tablist" aria-label="Feedback details">
-        {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            className={`fb-tab${tab === t.id ? " active" : ""}`}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div className="fb-tabpanel" role="tabpanel">
-        {tab === "history" && <HistoryTab r={r} name={name} />}
-        {tab === "communication" && <CommunicationTab r={r} />}
-        {tab === "coach" && <Coach coach={coach} error={coachError} loading={coachLoading} />}
-        {tab === "mood" && r.mood?.available && <MoodSection mood={r.mood} name={name} />}
-        {tab === "mood" && r.nonverbal?.available && <NonverbalSection n={r.nonverbal} name={name} />}
-        {tab === "transcript" && <TranscriptTab r={r} />}
+      {/* 3. the details, one tab at a time */}
+      <div className="fb-details">
+        <div className="fb-tabs" role="tablist" aria-label="Feedback details">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              className={`fb-tab${tab === t.id ? " active" : ""}`}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="fb-tabpanel" role="tabpanel">
+          {tab === "history" && <HistoryTab r={r} name={name} />}
+          {tab === "communication" && <CommunicationTab r={r} />}
+          {tab === "coach" && <Coach coach={coach} error={coachError} loading={coachLoading} />}
+          {tab === "mood" && r.mood?.available && <MoodSection mood={r.mood} name={name} />}
+          {tab === "mood" && r.nonverbal?.available && <NonverbalSection n={r.nonverbal} name={name} />}
+          {tab === "transcript" && <TranscriptTab r={r} />}
+        </div>
       </div>
 
-      {r.stats && <SessionLine s={r.stats} />}
+      {/* 4. the session in one line, and the way back */}
+      <div className="fb-foot">
+        {r.stats ? <SessionLine s={r.stats} /> : <span />}
+        <button type="button" className="btn btn-call" onClick={onAgain}>
+          Practise again
+        </button>
+      </div>
     </section>
   );
 }

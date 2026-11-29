@@ -2148,3 +2148,423 @@ select {
 .camera-views[hidden] {
   display: none; /* no camera: only the message, no empty frames */
 }
+
+/* ---------- call screen: the patient left (as on the setup screen), the conversation right ---------- */
+.app.is-live {
+  --page: 1080px;
+}
+.is-live main {
+  max-width: var(--page);
+}
+.card.call.call-layout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 40px 96px;
+  padding: 56px 28px;
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--frame);
+  border-right: 1px solid var(--frame);
+  border-radius: 0;
+  box-shadow: none;
+}
+.call-layout .call-patient {
+  flex: 0 0 auto;
+  gap: 14px;
+}
+.call-layout .call-avatar {
+  width: min(320px, 72vw);
+  height: min(320px, 72vw);
+}
+.call-layout .call-avatar .patient-face,
+.call-layout .call-avatar .avatar.xl {
+  width: 100%;
+  height: 100%;
+  font-size: 4.5rem;
+}
+.call-layout .ring {
+  inset: -12px;
+}
+.call-layout .call-who h1 {
+  font-size: 1.6rem;
+}
+.call-side {
+  flex: 1 1 360px;
+  max-width: 520px;
+  display: grid;
+  gap: 20px;
+  justify-items: center;
+  text-align: left;
+}
+.chat-box {
+  width: 100%;
+  height: min(60vh, 440px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.chat-box .card-head {
+  margin: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+/* the newest message at the bottom, always in view; older ones move up and out */
+.chat-box .chat-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  max-height: none;
+  padding: 16px;
+}
+.chat-box .chat-scroll > :first-child {
+  margin-top: auto;
+}
+.chat-box .empty {
+  margin: auto;
+  padding: 24px;
+}
+.chat-box .empty b {
+  display: block;
+  color: var(--fg);
+}
+@media (min-width: 641px) {
+  /* under the conversation, as wide as Start consultation */
+  .call-layout .call-actions {
+    position: static;
+    padding: 0;
+    background: none;
+    pointer-events: auto;
+  }
+  .call-layout .call-actions .btn-hangup {
+    width: auto;
+  }
+  .app.is-live main {
+    padding-bottom: 48px;
+  }
+}
+@media (max-width: 640px) {
+  .card.call.call-layout {
+    padding: 32px 16px;
+  }
+}
+
+/* the camera during the call: only the tracked view, larger; beside the page where there is room, else below it */
+.app.is-live .card.camera:not(.offscreen) {
+  position: static;
+  justify-self: center;
+  width: min(100%, 420px);
+}
+@media (min-width: 1900px) {
+  .app.is-live .card.camera:not(.offscreen) {
+    position: fixed;
+    top: 120px;
+    right: max(16px, calc((100vw - var(--page)) / 2 - 420px - 24px));
+    width: 400px;
+  }
+}
+.card.camera .camera-frame {
+  width: 100%;
+}
+.card.camera .camera-body {
+  flex-direction: column;
+}
+
+/* ---------- compact feedback (mockup v4): verdict on top, two boxes, details in tabs ---------- */
+.app.is-review {
+  --page: 1080px;
+}
+.is-review main {
+  max-width: var(--page);
+  padding-top: 0;
+}
+.is-review .card.feedback {
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--frame);
+  border-right: 1px solid var(--frame);
+  border-radius: 0;
+  box-shadow: none;
+}
+.is-review .card.feedback:not(.compact) {
+  padding: 44px 28px;
+}
+.feedback.compact {
+  display: grid;
+  gap: 0;
+  padding: 0;
+}
+.feedback.compact > * {
+  padding: 28px;
+  border-bottom: 1px solid var(--frame);
+}
+.feedback.compact .fb-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 28px 48px;
+  padding: 44px 28px 36px;
+}
+.fb-ring {
+  flex: none;
+}
+.fb-ring circle {
+  fill: none;
+  stroke-width: 12;
+}
+.fb-ring-track {
+  stroke: var(--line);
+}
+.fb-ring-fill {
+  stroke: var(--accent);
+  stroke-linecap: round;
+}
+.fb-ring-total {
+  fill: var(--fg);
+  font-size: 44px;
+  font-weight: 700;
+}
+.fb-ring-max {
+  fill: var(--muted);
+  font-size: 15px;
+}
+.feedback.compact .fb-top-main {
+  flex: 1 1 520px;
+  display: grid;
+  gap: 16px;
+}
+.fb-headline {
+  display: grid;
+  gap: 4px;
+}
+.fb-headline h1 {
+  margin: 0;
+  font-size: clamp(1.6rem, 3vw, 2.1rem);
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.feedback.compact .fb-dx {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 1rem;
+}
+.feedback.compact .fb-dx b {
+  color: var(--fg);
+}
+.feedback.compact .fb-dx .fb-guess {
+  margin-right: 6px;
+}
+.feedback.compact .fb-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.feedback.compact .fb-tile {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.feedback.compact .fb-tile .meter {
+  height: 6px;
+}
+.feedback.compact .fb-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.feedback.compact .fb-panel {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.feedback.compact .fb-panel h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.feedback.compact .fb-next,
+.feedback.compact .fb-good-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+.feedback.compact .fb-next li {
+  display: grid;
+  gap: 2px;
+}
+.fb-next-text {
+  font-weight: 600;
+}
+.fb-dot.red {
+  color: #f87171;
+}
+.fb-dot.missed {
+  color: var(--warn);
+}
+.fb-dot.tip {
+  color: var(--accent);
+}
+.feedback.compact .fb-try {
+  margin: 0;
+  color: var(--muted);
+  font-style: italic;
+  font-size: 0.9rem;
+}
+.feedback.compact .fb-more {
+  justify-self: start;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 0.9rem;
+}
+.feedback.compact .fb-good-list {
+  gap: 10px;
+}
+.feedback.compact .fb-good-list li {
+  display: flex;
+  gap: 8px;
+}
+.fb-check {
+  color: var(--accent);
+}
+.fb-details {
+  display: grid;
+  gap: 14px;
+}
+.feedback.compact .fb-tabs {
+  justify-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: visible;
+}
+.feedback.compact .fb-tab {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 0.95rem;
+}
+.feedback.compact .fb-tab.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+.feedback.compact .fb-legend {
+  margin: 0;
+}
+.fb-key.found {
+  color: var(--accent);
+}
+.fb-key.red {
+  color: #f87171;
+}
+.fb-cat-row {
+  display: grid;
+  grid-template-columns: 240px 48px 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.fb-cat-name {
+  font-weight: 600;
+}
+.fb-cat-count {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.fb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fb-chip {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.fb-chip.found {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.fb-chip.red {
+  border-color: #f87171;
+  color: #f87171;
+}
+.fb-chip[aria-expanded="true"] {
+  background: var(--accent-soft);
+}
+.fb-cat-row .fb-fact-body {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.feedback.compact .fb-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px 28px 40px;
+  border-bottom: 0;
+}
+.feedback.compact .fb-foot .fb-stats {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .feedback.compact > * {
+    padding: 20px 16px;
+  }
+  .feedback.compact .fb-tiles,
+  .feedback.compact .fb-summary {
+    grid-template-columns: 1fr;
+  }
+  .fb-cat-row {
+    grid-template-columns: 1fr auto;
+  }
+  .fb-chips {
+    grid-column: 1 / -1;
+  }
+}
+.is-review .card.feedback:not(.compact) h2 {
+  font-size: 1.6rem;
+}
+.is-review .fb-dx-form {
+  max-width: 640px;
+}

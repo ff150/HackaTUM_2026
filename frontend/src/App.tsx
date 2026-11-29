@@ -861,13 +861,19 @@ export default function App() {
                   </span>
                 </label>
               </div>
-              <label className="field">
+              <div className="field">
                 <span>Body language (camera)</span>
-                <select value={bodyLanguage ? "on" : "off"} onChange={(e) => toggleBodyLanguage(e.target.value === "on")}>
-                  <option value="off">Off</option>
-                  <option value="on">On</option>
-                </select>
-              </label>
+                <label className="switch-row">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    className="switch"
+                    checked={bodyLanguage}
+                    onChange={(e) => toggleBodyLanguage(e.target.checked)}
+                  />
+                  <span>{bodyLanguage ? "On" : "Off"}</span>
+                </label>
+              </div>
               {config?.access_code_required && (
                 <label className="field">
                   <span>Access code</span>

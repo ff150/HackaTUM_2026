@@ -85,7 +85,7 @@ def summarise(paths: list[Path]) -> dict[str, dict[str, Any]]:
             "stt_p50": percentile(g["stt"], 50),
             "stt_p95": percentile(g["stt"], 95),
             "wait_p50": percentile(g["wait"], 50),  # live: end of speech -> reply started (server)
-            "first_audio_p50": percentile(g["first_audio"], 50),  # turn: reply request -> first audio (server)
+            "first_audio_p50": percentile(g["first_audio"], 50),  # turn: question received -> first sound sent (server)
             "server_turn_p50": percentile(g["server_turn"], 50),  # turn: question received -> reply sent (server)
             "watchdog_fallbacks": g["watchdog"],
             "cancelled_replies": g["cancelled"],

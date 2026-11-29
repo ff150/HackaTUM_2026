@@ -7,10 +7,29 @@ import { captureQuestions } from "./questionCapture";
 import { connectTurn } from "./turnCall";
 import { Conversation } from "./turns";
 
+const players = vi.hoisted(() => [] as Array<{ push: ReturnType<typeof vi.fn>; finish: ReturnType<typeof vi.fn>; started: boolean }>);
+vi.mock("./pcmPlayer", () => ({
+  PcmPlayer: class {
+    started = false;
+    push = vi.fn(() => {
+      if (!this.started) {
+        this.started = true;
+        this.cb.onStart();
+      }
+    });
+    finish = vi.fn();
+    stop = vi.fn();
+    close = vi.fn();
+    constructor(private cb: { onStart: () => void; onEnd: () => void }) {
+      players.push(this);
+    }
+  },
+}));
 vi.mock("./api", async (importOriginal) => ({
   ...await importOriginal<typeof import("./api")>(),
   createSession: vi.fn(),
   submitQuestion: vi.fn(),
+  warmTurn: vi.fn(),
 }));
 vi.mock("./questionCapture", () => ({ captureQuestions: vi.fn() }));
 vi.mock("./filler", async (importOriginal) => ({
@@ -29,7 +48,7 @@ const REPLY: TurnResult = {
     { type: "response.output_audio_transcript.done", response_id: "reply-1", item_id: "patient-1", transcript: "It feels tight." },
     { type: "response.done", response: { id: "reply-1", status: "completed" }, usd: 0.002, timing: { reply_ms: 1800 } },
   ],
-  audio: "AA==",
+  audio: null,
   budget: {
     phase: "prototype", spent_usd: 0.002, input_tokens: 0, output_tokens: 0,
     transcription: { spent_usd: 0, audio_seconds: 0, input_tokens: null, output_tokens: null },
@@ -45,19 +64,9 @@ function deferredReply() {
   return { promise, resolve, reject };
 }
 
-class TestAudio extends EventTarget {
-  src = "";
-  controls = false;
-  pause = vi.fn();
-  play = vi.fn(async () => {});
-
-  removeAttribute(name: string) {
-    if (name === "src") this.src = "";
-  }
-}
-
 beforeEach(() => {
   vi.resetAllMocks();
+  players.length = 0;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "performance"] });
   vi.stubGlobal("window", { setTimeout, clearTimeout, setInterval });
 });
@@ -79,12 +88,17 @@ async function setup(hasClip = true) {
   });
 
   const request = deferredReply();
-  vi.mocked(submitQuestion).mockReturnValue(request.promise);
+  let onAudio: (pcm: Uint8Array) => void = () => {};
+  let onEvents: (events: TurnResult["events"]) => void = () => {};
+  vi.mocked(submitQuestion).mockImplementation((_s, _t, _a, _signal, on) => {
+    onAudio = on.audio;
+    onEvents = on.events;
+    return request.promise;
+  });
   vi.mocked(createSession).mockResolvedValue({ sessionId: "test-session", pipeline: "turn", mode: "controller", transcribeModel: "gpt-transcribe", voice: "cedar" });
   const stopCapture = vi.fn();
   vi.mocked(captureQuestions).mockResolvedValue(stopCapture);
 
-  const audio = new TestAudio();
   const stopFiller = vi.fn();
   const speak = vi.fn(() => ({ stop: stopFiller }));
   vi.mocked(recordedFillerVoice).mockReturnValue(hasClip ? { speak } : null);
@@ -100,7 +114,7 @@ async function setup(hasClip = true) {
   });
   const onError = vi.fn();
   const connection = await connectTurn({
-    mic, audioEl: audio as unknown as HTMLAudioElement, vad: {}, accessCode: "",
+    mic, vad: {}, accessCode: "",
     params: { case: "test-case", persona: "test-patient", mode: "controller" },
     onReady: vi.fn(), onBudget: vi.fn(), onCutoff: vi.fn(), onError,
     onPlayback: () => meter.playbackStarted(),
@@ -114,7 +128,8 @@ async function setup(hasClip = true) {
   const capture = vi.mocked(captureQuestions).mock.calls[0][1];
 
   return {
-    audio, speak, stopFiller, stopCapture, samples, conv, request, onError,
+    player: () => players[0], sendAudio: () => onAudio(new Uint8Array(2)),
+    sendEvents: (events: TurnResult["events"]) => onEvents(events), speak, stopFiller, stopCapture, samples, conv, request, onError,
     repeatQuestion: () => capture.onQuestion(CLIP),
     beginQuestion() {
       capture.onSpeaking(true);
@@ -136,13 +151,14 @@ describe("turn-by-turn reply latency and filler", () => {
     const session = await setup();
     const turn = session.beginQuestion();
     vi.advanceTimersByTime(FILLER_DELAY_MS - 1);
+    session.sendAudio();
     session.request.resolve(REPLY);
     await turn;
 
     vi.advanceTimersByTime(100);
     expect(session.speak).not.toHaveBeenCalled();
-    expect(session.audio.play).toHaveBeenCalledOnce();
-    expect(session.samples).toEqual([]);
+    expect(session.player().push).toHaveBeenCalledOnce();
+    expect(session.player().finish).toHaveBeenCalledOnce();
     session.close();
   });
 
@@ -156,16 +172,15 @@ describe("turn-by-turn reply latency and filler", () => {
     expect(session.speak).toHaveBeenCalledExactlyOnceWith("Hmm...");
     expect(session.samples).toEqual([]);
 
-    vi.advanceTimersByTime(600);
-    session.request.resolve(REPLY);
-    await turn;
+    vi.advanceTimersByTime(800);
+    session.sendEvents(REPLY.events.slice(0, 4));
     expect(session.speak).toHaveBeenCalledOnce();
-    expect(session.stopFiller).toHaveBeenCalledBefore(session.audio.play);
     expect(session.samples).toEqual([]);
-
-    vi.advanceTimersByTime(200);
-    session.audio.dispatchEvent(new Event("playing"));
-    session.audio.dispatchEvent(new Event("playing"));
+    session.sendAudio();
+    session.sendAudio();
+    expect(session.stopFiller).toHaveBeenCalled();
+    session.request.resolve({ ...REPLY, events: REPLY.events.slice(4) });
+    await turn;
     expect(session.samples).toEqual([{ ms: 3300, source: "mic", at: performance.now() }]);
     expect(replyMeta(session.conv.replyStats("patient-1"))).toMatchObject({
       text: "3.3 s · $0.0020",
@@ -181,8 +196,9 @@ describe("turn-by-turn reply latency and filler", () => {
     vi.advanceTimersByTime(FILLER_DELAY_MS + 1000);
     expect(session.speak).not.toHaveBeenCalled();
     session.request.resolve(REPLY);
+    session.sendAudio();
     await turn;
-    expect(session.audio.play).toHaveBeenCalledOnce();
+    expect(session.player().push).toHaveBeenCalledOnce();
     session.close();
   });
 
@@ -193,12 +209,12 @@ describe("turn-by-turn reply latency and filler", () => {
     vi.advanceTimersByTime(FILLER_DELAY_MS);
     session.request.resolve(REPLY);
     await turn;
-    session.audio.dispatchEvent(new Event("playing"));
+    session.sendAudio();
     await session.repeatQuestion();
     vi.advanceTimersByTime(FILLER_DELAY_MS + 1000);
     expect(submitQuestion).toHaveBeenCalledOnce();
     expect(session.speak).toHaveBeenCalledOnce();
-    expect(session.audio.play).toHaveBeenCalledOnce();
+    expect(session.player().push).toHaveBeenCalledOnce();
     session.close();
   });
 
@@ -209,11 +225,12 @@ describe("turn-by-turn reply latency and filler", () => {
     expect(vi.mocked(submitQuestion).mock.calls[0][3].aborted).toBe(true);
 
     vi.advanceTimersByTime(FILLER_DELAY_MS + 1);
+    session.sendAudio();
     session.request.resolve(REPLY);
     await turn;
     expect(session.stopCapture).toHaveBeenCalledOnce();
     expect(session.speak).not.toHaveBeenCalled();
-    expect(session.audio.play).not.toHaveBeenCalled();
+    expect(session.player().push).not.toHaveBeenCalled();
     expect(session.samples).toEqual([]);
   });
 
@@ -226,7 +243,7 @@ describe("turn-by-turn reply latency and filler", () => {
     expect(session.speak).toHaveBeenCalledOnce();
     expect(session.stopFiller).toHaveBeenCalledOnce();
     expect(session.onError).toHaveBeenCalledExactlyOnceWith("Connection lost");
-    expect(session.audio.play).not.toHaveBeenCalled();
+    expect(session.player().push).not.toHaveBeenCalled();
     session.close();
   });
 });

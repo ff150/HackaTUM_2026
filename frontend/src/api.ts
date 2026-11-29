@@ -244,21 +244,47 @@ export async function submitQuestion(
   turnId: string,
   audio: Blob,
   signal: AbortSignal,
+  on: { audio: (pcm: Uint8Array) => void; events: (events: VoiceEvent[]) => void },
 ): Promise<{
   events: VoiceEvent[];
-  audio: string | null;
+  audio: null;
   budget: BudgetSnapshot;
   error: string | null;
 }> {
   const r = await fetch(`/api/session/${sessionId}/turn/${turnId}`, {
     method: "POST",
-    headers: { "Content-Type": "audio/wav" },
+    headers: { "Content-Type": "audio/wav", Accept: "application/x-ndjson" },
     body: audio,
     signal,
   });
   if (r.status === 402) throw new BudgetCutoff(await errorText(r));
-  if (!r.ok) throw new Error(await errorText(r));
-  return r.json();
+  if (!r.ok || !r.body) throw new Error(await errorText(r));
+  // One JSON per line: {"events"} as they exist, {"a": base64 PCM} while the patient is spoken, last {"done": the rest}.
+  let done: Awaited<ReturnType<typeof submitQuestion>> | undefined;
+  const handle = (line: string) => {
+    if (!line.trim()) return;
+    const msg = JSON.parse(line);
+    if (msg.a) on.audio(Uint8Array.from(atob(msg.a), (c) => c.charCodeAt(0)));
+    else if (msg.events) on.events(msg.events);
+    else if (msg.done) done = msg.done;
+  };
+  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = "";
+  for (;;) {
+    const { value, done: eof } = await reader.read();
+    if (eof) break;
+    const lines = (rest + value).split("\n");
+    rest = lines.pop() ?? "";
+    lines.forEach(handle);
+  }
+  handle(rest);
+  if (!done) throw new Error("The reply was cut off.");
+  return done;
+}
+
+/** The student started talking: the server opens its connection to OpenAI now, not when the question arrives. */
+export async function warmTurn(sessionId: string): Promise<void> {
+  await fetch(`/api/session/${sessionId}/warm`, { method: "POST", keepalive: true }).catch(() => undefined);
 }
 
 export async function endSession(sessionId: string): Promise<void> {

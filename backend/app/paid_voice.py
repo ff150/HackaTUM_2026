@@ -6,6 +6,7 @@ import base64
 import io
 import struct
 import wave
+from collections.abc import Awaitable, Callable
 from decimal import Decimal
 
 import httpx
@@ -68,18 +69,35 @@ def _wav_audio(pcm: bytes) -> str:
     return base64.b64encode(audio.getvalue()).decode("ascii")
 
 
-async def speak(client: httpx.AsyncClient, s: Settings, text: str, voice: str, style: str) -> tuple[str, Decimal]:
-    """Text to speech for the patient's reply (a bank answer or the text model's): (base64 WAV, seconds of audio). Same format as
-    patient_reply's audio (24 kHz, 16-bit mono), so the browser plays both the same way."""
+async def speak_pcm(client: httpx.AsyncClient, s: Settings, text: str, voice: str, style: str,
+                    on_chunk: Callable[[bytes], Awaitable[None]] | None = None) -> bytes:
+    """Text to speech for the patient's reply (a bank answer or the text model's): all of its 24 kHz 16-bit mono PCM.
+    on_chunk gets each piece as OpenAI sends it (whole samples only), so playback can start before the speech is done."""
     if not text.strip() or len(text) > TTS_MAX_CHARS:
         raise ValueError("Text for speech is empty or too long")
-    r = await client.post(
-        f"{s.openai_base_url}/v1/audio/speech",
+    out = bytearray()
+    carry = b""
+    async with client.stream(
+        "POST", f"{s.openai_base_url}/v1/audio/speech",
         headers={"Authorization": f"Bearer {s.budget_api_key}"},
         json={"model": s.tts_model, "voice": voice, "input": text, "response_format": "pcm", "instructions": style},
-    )
-    r.raise_for_status()
-    pcm = r.content
-    if not pcm or len(pcm) % 2:
+    ) as r:
+        r.raise_for_status()
+        async for piece in r.aiter_bytes():
+            piece = carry + piece
+            carry = piece[-1:] if len(piece) % 2 else b""  # a 16-bit sample may be split across two pieces
+            piece = piece[:len(piece) - len(carry)]
+            if piece:
+                out += piece
+                if on_chunk:
+                    await on_chunk(piece)
+    if not out or carry:
         raise ValueError("The speech model returned no usable audio")
-    return _wav_audio(pcm), Decimal(len(pcm)) / 48_000  # 24 kHz x 2 bytes
+    return bytes(out)
+
+
+async def speak(client: httpx.AsyncClient, s: Settings, text: str, voice: str, style: str,
+                on_chunk: Callable[[bytes], Awaitable[None]] | None = None) -> tuple[str | None, Decimal]:
+    """(base64 WAV, seconds of audio). With on_chunk the browser already got the audio, so the WAV is None."""
+    pcm = await speak_pcm(client, s, text, voice, style, on_chunk)
+    return (None if on_chunk else _wav_audio(pcm)), Decimal(len(pcm)) / 48_000  # 24 kHz x 2 bytes

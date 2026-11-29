@@ -5,7 +5,7 @@ import { ControllerClient } from "./controllerClient";
 import { responseCost, transcriptionCost } from "./cost";
 import { isExamRequest } from "./exam";
 import Feedback from "./Feedback";
-import { ChartIcon, ChevronIcon, GearIcon, HangUpIcon, MicIcon, PhoneIcon, StethoscopeIcon } from "./icons";
+import { CameraIcon, ChartIcon, ChevronIcon, GearIcon, HangUpIcon, MicIcon, PhoneIcon, StethoscopeIcon } from "./icons";
 import { EarLatency, percentile, type LatencySample } from "./latency";
 import MicCheck, { MIC_CONSTRAINTS } from "./MicCheck";
 import MoodMeter from "./MoodMeter";
@@ -202,6 +202,7 @@ export default function App() {
   const examMode = training === "exam";
   const [randomPersona, setRandomPersona] = useState(false); // practice: the server picks one of the case's personalities
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [cameraCheck, setCameraCheck] = useState(false); // the camera test on the setup screen is running
   const gearRef = useRef<HTMLButtonElement>(null);
   const [elapsed, setElapsed] = useState(0);
 
@@ -407,6 +408,15 @@ export default function App() {
     try {
       const audio: MediaTrackConstraints = { ...MIC_CONSTRAINTS };
       if (micDeviceId) audio.deviceId = { exact: micDeviceId };
+      if (bodyLanguage && navigator.mediaDevices?.getUserMedia) {
+        // Ask for the camera now, before the call: a permission prompt during the call hides the self-view.
+        try {
+          const camera = await navigator.mediaDevices.getUserMedia({ video: true });
+          camera.getTracks().forEach((t) => t.stop());
+        } catch {
+          // No camera or not allowed: the call goes on, and the camera card says why.
+        }
+      }
       mic = await navigator.mediaDevices.getUserMedia({ audio });
       if (cancelConnect.current) throw new DOMException("cancelled", "AbortError");
       const onSample = (s: LatencySample) => {
@@ -634,7 +644,10 @@ export default function App() {
   return (
     <div className={`app${busy ? " is-live" : ""}${!busy && !reviewing ? " is-setup" : ""}`}>
       {!busy && !reviewing && (
-        <div className="mode-bar">{examMode ? "Exam mode · a new patient is waiting" : "Practice mode · pick a patient and start"}</div>
+        <div className={`mode-bar ${examMode ? "exam" : "practice"}`}>
+          <span className="mode-pill">{examMode ? "Exam mode" : "Practice mode"}</span>
+          {examMode ? "A new patient is waiting" : "Pick a patient and start"}
+        </div>
       )}
       <header className="topbar">
         <div className="brand">
@@ -1091,6 +1104,26 @@ export default function App() {
                 savePref(MIC_KEY, id);
               }}
             />
+          </details>
+        )}
+
+        {!busy && !reviewing && bodyLanguage && (
+          <details className="card panel" onToggle={(e) => !e.currentTarget.open && setCameraCheck(false)}>
+            <summary>
+              <CameraIcon size={18} /> Camera check
+            </summary>
+            <div className="camcheck">
+              <p className="muted small">
+                See yourself and what the camera tracks before you start. Allow the camera when the browser asks.
+              </p>
+              {cameraCheck ? (
+                <CameraView sessionId={null} patientSpeaking={false} inline onOff={() => setCameraCheck(false)} />
+              ) : (
+                <button type="button" onClick={() => setCameraCheck(true)}>
+                  Test camera
+                </button>
+              )}
+            </div>
           </details>
         )}
 

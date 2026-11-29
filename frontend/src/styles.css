@@ -1564,3 +1564,39 @@ details.panel > :not(summary) {
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
+
+/* ---------- body language (optional camera) ---------- */
+.camera-body {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.camera-video {
+  width: 160px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  transform: scaleX(-1); /* a mirror, as people expect to see themselves */
+}
+.camera-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+.camera-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.camera-state.looking .camera-dot {
+  background: var(--accent);
+}
+.camera-state.away .camera-dot,
+.camera-state.no-face .camera-dot {
+  background: var(--warn);
+}

@@ -1,6 +1,7 @@
 // Wording for the optional mood view: what moved the patient's mood, in a teacher's words.
 
 import type { MoodLevels, MoodSignal } from "./api";
+import type { NonverbalReport } from "./bodyLanguage";
 
 const SIGNAL_LABELS: Record<string, string> = {
   alarm: "Alarming word",
@@ -18,6 +19,9 @@ const SIGNAL_LABELS: Record<string, string> = {
   name: "Used the patient's name",
   summary: "Summarised",
   opened: "Opened up about the real worry",
+  looked_away: "Looked away while the patient spoke",
+  turned_away: "Turned away from the patient",
+  nodded: "Nodded while listening",
 };
 
 /** Describe what last moved the mood, e.g. `Alarming word: "heart attack"`. */
@@ -49,9 +53,19 @@ const CRITERION_LABELS: Record<string, string> = {
   empathy: "Empathy",
   "verbal expression": "Verbal expression",
   structure: "Structure",
+  "nonverbal expression": "Non-verbal expression",
 };
 
 /** Name a Berliner Global Rating Scale dimension the way the feedback screen shows it. */
 export function criterionLabel(criterion: string): string {
   return CRITERION_LABELS[criterion] ?? criterion;
+}
+
+/** Say what the camera saw during one answer, e.g. "eye contact 80% · 2 nods · leaned in". */
+export function describeNonverbal(r: Pick<NonverbalReport, "looking" | "nods" | "turned_away_s" | "leaning">): string {
+  const parts = [`eye contact ${Math.round(r.looking * 100)}%`];
+  if (r.nods > 0) parts.push(`${r.nods} ${r.nods === 1 ? "nod" : "nods"}`);
+  if (r.turned_away_s > 0) parts.push(`turned away ${r.turned_away_s.toFixed(1)} s`);
+  if (r.leaning >= 0.5) parts.push("leaned in");
+  return parts.join(" · ");
 }

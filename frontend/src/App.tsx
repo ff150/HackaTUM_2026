@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { beaconEnd, endSession, getBudget, getConfig, makeLogger, traitChanges, type AppConfig, type BudgetSnapshot, type Logger, type Mode, type Pipeline, type SessionInfo, type Traits } from "./api";
+import CameraView from "./CameraView";
 import { ControllerClient } from "./controllerClient";
 import { responseCost, transcriptionCost } from "./cost";
 import { isExamRequest } from "./exam";
@@ -77,6 +78,7 @@ const PIPELINE_KEY = "vip.pipeline";
 const LAST_CASE_KEY = "vip.lastCase"; // the random patient avoids the case just played
 const SHOW_TRANSCRIPT_KEY = "vip.showTranscript"; // "1": show the transcript during the call (default: hidden)
 const SHOW_MOOD_KEY = "vip.showMood"; // "1": show the patient's mood during the call (default: hidden, as in an exam)
+const BODY_LANGUAGE_KEY = "vip.bodyLanguage"; // "1": watch gaze and nods with the camera (default: off)
 const MIC_KEY = "vip.micDeviceId";
 const BUDGET_STOP = "Interview ended because the budget cannot cover another question.";
 const fmtUsd = (usd: number) => `$${usd.toFixed(2)}`;
@@ -181,6 +183,12 @@ export default function App() {
   const toggleMood = (on: boolean) => {
     setShowMood(on);
     savePref(SHOW_MOOD_KEY, on ? "1" : "");
+  };
+  // Off by default: the camera is optional, and the deployed site doesn't allow it (localhost only).
+  const [bodyLanguage, setBodyLanguage] = useState(() => loadPref(BODY_LANGUAGE_KEY) === "1");
+  const toggleBodyLanguage = (on: boolean) => {
+    setBodyLanguage(on);
+    savePref(BODY_LANGUAGE_KEY, on ? "1" : "");
   };
   const [elapsed, setElapsed] = useState(0);
 
@@ -819,6 +827,13 @@ export default function App() {
                   <option value="show">Shown (teacher view)</option>
                 </select>
               </label>
+              <label className="field">
+                <span>Body language (camera)</span>
+                <select value={bodyLanguage ? "on" : "off"} onChange={(e) => toggleBodyLanguage(e.target.value === "on")}>
+                  <option value="off">Off</option>
+                  <option value="on">On: eye contact and nods, video stays in the browser</option>
+                </select>
+              </label>
               {config?.access_code_required && (
                 <label className="field">
                   <span>Access code</span>
@@ -940,6 +955,10 @@ export default function App() {
         )}
 
         {busy && showMood && session && <MoodMeter sessionId={session.sessionId} onHide={() => toggleMood(false)} />}
+
+        {busy && bodyLanguage && session && (
+          <CameraView sessionId={session.sessionId} patientSpeaking={voice === "patient"} onOff={() => toggleBodyLanguage(false)} />
+        )}
 
         {busy && !showTranscript && (
           <section className="card chat">

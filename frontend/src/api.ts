@@ -1,6 +1,7 @@
 // Backend calls. Everything goes to /api on the page's own origin (Vite proxy in dev).
 import type { RealtimePrices, TranscribePrices } from "./cost";
 import type { NoiseLists } from "./noise";
+import type { NonverbalReport } from "./bodyLanguage";
 
 export type Mode = "prompt" | "controller";
 export type Pipeline = "live" | "turn";
@@ -228,6 +229,17 @@ export async function getMood(sessionId: string): Promise<MoodSnapshot> {
   });
   if (!r.ok) throw new Error(await errorText(r));
   return r.json();
+}
+
+/** Send what the optional camera saw during one patient answer (numbers only, no video). */
+export async function postNonverbal(sessionId: string, report: NonverbalReport): Promise<void> {
+  const r = await fetch(`/api/session/${sessionId}/nonverbal`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(report),
+    signal: AbortSignal.timeout(2000),
+  });
+  if (!r.ok) throw new Error(await errorText(r));
 }
 
 export async function getBudget(): Promise<BudgetSnapshot> {

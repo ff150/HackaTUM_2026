@@ -74,7 +74,10 @@ export async function connectTurn(opts: {
         const item_id = clip.turnId;
         opts.onEvent({ type: "input_audio_buffer.speech_stopped", item_id });
         opts.onEvent({ type: "input_audio_buffer.committed", item_id });
-        if (!player.playing) filler?.begin();
+        if (!player.playing) {
+          player.stop(); // also re-arms a player whose last reply ended (push() ignores chunks until then)
+          filler?.begin();
+        }
         try {
           const turn = await submitQuestion(interview.sessionId, clip.turnId, clip.audio, controller.signal, {
             audio: (pcm) => {
@@ -84,10 +87,13 @@ export async function connectTurn(opts: {
               if (controller.signal.aborted) return;
               for (const e of events) {
                 // Real words (not noise, not empty) interrupt a patient who is still talking.
-                if (e.type === "conversation.item.input_audio_transcription.completed" && !e.ignored && String(e.transcript ?? "").trim() && player.playing) {
-                  player.stop();
-                  opts.onEvent({ type: "input_audio_buffer.speech_started" });
-                  filler?.begin();
+                if (e.type === "conversation.item.input_audio_transcription.completed" && !e.ignored && String(e.transcript ?? "").trim()) {
+                  const interrupted = player.playing;
+                  player.stop(); // also re-arms the player for the new reply
+                  if (interrupted) {
+                    opts.onEvent({ type: "input_audio_buffer.speech_started" });
+                    filler?.begin();
+                  }
                 }
                 opts.onEvent(e);
               }

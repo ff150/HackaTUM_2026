@@ -60,6 +60,29 @@ def test_update_repeatedQuestion_raisesIrritation(case):
     assert "repeat" in kinds(change) and e.mood.irritation == 1
 
 
+def test_update_repeatLeadIn_raisesIrritationForMargaret():
+    from pathlib import Path
+    from app.cases import load_case
+
+    case = load_case(Path(__file__).resolve().parents[2] / "cases", "cough_and_fever")
+    e = engine(case, "stoic")
+    question = "What temperature did you measure?"
+    e.update(question, 1)
+    e.update(question, 2)
+    change = e.update("Asking again, what temperature did you measure?", 3)
+
+    assert kinds(change) == ["repeat"]
+    assert (change.before.irritation, change.after.irritation) == (1, 2)
+
+
+def test_update_repeatMatching_stripsPriorLeadInButKeepsAgainInsideQuestion(case):
+    e = engine(case)
+    e.update("Let me ask again: has it returned?", 1)
+
+    assert "repeat" not in kinds(e.update("Has it returned again?", 2))
+    assert "repeat" in kinds(e.update("Has it returned?", 3))
+
+
 def test_update_manySignals_moveOneStepAtMost(case):
     e = engine(case)
     e.update("Is it your heart? Have you had angina?", 1)

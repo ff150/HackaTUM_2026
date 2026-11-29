@@ -960,7 +960,7 @@ export default function App() {
               </p>
             )}
           </section>
-        ) : (
+        ) : busy ? (
           <section className={`card call call-layout voice-${voice}`}>
             <div className="call-patient">
                 <div className="call-avatar">
@@ -1028,7 +1028,7 @@ export default function App() {
               </div>
             </div>
           </section>
-        )}
+        ) : null}
 
         {budget?.cutoff ? (
           <p className="alert error" role="alert">

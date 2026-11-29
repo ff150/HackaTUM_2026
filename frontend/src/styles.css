@@ -2260,12 +2260,17 @@ select {
   justify-self: center;
   width: min(100%, 420px);
 }
-@media (min-width: 1900px) {
+/* beside the page as soon as the margin holds a card of about 220px; it grows with the margin up to 420px */
+@media (min-width: 1560px) {
   .app.is-live .card.camera:not(.offscreen) {
     position: fixed;
-    top: 120px;
-    right: max(16px, calc((100vw - var(--page)) / 2 - 420px - 24px));
-    width: 400px;
+    top: 150px;
+    right: 16px;
+    width: min(420px, calc((100vw - var(--page)) / 2 - 32px));
+  }
+  .app.is-live .card.camera .card-head {
+    flex-wrap: wrap;
+    gap: 6px;
   }
 }
 .card.camera .camera-frame {
@@ -2567,4 +2572,25 @@ select {
 }
 .is-review .fb-dx-form {
   max-width: 640px;
+}
+
+.fb-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.fb-dot-legend {
+  display: flex;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.fb-dot-legend i {
+  font-style: normal;
+}
+.feedback.compact .fb-panel > h2,
+.feedback.compact .fb-panel > .fb-panel-head {
+  margin-bottom: 8px; /* the heading a little apart from its list */
 }

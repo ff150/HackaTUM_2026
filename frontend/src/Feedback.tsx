@@ -482,7 +482,14 @@ export default function Feedback({ sessionId, accessCode, llmEnabled, onAgain }:
       {/* 2. what to ask next time, what went well */}
       <div className="fb-summary">
         <div className="fb-panel">
-          <h2>Ask next time</h2>
+          <div className="fb-panel-head">
+            <h2>Ask next time</h2>
+            <span className="fb-dot-legend">
+              <span><i className="fb-dot red">●</i> critical</span>
+              <span><i className="fb-dot missed">●</i> important</span>
+              <span><i className="fb-dot tip">●</i> nice to have</span>
+            </span>
+          </div>
           {r.improve.length === 0 ? (
             <p className="muted small">Nothing important missed.</p>
           ) : (

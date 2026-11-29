@@ -16,7 +16,7 @@ from app.budget import Budget
 from app.cases import load_case, scan_cases
 from app.controller import ControllerSession
 from app.main import create_app
-from app.mood import LEVEL_MAX, Mood
+from app.mood import LEVEL_MAX, Mood, with_rhythm
 from app.tts_cache import TtsCache
 from app.turn_pipeline import TurnPipeline
 
@@ -159,7 +159,7 @@ async def test_warm_up_speaks_every_bank_answer_once_and_a_second_run_is_free(se
         levels = range(LEVEL_MAX + 1)
         styles = {turns.speaking_style(patient, controller, Mood(*state)) for state in product(levels, levels, (False, True))}
         styles.add(turns.speaking_style(patient, None))
-        expected.update((voice, style, text) for style, text in product(styles, texts))
+        expected.update((voice, with_rhythm(style, text), text) for style, text in product(styles, texts))
 
     first = await turns.warm_up([case])
     assert first == {"spoken": 10_200, "cached": 0, "failed": 0}

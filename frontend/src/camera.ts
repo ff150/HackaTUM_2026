@@ -62,7 +62,7 @@ export class BodyLanguageTracker {
       const name = (err as Error)?.name;
       throw new CameraUnavailable(
         name === "NotAllowedError"
-          ? "Camera blocked: allow it for this page. On the deployed site the server doesn't allow the camera; use localhost."
+          ? "Camera blocked: allow it for this page in the browser's site settings."
           : name === "NotFoundError"
             ? "No camera found."
             : `Camera failed: ${(err as Error)?.message ?? err}`,

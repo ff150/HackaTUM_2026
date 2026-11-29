@@ -188,7 +188,7 @@ export default function App() {
     setPatientFace(on);
     savePref(PATIENT_FACE_KEY, on ? "" : "0");
   };
-  // Off by default: the camera is optional, and the deployed site doesn't allow it (localhost only).
+  // Off by default: the camera is optional.
   const [bodyLanguage, setBodyLanguage] = useState(() => loadPref(BODY_LANGUAGE_KEY) === "1");
   const toggleBodyLanguage = (on: boolean) => {
     setBodyLanguage(on);

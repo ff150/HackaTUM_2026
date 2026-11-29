@@ -34,7 +34,7 @@ from .budget import MICROS, Budget
 from .cases import Case
 from .config import Settings
 from .controller import ControllerSession, answer_question, is_noise, normalize
-from .mood import LEVEL_MAX, Mood
+from .mood import LEVEL_MAX, Mood, with_rhythm
 from .paid_voice import speak, transcribe, transcription_charge, transcription_reservation
 from .prompt import build_instructions, full_answer, transcription_hint
 from .sessions import Session
@@ -215,11 +215,11 @@ class TurnPipeline:
     # --- stage 3: text to speech ---------------------------------------------------------------
 
     @staticmethod
-    def speaking_style(persona, controller, mood=None) -> str:
+    def speaking_style(persona, controller, mood=None, text: str = "") -> str:
         style = speaking_instructions(persona)
         if controller:  # the mood after this question: the answer should sound like it (mood.py)
             style += " " + controller.mood.voice_line(mood)
-        return style
+        return with_rhythm(style, text)  # several sentences: not like a list
 
     async def _speak(self, session: Session, turn: str, text: str, timing: dict[str, Any],
                      on_audio: Callable[[bytes], Awaitable[None]] | None = None,
@@ -227,7 +227,7 @@ class TurnPipeline:
         """`approved`: fixed wording (a bank or learned answer), so its audio may come from / go to the cache.
         With on_audio the PCM goes there as it is spoken (a stored clip: at once) and the returned audio is None."""
         t0 = time.perf_counter()
-        style = self.speaking_style(session.persona, session.controller)
+        style = self.speaking_style(session.persona, session.controller, text=text)
         voice = self.s.voice or session.persona.voice
         cache = self.cache if approved else None
         lock = self._speech_locks.setdefault((voice, style, text), asyncio.Lock()) if cache else nullcontext()
@@ -277,7 +277,7 @@ class TurnPipeline:
                 texts = bank_texts(patient_id)
                 for style in styles:
                     for text in texts:
-                        jobs[(voice, style, text)] = None
+                        jobs[(voice, with_rhythm(style, text), text)] = None
         return await self.warm_jobs(jobs)
 
     async def warm_jobs(self, jobs: Iterable[tuple[str, str, str]]) -> dict[str, int]:

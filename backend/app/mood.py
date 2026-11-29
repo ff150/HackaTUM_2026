@@ -250,7 +250,8 @@ OPENED = (
 )
 DELIVERY_RULE = (
     "Still answer the question. Show your feelings only through how you speak: sentence length, openers "
-    "and pauses. Never say stage directions out loud (no \"sighs\" or \"laughs\" as words), never read "
+    "and pauses. In a reply of several sentences, say an extra detail at the end a little quicker, as an "
+    "afterthought, but never add details just for that. Never say stage directions out loud (no \"sighs\" or \"laughs\" as words), never read "
     "these notes out, never say how you will answer (\"I'll keep it simple\"), and never change any facts."
 )
 
@@ -320,6 +321,22 @@ VOICE_SENTENCE = (
     "Longer sentences: a steady pace and normal word stress, never stretch or stress single words."
 )
 VOICE_RULE = "Keep it realistic, like a real patient: no crying or shouting, but sighs and a raised voice are fine when annoyed."
+# Several sentences in one reply came out like a list: the same pace and the same pause after each (listening test).
+# Only for those replies, so the stored clips of one-sentence answers stay valid.
+VOICE_RHYTHM = (
+    "This reply has several sentences: don't say them like a list, with the same pace and pause after each. "
+    "Keep the main answer at your pace; say an extra detail at the end a little quicker and lighter, with only "
+    "a short pause before it, as if it just came to mind (\"Oh, and...\")."
+)
+RHYTHM_MIN_WORDS = 12  # "No. Never." needs no rhythm
+
+
+def with_rhythm(style: str, text: str) -> str:
+    """Add the rhythm note to the speech style when the reply has several sentences, so they don't sound like a list."""
+    sentences = [s for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s]
+    if len(sentences) < 2 or len(text.split()) < RHYTHM_MIN_WORDS:
+        return style
+    return f"{style} {VOICE_RHYTHM}"
 
 
 @dataclass(frozen=True)

@@ -1,7 +1,7 @@
 """Mood engine: the way the student talks moves the patient's anxiety and irritation."""
 
 from app.controller import ControllerSession
-from app.mood import LEVEL_MAX, Mood, MoodEngine
+from app.mood import LEVEL_MAX, Mood, MoodEngine, with_rhythm
 from app.prompt import build_instructions
 
 
@@ -651,3 +651,14 @@ def test_nonverbalEndpoint_reportsMoveTheMoodAndBadOnesAreRejected(settings, fak
     assert c.post("/api/session/nope/nonverbal", json=good).status_code == 404
     base = c.post("/api/session", params={"mode": "prompt"}, json={}).json()["sessionId"]
     assert c.post(f"/api/session/{base}/nonverbal", json=good).json() == {"available": False}
+
+
+def test_with_rhythm_severalSentences_addsAfterthoughtNote():
+    style = "Relaxed."
+    assert with_rhythm(style, "Oh, a good while now. Since spring, I think. And it's worse on the stairs.") != style
+    assert "Oh, and" in with_rhythm(style, "It started in spring, maybe April. My wife noticed it first, actually.")
+
+
+def test_with_rhythm_oneSentenceOrVeryShort_keepsStyleSoStoredClipsStayValid():
+    assert with_rhythm("Relaxed.", "It started in spring, maybe April, when I was walking up the hill.") == "Relaxed."
+    assert with_rhythm("Relaxed.", "No. Never.") == "Relaxed."

@@ -91,6 +91,23 @@ def test_update_repeatFillerLeadIns_stillCountAsRepeat(case):
     assert "repeat" in kinds(e.update("Wait, what did you say? Have you had a temperature?", 3))
 
 
+def test_confusion_hardMedicalTerm_makesPatientAskWhatItMeans(case):
+    e = engine(case)
+    e.update("Any dyspnoea or pleuritic pain?", 1)
+
+    assert e.confusing_term() == "dyspnoea"
+    assert "dyspnoea" in e.mood_section() and "confused" in e.mood_note()
+    e.update("Do you get short of breath?", 2)
+    assert e.confusing_term() == "" and "confused" not in e.mood_section()
+
+
+def test_confusion_wordPatientKnows_staysCalm(case):
+    e = engine(case)
+    e.update("Is it a chronic cough?", 1)
+
+    assert e.confusing_term() == ""
+
+
 def test_update_manySignals_moveOneStepAtMost(case):
     e = engine(case)
     e.update("Is it your heart? Have you had angina?", 1)

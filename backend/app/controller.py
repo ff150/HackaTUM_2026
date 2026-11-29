@@ -479,7 +479,7 @@ class ControllerSession:
         change = self.mood.update(question, self.turn, [self.case.fact(u.fact) for u in unlocks],
                                   self.last_patient_reply, speech_seconds, heard_ms)
         notes: list[dict[str, Any]] = []
-        if change.changed and self.delivery == "item":
+        if (change.changed or self.mood.confusing_term()) and self.delivery == "item":
             notes.append({
                 "type": "conversation.item.create",
                 "item": {"type": "message", "role": "system",

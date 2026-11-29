@@ -19,6 +19,8 @@ from .feedback import JARGON
 
 LEVEL_MAX = 4
 RECENT_QUESTIONS = 12  # a question that repeats one of these counts as asked again
+# Medical words an ordinary patient still knows; every other JARGON term makes her confused.
+UNDERSTOOD_TERMS = ("acute", "chronic", "hypertension", "radiat", "nocturnal", "bilateral", "unilateral", "oedema", "edema")
 # Words a student puts in front of a question they are asking again; any number of them are ignored
 # when comparing, but only at the start ("has it returned again?" keeps its "again").
 _REPEAT_LEAD_IN = re.compile(
@@ -465,7 +467,9 @@ class TextSignals:
         if phrase := self._unnegated_alarm(text):
             signals.append(Signal("alarm", "text", 1, 0, phrase, "empathy"))
         if phrase := self._jargon.first_match(text):
-            signals.append(Signal("jargon", "text", 0, 1, phrase.rstrip("*"), "verbal expression"))
+            stem = phrase.rstrip("*")
+            word = next((w for w in text.split() if w.startswith(stem)), stem)  # the doctor's own word
+            signals.append(Signal("jargon", "text", 0, 1, word, "verbal expression"))
         if self._is_repeat(text, recent_questions):
             signals.append(Signal("repeat", "text", 0, 1, question.strip(), "structure"))
         return signals
@@ -732,13 +736,31 @@ class MoodEngine:
             lines.append(VOICE_OPENED)
         return "Right now you sound: " + " ".join(line for line in lines if line) + f" {VOICE_SENTENCE} {VOICE_RULE}"
 
+    def confusing_term(self) -> str:
+        """Return the medical term the doctor just used that a layperson wouldn't know, else an empty string."""
+        last = self.history[-1] if self.history else None
+        for s in last.signals if last else []:
+            if s.kind == "jargon" and not s.quote.startswith(UNDERSTOOD_TERMS):
+                return s.quote
+        return ""
+
+    def confusion_line(self) -> str:
+        """Tell the patient to react to a term they don't understand; empty when the last question had none."""
+        term = self.confusing_term()
+        if not term:
+            return ""
+        return (f'The doctor just used a medical word you do not understand: "{term}". Do not answer that part. '
+                'Act confused and ask, in a few plain words, what it means (e.g. "Sorry, what does that mean?"). '
+                "Answer only once the doctor says it in everyday words.")
+
     def mood_section(self) -> str:
         """Return the instructions section for the current mood (turn pipeline, instructions delivery)."""
-        return f"# How you feel right now\n{self.delivery_line()}"
+        return "\n".join(["# How you feel right now", self.delivery_line(), self.confusion_line()]).rstrip()
 
     def mood_note(self) -> str:
         """Return the private note sent when the mood changes during a live call."""
-        return f"(Private note, not said by the doctor; never read it out.) How you feel now: {self.delivery_line()}"
+        note = f"(Private note, not said by the doctor; never read it out.) How you feel now: {self.delivery_line()}"
+        return f"{note} {self.confusion_line()}".rstrip()
 
 
 def _hesitation(words: list[str]) -> str:

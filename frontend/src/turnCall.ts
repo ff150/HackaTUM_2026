@@ -62,9 +62,9 @@ export async function connectTurn(opts: {
       onSpeaking(speaking) {
         if (!speaking || submitting || controller.signal.aborted) return;
         filler?.end();
-        player.stop();
         void warmTurn(interview.sessionId);
-        opts.onEvent({ type: "input_audio_buffer.speech_started" });
+        // A sound alone must not cut the patient off: she stops once the transcript shows real words (below).
+        if (!player.playing) opts.onEvent({ type: "input_audio_buffer.speech_started" });
       },
       onError: () => opts.onError("Question capture stopped. Restart the interview to try again."),
       async onQuestion(clip) {
@@ -74,15 +74,23 @@ export async function connectTurn(opts: {
         const item_id = clip.turnId;
         opts.onEvent({ type: "input_audio_buffer.speech_stopped", item_id });
         opts.onEvent({ type: "input_audio_buffer.committed", item_id });
-        player.stop();
-        filler?.begin();
+        if (!player.playing) filler?.begin();
         try {
           const turn = await submitQuestion(interview.sessionId, clip.turnId, clip.audio, controller.signal, {
             audio: (pcm) => {
               if (!controller.signal.aborted) player.push(pcm);
             },
             events: (events) => {
-              if (!controller.signal.aborted) events.forEach(opts.onEvent);
+              if (controller.signal.aborted) return;
+              for (const e of events) {
+                // Real words (not noise, not empty) interrupt a patient who is still talking.
+                if (e.type === "conversation.item.input_audio_transcription.completed" && !e.ignored && String(e.transcript ?? "").trim() && player.playing) {
+                  player.stop();
+                  opts.onEvent({ type: "input_audio_buffer.speech_started" });
+                  filler?.begin();
+                }
+                opts.onEvent(e);
+              }
             },
           });
           player.finish();

@@ -629,6 +629,41 @@ export default function App() {
               ? `Say hello to ${firstName} when you're ready.`
               : "Your turn: ask your next question.";
 
+  // The conversation as bubbles: in the call next to the patient, after the call on its own; the newest stays in view.
+  const chatList = (
+    <div className="chat-scroll" ref={chatRef}>
+      {lines.length === 0 && <p className="empty">The conversation appears here as you talk.</p>}
+      {lines.map((l) => {
+        // controller mode: the patient doesn't answer these (room noise, "okay", "thank you"), so they aren't shown
+        const ignored = session?.mode === "controller" && l.who === "student" && l.status === "done" && isNoise(l.text);
+        if (ignored) return null;
+        return (
+          <div key={l.id} className={`msg ${l.who} ${l.status}`}>
+            {l.who === "patient" && <span className="avatar sm">{patientInitials}</span>}
+            <div className="bubble">
+              {l.text || (
+                <span className="typing" aria-label="…">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              )}
+              {l.who === "patient" &&
+                (() => {
+                  const meta = replyMeta(conv?.replyStats(l.id) ?? null);
+                  return meta ? (
+                    <span className="bubble-meta" title={meta.title}>
+                      {meta.text}
+                    </span>
+                  ) : null;
+                })()}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+
   const showFeedback = session && feedbackSession === session.sessionId && (status === "ended" || status === "error") && lines.length > 0;
   // after a consultation the page shows only its feedback; "Back to start" returns to the setup and mic check
   const reviewing = Boolean(showFeedback);
@@ -642,13 +677,17 @@ export default function App() {
   }
 
   return (
-    <div className={`app${busy ? " is-live" : ""}${!busy && !reviewing ? " is-setup" : ""}`}>
-      {!busy && !reviewing && (
-        <div className={`mode-bar ${examMode ? "exam" : "practice"}`}>
-          <span className="mode-pill">{examMode ? "Exam mode" : "Practice mode"}</span>
-          {examMode ? "A new patient is waiting" : "Pick a patient and start"}
-        </div>
-      )}
+    <div className={`app${busy ? " is-live" : ""}${reviewing ? " is-review" : ""}${!busy && !reviewing ? " is-setup" : ""}`}>
+      <div className={`mode-bar ${examMode ? "exam" : "practice"}`}>
+        <span className="mode-pill">{examMode ? "Exam mode" : "Practice mode"}</span>
+        {busy
+          ? `In consultation with ${patientName}`
+          : reviewing
+            ? `Feedback for your consultation with ${patientName}`
+            : examMode
+              ? "A new patient is waiting"
+              : "Pick a patient and start"}
+      </div>
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark">
@@ -714,14 +753,7 @@ export default function App() {
           </details>
         )}
 
-        {reviewing ? (
-          <div className="review-bar">
-            <span className="muted small">Consultation with {patientName} ended.</span>
-            <button type="button" className="btn btn-ghost btn-small" onClick={backToStart}>
-              ← Back to start
-            </button>
-          </div>
-        ) : !busy ? (
+        {!busy && !reviewing ? (
           <section className="card setup">
             <div className="setup-intro">
               <span className="hero-line" aria-hidden="true" />
@@ -928,52 +960,75 @@ export default function App() {
               </p>
             )}
           </section>
-        ) : (
-          <section className={`card call voice-${voice}`} aria-live="polite">
+        ) : busy ? (
+          <section className={`card call call-layout voice-${voice}`}>
             <div className="call-patient">
-              <div className="call-avatar">
-                <span className="ring" />
-                <span className="ring ring-2" />
-                {patientFace ? (
-                  <PatientFace
-                    sessionId={session?.sessionId ?? null}
-                    speaking={voice === "patient"}
-                    name={patientName}
-                    age={currentPersona?.age ?? 50}
-                    sex={currentPersona?.sex}
-                  />
-                ) : (
-                  <span className="avatar xl">{patientInitials}</span>
-                )}
-              </div>
+                <div className="call-avatar">
+                  <span className="ring" />
+                  <span className="ring ring-2" />
+                  {patientFace ? (
+                    <PatientFace
+                      sessionId={session?.sessionId ?? null}
+                      speaking={voice === "patient"}
+                      name={patientName}
+                      age={currentPersona?.age ?? 50}
+                      sex={currentPersona?.sex}
+                    />
+                  ) : (
+                    <span className="avatar xl">{patientInitials}</span>
+                  )}
+                </div>
               <div className="call-who">
-                <h1>{patientName}</h1>
-                <p className="muted">
-                  {currentPersona ? `${currentPersona.age} · ` : ""}
-                  {blind ? "New patient: find out why they came" : currentCase?.title}
-                </p>
+                <h1>
+                  {patientName}
+                  {currentPersona ? `, ${currentPersona.age}` : ""}
+                </h1>
+                <p className="muted">{blind ? "New patient: find out why they came" : currentCase?.title}</p>
+              </div>
+              <div className="call-state" aria-live="polite">
+                <span className={`call-indicator ${voice}`}>
+                  {voice === "student" ? <MicIcon size={16} /> : <span className="eq"><i /><i /><i /></span>}
+                </span>
+                <span>{voiceText}</span>
+              </div>
+              <div className="call-meta">
+                <span className="call-timer">{status === "live" ? fmtClock(elapsed) : "--:--"}</span>
+                <span className="muted">
+                  reply time {fmtSec(ms.at(-1))} · typical {fmtSec(percentile(ms, 50))} · {fmtCost(cost.usd)} so far
+                </span>
               </div>
             </div>
-            <div className="call-state">
-              <span className={`call-indicator ${voice}`}>
-                {voice === "student" ? <MicIcon size={16} /> : <span className="eq"><i /><i /><i /></span>}
-              </span>
-              <span>{voiceText}</span>
-            </div>
-            <div className="call-meta">
-              <span className="call-timer">{status === "live" ? fmtClock(elapsed) : "--:--"}</span>
-              <span className="muted">
-                reply time {fmtSec(ms.at(-1))} · typical {fmtSec(percentile(ms, 50))} · {fmtCost(cost.usd)} so far
-              </span>
-            </div>
-            <div className="call-actions">
-              <button className="btn btn-hangup" onClick={() => void stop()}>
-                <HangUpIcon size={22} />
-                End consultation
-              </button>
+            <div className="call-side">
+              <section className="chat-box" aria-label="Conversation">
+                <div className="card-head">
+                  <h2>Conversation</h2>
+                  <span className="card-head-side">
+                    {shown.transcript && lines.length > 0 && <span className="muted small">{lines.length} messages</span>}
+                    {!examMode && (
+                      <button type="button" className="btn btn-ghost btn-small" onClick={() => toggleTranscript(!showTranscript)}>
+                        {showTranscript ? "Hide" : "Show transcript"}
+                      </button>
+                    )}
+                  </span>
+                </div>
+                {shown.transcript ? (
+                  chatList
+                ) : (
+                  <p className="empty">
+                    <b>{examMode ? "The transcript is hidden in exam mode." : "The transcript is hidden, as in a real consultation."}</b>
+                    Listen to the patient; it appears when you end the call.
+                  </p>
+                )}
+              </section>
+              <div className="call-actions">
+                <button className="btn btn-hangup" onClick={() => void stop()}>
+                  <HangUpIcon size={22} />
+                  End consultation
+                </button>
+              </div>
             </div>
           </section>
-        )}
+        ) : null}
 
         {budget?.cutoff ? (
           <p className="alert error" role="alert">
@@ -1006,12 +1061,8 @@ export default function App() {
               sessionId={session.sessionId}
               accessCode={config?.access_code_required ? accessCode : ""}
               llmEnabled={!!config?.feedback_llm}
+              onAgain={backToStart}
             />
-            <div className="buttons">
-              <button type="button" className="btn btn-primary" onClick={backToStart}>
-                Back to start
-              </button>
-            </div>
           </>
         )}
 
@@ -1026,67 +1077,13 @@ export default function App() {
           />
         )}
 
-        {busy && !shown.transcript && (
+        {!busy && !reviewing && lines.length > 0 && (
           <section className="card chat">
             <div className="card-head">
               <h2>Conversation</h2>
-              {!examMode && (
-                <button type="button" className="btn btn-ghost btn-small" onClick={() => toggleTranscript(true)}>
-                  Show transcript
-                </button>
-              )}
+              <span className="muted small">{lines.length} messages</span>
             </div>
-            <p className="empty">
-              The transcript is hidden during the consultation, as in a real one; listen to the patient. It appears when you end
-              the call.
-            </p>
-          </section>
-        )}
-
-        {((busy && shown.transcript) || (!busy && !reviewing && lines.length > 0)) && (
-          <section className="card chat">
-            <div className="card-head">
-              <h2>Conversation</h2>
-              <span className="card-head-side">
-                {lines.length > 0 && <span className="muted small">{lines.length} messages</span>}
-                {busy && (
-                  <button type="button" className="btn btn-ghost btn-small" onClick={() => toggleTranscript(false)}>
-                    Hide
-                  </button>
-                )}
-              </span>
-            </div>
-            <div className="chat-scroll" ref={chatRef}>
-              {lines.length === 0 && <p className="empty">The conversation appears here as you talk.</p>}
-              {lines.map((l) => {
-                // controller mode: the patient doesn't answer these (room noise, "okay", "thank you"), so they aren't shown
-                const ignored = session?.mode === "controller" && l.who === "student" && l.status === "done" && isNoise(l.text);
-                if (ignored) return null;
-                return (
-                  <div key={l.id} className={`msg ${l.who} ${l.status}`}>
-                    {l.who === "patient" && <span className="avatar sm">{patientInitials}</span>}
-                    <div className="bubble">
-                      {l.text || (
-                        <span className="typing" aria-label="…">
-                          <i />
-                          <i />
-                          <i />
-                        </span>
-                      )}
-                      {l.who === "patient" &&
-                        (() => {
-                          const meta = replyMeta(conv?.replyStats(l.id) ?? null);
-                          return meta ? (
-                            <span className="bubble-meta" title={meta.title}>
-                              {meta.text}
-                            </span>
-                          ) : null;
-                        })()}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            {chatList}
           </section>
         )}
 

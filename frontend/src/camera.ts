@@ -15,7 +15,6 @@ const MAX_WINDOW_FRAMES = 8 * 120; // two minutes of one answer
 const FACE_LEFT = 234;
 const FACE_RIGHT = 454;
 const NOSE_TIP = 1;
-const ARROW_SCALE = 3; // the head-direction arrow, in face widths per face width the nose moved
 
 /** What the tracking overlay shows under the picture, updated with every frame. */
 export type LiveTracking = { turn: number; tilt: number; nods: number | null }; // nods: null outside an answer
@@ -101,7 +100,8 @@ export class BodyLanguageTracker {
       return tracker;
     } catch (err) {
       stream.getTracks().forEach((t) => t.stop());
-      throw new CameraUnavailable(`Face model could not load (${(err as Error)?.message ?? err}). The call works without it.`);
+      const why = err instanceof Error ? err.message : "no connection to the model files"; // a failed script load is an Event
+      throw new CameraUnavailable(`Face model could not load (${why}). The call works without it.`);
     }
   }
 
@@ -166,7 +166,7 @@ export class BodyLanguageTracker {
     const cal = this.calibration;
     if (!cal) {
       this.calibrationFrames.push(frame);
-      this.draw(points, frame, null, true);
+      this.draw(points, true);
       if (now - this.calibrationStart >= CALIBRATION_MS) {
         this.calibration = calibrate(this.calibrationFrames);
         if (!this.calibration) this.recalibrate(); // no face yet: try again
@@ -176,12 +176,12 @@ export class BodyLanguageTracker {
     if (this.window && this.window.length < MAX_WINDOW_FRAMES) this.window.push(frame);
     const looking = isLooking(frame, cal);
     this.onState(!frame.face ? "no-face" : looking ? "looking" : "away");
-    this.draw(points, frame, cal, looking);
+    this.draw(points, looking);
     if (frame.face) this.onLive({ ...headOffset(frame, cal), nods: this.window ? countNods(this.window, cal) : null });
   }
 
-  // Outline, eyes and irises in green (looking) or orange (away), and an arrow where the head points.
-  private draw(points: NormalizedLandmark[] | undefined, frame: Frame, cal: Calibration | null, looking: boolean) {
+  // Outline, eyes and irises in green (looking) or orange (away), and a dot on the nose.
+  private draw(points: NormalizedLandmark[] | undefined, looking: boolean) {
     const o = this.overlay;
     if (!o) return;
     const { canvas, ctx, utils } = o;
@@ -194,21 +194,10 @@ export class BodyLanguageTracker {
     const color = looking ? o.ok : o.away;
     for (const line of this.drawing.lines) utils.drawConnectors(points, line, { color, lineWidth: 2 });
     const tip = points[NOSE_TIP];
-    if (!tip || !frame.nose || !cal?.nose) return;
-    const width = frame.size * canvas.width;
-    const x = tip.x * canvas.width;
-    const y = tip.y * canvas.height;
-    const dx = (frame.nose.x - cal.nose.x) * ARROW_SCALE * width;
-    const dy = (frame.nose.y - cal.nose.y) * ARROW_SCALE * width;
-    ctx.strokeStyle = color;
+    if (!tip) return;
     ctx.fillStyle = color;
-    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + dx, y + dy);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x + dx, y + dy, 5, 0, 2 * Math.PI);
+    ctx.arc(tip.x * canvas.width, tip.y * canvas.height, 5, 0, 2 * Math.PI);
     ctx.fill();
   }
 

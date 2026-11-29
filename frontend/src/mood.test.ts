@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { criterionLabel, describeChange, describeSignals, levelWord } from "./mood";
+import { criterionLabel, describeChange, describeNonverbal, describeSignals, levelWord } from "./mood";
 
 describe("describeSignals", () => {
   it("names each signal with the words that caused it", () => {
@@ -62,5 +62,17 @@ describe("criterionLabel", () => {
   it("names the rating-scale dimensions and keeps unknown ones", () => {
     expect(criterionLabel("verbal expression")).toBe("Verbal expression");
     expect(criterionLabel("eye contact")).toBe("eye contact");
+  });
+});
+
+describe("describeNonverbal", () => {
+  it("names eye contact always and the rest only when it happened", () => {
+    expect(describeNonverbal({ looking: 0.8, nods: 2, turned_away_s: 0, leaning: 0.6 })).toBe("eye contact 80% · 2 nods · leaned in");
+    expect(describeNonverbal({ looking: 0.25, nods: 1, turned_away_s: 2.5, leaning: 0.1 })).toBe("eye contact 25% · 1 nod · turned away 2.5 s");
+  });
+
+  it("names the camera signals and their criterion", () => {
+    expect(describeSignals([{ kind: "looked_away", quote: "eye contact 20%" }])).toBe('Looked away while the patient spoke: "eye contact 20%"');
+    expect(criterionLabel("nonverbal expression")).toBe("Non-verbal expression");
   });
 });

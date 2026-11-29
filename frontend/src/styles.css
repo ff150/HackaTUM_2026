@@ -1564,3 +1564,70 @@ details.panel > :not(summary) {
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
+
+/* ---------- body language (optional camera) ---------- */
+.camera-body {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.camera-video {
+  width: 160px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  transform: scaleX(-1); /* a mirror, as people expect to see themselves */
+}
+.camera-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+.camera-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.camera-state.looking .camera-dot {
+  background: var(--accent);
+}
+.camera-state.away .camera-dot,
+.camera-state.no-face .camera-dot {
+  background: var(--warn);
+}
+
+/* Floats at the side during the call: the self-view stays in sight without scrolling */
+.card.camera {
+  position: fixed;
+  right: 12px;
+  bottom: 96px; /* above the pinned "End consultation" bar */
+  z-index: 15;
+  width: 230px;
+  padding: 10px 12px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
+}
+.card.camera .camera-video {
+  width: 100%;
+}
+.card.camera .camera-note {
+  display: none;
+}
+@media (min-width: 1400px) {
+  /* room beside the 800px column: top right, out of the way */
+  .card.camera {
+    top: 84px;
+    bottom: auto;
+    width: 260px;
+  }
+  .card.camera .camera-note {
+    display: block;
+  }
+}
+.card.camera .card-head h2 {
+  font-size: 0.95rem;
+}

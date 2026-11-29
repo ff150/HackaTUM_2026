@@ -11,6 +11,7 @@ Routes (all under /api, proxied by Vite in dev and nginx in production):
                                      turn: JSON in, no billable call yet; each question goes to /turn (turn_pipeline.py)
   POST /api/session/{id}/turn/{turn_id}   turn: WAV question in; STT, then the bank or a text model, then TTS: transcript and reply out
   POST /api/session/{id}/events    live + relay transport only: Realtime events in, client events out
+  POST /api/session/{id}/nonverbal optional camera: gaze and head movement during one patient answer
   POST /api/session/{id}/end       browser hung up
   POST /api/log                    browser records (turns, latency, usage) -> logs/<id>.jsonl
   POST /api/session/{id}/feedback      {"diagnosis": [up to 3, most likely first]} -> rule-based report
@@ -25,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import dataclasses
 import hashlib
 import json
 import logging
@@ -48,7 +50,7 @@ from .feedback import build_feedback, clean_guesses, read_records
 from .feedback_llm import LlmError, coach, coach_charge, coach_reservation
 from .live_budget import make_accountant
 from .logs import SessionLog, existing_log, new_session_id
-from .mood import MoodEngine
+from .mood import MoodEngine, Nonverbal
 from .paid_voice import MAX_STT_RESERVATION, MAX_WAV_BYTES, TRANSCRIBE_MODEL, wav_seconds
 from .prompt import build_instructions
 from .realtime import RealtimeError, create_call, hangup_call
@@ -70,6 +72,9 @@ MAX_SDP_BYTES = 64 * 1024
 MAX_RELAY_BYTES = 64 * 1024
 MAX_RELAY_EVENTS = 20
 TURN_ID_RE = re.compile(r"[a-f0-9-]{36}")
+MAX_NONVERBAL_BYTES = 1024
+MAX_ANSWER_SECONDS = 600.0
+NONVERBAL_SHAPE = 'expected {"seconds": s, "looking": 0-1, "turned_away_s": s, "nods": n, "leaning": 0-1}'
 _KEY_RE = re.compile(r"sk-[A-Za-z0-9_*\-]{4,}")
 
 
@@ -84,6 +89,18 @@ async def _read_limited(request: Request, limit: int) -> bytes:
         if len(body) > limit:
             raise HTTPException(413, "request body too large")
     return bytes(body)
+
+
+def _nonverbal_report(body: Any) -> Nonverbal:
+    """Check the camera's report on one answer; raise ValueError when a number is missing or out of range."""
+    seconds = float(body["seconds"])
+    looking, leaning, turned = float(body["looking"]), float(body["leaning"]), float(body["turned_away_s"])
+    nods = body["nods"]
+    if not (0 <= seconds <= MAX_ANSWER_SECONDS and 0 <= looking <= 1 and 0 <= leaning <= 1 and 0 <= turned <= seconds):
+        raise ValueError("out of range")
+    if not isinstance(nods, int) or isinstance(nods, bool) or not 0 <= nods <= 100:
+        raise ValueError("nods must be a small whole number")
+    return Nonverbal(seconds, looking, turned, nods, leaning)
 
 
 def _report_task_error(task: asyncio.Task) -> None:
@@ -524,6 +541,22 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         if session.controller is None:
             return {"available": False}  # baseline mode has no controller, so no mood
         return {"available": True, **session.controller.mood.snapshot()}
+
+    @app.post("/api/session/{session_id}/nonverbal")
+    async def nonverbal(session_id: str, request: Request) -> dict[str, Any]:
+        """Optional camera: what the browser saw during one patient answer (gaze and head movement, no video)."""
+        session = sessions.get(session_id)
+        if session is None:
+            raise HTTPException(404, "unknown session")
+        try:
+            seen = _nonverbal_report(json.loads(await _read_limited(request, MAX_NONVERBAL_BYTES)))
+        except (ValueError, KeyError, TypeError):
+            raise HTTPException(400, NONVERBAL_SHAPE)
+        if session.controller is None:
+            return {"available": False}  # baseline mode has no mood to move
+        mattered = session.controller.mood.observe(seen)
+        session.log.write("nonverbal", turn=session.controller.turn, mattered=mattered, **dataclasses.asdict(seen))
+        return {"available": True}
 
     @app.post("/api/session/{session_id}/end")
     async def end_session(session_id: str) -> dict[str, Any]:

@@ -4,7 +4,7 @@
 //    top; the details in tabs (history and answer key, communication, AI coach, mood, transcript)
 // 3. the AI coach (optional, separate call, never changes the score)
 import { useEffect, useState, type CSSProperties } from "react";
-import { getCoach, getFeedback, type CoachReport, type FeedbackFact, type FeedbackMood, type FeedbackReport, type SessionStats, type Verdict } from "./api";
+import { getCoach, getFeedback, type CoachReport, type FeedbackFact, type FeedbackMood, type FeedbackNonverbal, type FeedbackReport, type SessionStats, type Verdict } from "./api";
 import { criterionLabel, describeChange, describeSignals } from "./mood";
 
 type Props = {
@@ -45,6 +45,34 @@ function MoodSection({ mood, name }: { mood: Extract<FeedbackMood, { available: 
                 <span className="muted small">· {describeSignals(c.signals)}</span>
               </div>
               {c.question && <div className="fb-quote">“{c.question}”</div>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** What the optional camera saw while the patient spoke; not scored. */
+function NonverbalSection({ n, name }: { n: Extract<FeedbackNonverbal, { available: true }>; name: string }) {
+  return (
+    <>
+      <h3>Body language</h3>
+      <p className="muted">
+        While {name} spoke ({n.answers} {n.answers === 1 ? "answer" : "answers"}): eye contact {Math.round(n.eye_contact * 100)}%,{" "}
+        {n.nods} {n.nods === 1 ? "nod" : "nods"}
+        {n.turned_away_s > 0 ? `, turned away ${n.turned_away_s.toFixed(1)} s` : ""}
+        {n.leaning >= 0.25 ? `, leaned in ${Math.round(n.leaning * 100)}% of the time` : ""}.
+      </p>
+      {n.low_eye_contact.length > 0 && (
+        <ul className="fb-rows">
+          {n.low_eye_contact.map((x) => (
+            <li key={`${x.turn}-${x.eye_contact}`} className="fb-row">
+              <div>
+                <b>Answer to question {x.turn}:</b> eye contact {Math.round(x.eye_contact * 100)}%
+                {x.mattered && <span className="muted small"> · a moment that mattered to {name}</span>}
+              </div>
+              {x.question && <div className="fb-quote">“{x.question}”</div>}
             </li>
           ))}
         </ul>
@@ -490,6 +518,7 @@ export default function Feedback({ sessionId, accessCode, llmEnabled }: Props) {
         {tab === "communication" && <CommunicationTab r={r} />}
         {tab === "coach" && <Coach coach={coach} error={coachError} loading={coachLoading} />}
         {tab === "mood" && r.mood?.available && <MoodSection mood={r.mood} name={name} />}
+        {tab === "mood" && r.nonverbal?.available && <NonverbalSection n={r.nonverbal} name={name} />}
         {tab === "transcript" && <TranscriptTab r={r} />}
       </div>
 

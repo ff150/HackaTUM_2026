@@ -530,3 +530,88 @@ def test_update_sameQuestionMuchLater_stillCountsAsRepeat(case):
     for i, q in enumerate(["Since when?", "Where exactly?", "Does it come and go?", "Do you smoke?", "Do you drink?"]):
         e.update(q, i + 2)
     assert "repeat" in kinds(e.update("Do do you have chest pain?", 7))
+
+
+def seen(seconds=6.0, looking=0.9, turned_away_s=0.0, nods=0, leaning=0.0):
+    from app.mood import Nonverbal
+
+    return Nonverbal(seconds, looking, turned_away_s, nods, leaning)
+
+
+def test_update_lookedAwayWhileWorriedPatientSpoke_raisesAnxiety(case):
+    e = engine(case, "anxious")  # anxiety 2: every answer matters to her
+    assert e.observe(seen(looking=0.2)) is True
+    change = e.update("Do you smoke?", 1)
+    assert kinds(change) == ["looked_away"] and e.mood.anxiety == 3
+    s = change.signals[0]
+    assert (s.source, s.criterion, s.quote) == ("video", "nonverbal expression", "eye contact 20%")
+
+
+def test_observe_worrierCalmedByGreeting_answerStillMatters(case):
+    e = engine(case, "anxious", greeted=False)
+    e.update("Hello, I'm Steffi, a medical student. What brings you in?", 1)
+    assert e.mood.anxiety == 1 and e.observe(seen(looking=0.2)) is True
+    assert "looked_away" in kinds(e.update("When did the pain start?", 2))
+
+
+def test_update_lookedAwayDuringSmallTalk_noSignal(case):
+    e = engine(case, "downplayer")  # calm, and the last answer was nothing that worries him
+    assert e.observe(seen(looking=0.1)) is False
+    assert kinds(e.update("Do you smoke?", 1)) == []
+
+
+def test_update_lookedAwayAfterAlarmingQuestion_countsForCalmPatient(case):
+    e = engine(case, "downplayer")
+    e.update("Could this be a heart attack?", 1)
+    e.observe(seen(looking=0.1))
+    assert "looked_away" in kinds(e.update("Do you smoke?", 2))
+
+
+def test_update_turnedAway_putsDownplayerOff(case):
+    e = engine(case, "downplayer")
+    e.observe(seen(looking=0.5, turned_away_s=3.0))
+    change = e.update("Do you smoke?", 1)
+    assert kinds(change) == ["turned_away"] and e.mood.irritation == 1 and e.mood.anxiety == 0
+
+
+def test_update_noddedWhileWorriedPatientSpoke_calms(case):
+    e = engine(case, "anxious")
+    e.observe(seen(looking=0.8, nods=2))
+    change = e.update("Do you smoke?", 1)
+    assert kinds(change) == ["nodded"] and change.signals[0].quote == "nodded x2" and e.mood.anxiety == 1
+
+
+def test_update_shortAnswer_noBodyLanguageSignal(case):
+    e = engine(case, "anxious")
+    e.observe(seen(seconds=1.0, looking=0.0))
+    assert kinds(e.update("Do you smoke?", 1)) == []
+
+
+def test_update_reportCountsOnlyWithTheNextQuestion(case):
+    e = engine(case, "anxious")
+    e.observe(seen(looking=0.2))
+    e.update("Do you smoke?", 1)
+    assert "looked_away" not in kinds(e.update("Do you drink alcohol?", 2))
+
+
+def test_observe_twoReportsBeforeNextQuestion_merged(case):
+    e = engine(case, "anxious")
+    e.observe(seen(seconds=2.0, looking=1.0))
+    e.observe(seen(seconds=6.0, looking=0.0))  # 25% over both
+    change = e.update("Do you smoke?", 1)
+    assert kinds(change) == ["looked_away"] and change.signals[0].quote == "eye contact 25%"
+
+
+def test_nonverbalEndpoint_reportsMoveTheMoodAndBadOnesAreRejected(settings, fake_openai):
+    from fastapi.testclient import TestClient
+    from app.main import create_app
+
+    c = TestClient(create_app(settings, http_transport=fake_openai.transport()))
+    sid = c.post("/api/session", params={"mode": "controller", "persona": "anxious"}, json={}).json()["sessionId"]
+    good = {"seconds": 6.0, "looking": 0.2, "turned_away_s": 0.0, "nods": 0, "leaning": 0.1}
+    assert c.post(f"/api/session/{sid}/nonverbal", json=good).json() == {"available": True}
+    for bad in ({**good, "looking": 1.5}, {**good, "nods": "2"}, {**good, "turned_away_s": 9.0}, {"seconds": 6.0}, [1]):
+        assert c.post(f"/api/session/{sid}/nonverbal", json=bad).status_code == 400
+    assert c.post("/api/session/nope/nonverbal", json=good).status_code == 404
+    base = c.post("/api/session", params={"mode": "prompt"}, json={}).json()["sessionId"]
+    assert c.post(f"/api/session/{base}/nonverbal", json=good).json() == {"available": False}

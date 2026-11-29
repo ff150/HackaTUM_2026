@@ -19,7 +19,7 @@ The patient notices how the student listens. With the camera on, VIP watches eye
   - `nodded`: nodding during an answer that matters calms the patient a little
 - **Feedback** shows it in the tab "How … felt": eye contact, nods, turning away, and the answers with the least eye contact
 
-Taking notes is normal. That's why looking away only counts when the answer matters: after an alarming question, a sensitive topic, when the patient opens up, or when he is already worried
+Taking notes is normal. That's why looking away only counts when the answer matters: after an alarming question, a sensitive topic, when the patient opens up, or when he is worried (or a worrier by nature)
 
 ## Why
 
@@ -33,6 +33,7 @@ Taking notes is normal. That's why looking away only counts when the answer matt
   - eyes down or to the side from the face blendshapes
   - leaning in from the face width in the picture
 - **Calibration**: the first 1.5 s learn how the student sits while looking at the screen. Everything is compared with that, so the camera's position doesn't matter. Button **Recalibrate** in the call
+- **Where**: the card floats at the right edge during the call, so the student sees the self-view without scrolling
 - **Code**: `frontend/src/bodyLanguage.ts` (rules, tested), `frontend/src/camera.ts` (camera and model), `frontend/src/CameraView.tsx` (the card in the call)
 - The model loads only when the camera is on
 

@@ -547,6 +547,13 @@ def test_update_lookedAwayWhileWorriedPatientSpoke_raisesAnxiety(case):
     assert (s.source, s.criterion, s.quote) == ("video", "nonverbal expression", "eye contact 20%")
 
 
+def test_observe_worrierCalmedByGreeting_answerStillMatters(case):
+    e = engine(case, "anxious", greeted=False)
+    e.update("Hello, I'm Steffi, a medical student. What brings you in?", 1)
+    assert e.mood.anxiety == 1 and e.observe(seen(looking=0.2)) is True
+    assert "looked_away" in kinds(e.update("When did the pain start?", 2))
+
+
 def test_update_lookedAwayDuringSmallTalk_noSignal(case):
     e = engine(case, "downplayer")  # calm, and the last answer was nothing that worries him
     assert e.observe(seen(looking=0.1)) is False

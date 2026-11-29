@@ -111,7 +111,7 @@ NONVERBAL = "nonverbal expression"
 NONVERBAL_MIN_SECONDS = 2.0  # shorter answers say little about attention
 LOOKED_AWAY_BELOW = 0.4  # share of the answer spent looking at the screen
 TURNED_AWAY_SECONDS = 2.0  # head turned clearly to the side, at any moment
-EMOTIONAL_ANXIETY = 2  # from this anxiety level on, every answer matters to the patient
+EMOTIONAL_ANXIETY = 2  # from this anxiety level on (now or by nature), every answer matters to the patient
 EMOTIONAL_SIGNALS = {"opened", "alarm", "abrupt_topic"}  # the question before made this answer matter
 
 ANXIETY_BASELINE = {"low": 0, "medium": 1, "high": 2}  # from HEXACO emotionality
@@ -576,7 +576,9 @@ class MoodEngine:
         last = self.history[-1] if self.history else None
         if last and any(s.kind in EMOTIONAL_SIGNALS for s in last.signals):
             return True
-        return self.mood.anxiety >= EMOTIONAL_ANXIETY or self.mood.anxiety > self.baseline.anxiety
+        # a worrier stays one even when a greeting calmed him (first camera test)
+        worrier = self.baseline.anxiety >= EMOTIONAL_ANXIETY
+        return worrier or self.mood.anxiety >= EMOTIONAL_ANXIETY or self.mood.anxiety > self.baseline.anxiety
 
     def _body_language(self) -> list[Signal]:
         """Turn the camera's report on the last answer into at most one signal; nothing without a camera."""

@@ -87,7 +87,7 @@ export default function CameraView({ sessionId, patientSpeaking, onOff }: Props)
             </p>
           )}
           {last && <p className="muted small">Last answer: {describeNonverbal(last)}</p>}
-          <p className="muted small">The video stays in this browser; only these numbers go to the server.</p>
+          <p className="muted small camera-note">The video stays in this browser; only these numbers go to the server.</p>
         </div>
       </div>
     </section>

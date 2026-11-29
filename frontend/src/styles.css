@@ -1600,3 +1600,34 @@ details.panel > :not(summary) {
 .camera-state.no-face .camera-dot {
   background: var(--warn);
 }
+
+/* Floats at the side during the call: the self-view stays in sight without scrolling */
+.card.camera {
+  position: fixed;
+  right: 12px;
+  bottom: 96px; /* above the pinned "End consultation" bar */
+  z-index: 15;
+  width: 230px;
+  padding: 10px 12px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 18%);
+}
+.card.camera .camera-video {
+  width: 100%;
+}
+.card.camera .camera-note {
+  display: none;
+}
+@media (min-width: 1400px) {
+  /* room beside the 800px column: top right, out of the way */
+  .card.camera {
+    top: 84px;
+    bottom: auto;
+    width: 260px;
+  }
+  .card.camera .camera-note {
+    display: block;
+  }
+}
+.card.camera .card-head h2 {
+  font-size: 0.95rem;
+}

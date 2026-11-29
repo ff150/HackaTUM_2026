@@ -22,7 +22,8 @@ RestartSec=2
 # hardening: read-only system, writes only to its log folder, no privileges
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=/var/lib/avelios/logs /var/lib/avelios/engine
+# "-": the engine folder is created later by engine-setup.sh; a missing path would stop the service (status 226/NAMESPACE)
+ReadWritePaths=/var/lib/avelios/logs -/var/lib/avelios/engine
 ProtectHome=true
 PrivateTmp=true
 PrivateDevices=true

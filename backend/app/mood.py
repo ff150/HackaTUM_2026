@@ -103,6 +103,17 @@ SIGNPOSTS = [
     "questions about", "confidential",
 ]
 
+# Body language from the optional camera (Berliner Global Rating Scale: non-verbal expression). The browser
+# reports what it saw during one patient answer: gaze and head movement only, never video and never the
+# student's emotions (EU AI Act Art. 5(1)(f)). Taking notes is normal, so looking away only counts when the
+# patient says something that matters to him. All numbers are first guesses: tune them with real sessions.
+NONVERBAL = "nonverbal expression"
+NONVERBAL_MIN_SECONDS = 2.0  # shorter answers say little about attention
+LOOKED_AWAY_BELOW = 0.4  # share of the answer spent looking at the screen
+TURNED_AWAY_SECONDS = 2.0  # head turned clearly to the side, at any moment
+EMOTIONAL_ANXIETY = 2  # from this anxiety level on, every answer matters to the patient
+EMOTIONAL_SIGNALS = {"opened", "alarm", "abrupt_topic"}  # the question before made this answer matter
+
 ANXIETY_BASELINE = {"low": 0, "medium": 1, "high": 2}  # from HEXACO emotionality
 IRRITATION_BASELINE = {"low": 1, "medium": 0, "high": 0}  # from HEXACO agreeableness
 
@@ -297,7 +308,7 @@ class Signal:
     """One thing the student did that moves the patient's mood, with the words that showed it."""
 
     kind: str  # empathy, alarm, jargon, repeat, ignored, abrupt_topic, interrupted, rushed, hesitant, no_greeting, ...
-    source: str  # text or voice; video later
+    source: str  # text, voice or video (the optional camera)
     anxiety: int
     irritation: int
     quote: str
@@ -311,6 +322,29 @@ class Mood:
     anxiety: int
     irritation: int
     opened: bool = False
+
+
+@dataclass(frozen=True)
+class Nonverbal:
+    """What the camera saw while the patient answered (shares are 0 to 1 of the answer's length)."""
+
+    seconds: float
+    looking: float  # looking at the screen, where the patient is
+    turned_away_s: float  # head turned clearly to the side
+    nods: int
+    leaning: float  # leaning towards the screen
+
+    def merged(self, other: Nonverbal) -> Nonverbal:
+        """Join two reports for one turn (the patient spoke twice before the next question)."""
+        total = self.seconds + other.seconds
+        if total <= 0:
+            return other
+
+        def share(a: float, b: float) -> float:
+            return (a * self.seconds + b * other.seconds) / total
+
+        return Nonverbal(total, share(self.looking, other.looking), self.turned_away_s + other.turned_away_s,
+                         self.nods + other.nods, share(self.leaning, other.leaning))
 
 
 @dataclass(frozen=True)
@@ -466,6 +500,8 @@ class MoodEngine:
     _rapport_given: bool = False
     _name_used: bool = False
     _summaries: int = 0
+    _seen: Nonverbal | None = None  # the camera's report on the last answer, counted with the next question
+    _seen_mattered: bool = False
 
     def __post_init__(self) -> None:
         h = self.persona.hexaco
@@ -501,6 +537,7 @@ class MoodEngine:
         for kind, quote in self._delivery.detect(question, speech_seconds):
             signals.append(self._felt(kind, "voice", quote, "verbal expression"))
         signals += self._rapport(question)
+        signals += self._body_language()
         opened_by = [f for f in unlocked_now if f.needs_empathy]
         if opened_by:
             signals.append(Signal("opened", "text", 0, 0, opened_by[0].id, "empathy"))
@@ -523,6 +560,39 @@ class MoodEngine:
         change = MoodChange(turn, before, self.mood, signals)
         self.history.append(change)
         return change
+
+    def observe(self, seen: Nonverbal) -> bool:
+        """Keep what the camera saw during the patient's last answer; it moves the mood with the next question.
+        Return whether that answer mattered to the patient (then looking away counts)."""
+        mattered = self._answer_mattered()
+        if self._seen is None:
+            self._seen, self._seen_mattered = seen, mattered
+        else:
+            self._seen, self._seen_mattered = self._seen.merged(seen), self._seen_mattered or mattered
+        return mattered
+
+    def _answer_mattered(self) -> bool:
+        """Tell whether the patient's last answer was about something that worries him."""
+        last = self.history[-1] if self.history else None
+        if last and any(s.kind in EMOTIONAL_SIGNALS for s in last.signals):
+            return True
+        return self.mood.anxiety >= EMOTIONAL_ANXIETY or self.mood.anxiety > self.baseline.anxiety
+
+    def _body_language(self) -> list[Signal]:
+        """Turn the camera's report on the last answer into at most one signal; nothing without a camera."""
+        seen, mattered = self._seen, self._seen_mattered
+        self._seen = None
+        if seen is None or seen.seconds < NONVERBAL_MIN_SECONDS:
+            return []
+        if seen.turned_away_s >= TURNED_AWAY_SECONDS:
+            return [self._felt("turned_away", "video", f"turned away {seen.turned_away_s:.0f} s", NONVERBAL)]
+        if not mattered:
+            return []
+        if seen.looking < LOOKED_AWAY_BELOW:
+            return [self._felt("looked_away", "video", f"eye contact {seen.looking:.0%}", NONVERBAL)]
+        if seen.nods > 0:
+            return [Signal("nodded", "video", -1, 0, f"nodded x{seen.nods}", NONVERBAL)]
+        return []
 
     def _rapport(self, question: str) -> list[Signal]:
         """Find how the student opens the interview and builds rapport: a greeting and introduction,

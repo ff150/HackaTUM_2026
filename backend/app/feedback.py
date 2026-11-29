@@ -436,6 +436,35 @@ def mood_timeline(records: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+LOW_EYE_CONTACT = 0.4  # mood.LOOKED_AWAY_BELOW: an answer the student mostly didn't look at
+LOW_EYE_CONTACT_SHOWN = 5
+
+
+def nonverbal_summary(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Sum up the optional camera's reports (gaze and head movement while the patient spoke). Not scored."""
+    seen = [r for r in records if r.get("kind") == "nonverbal" and r.get("seconds", 0) > 0]
+    if not seen:
+        return {"available": False}
+    total = sum(r["seconds"] for r in seen)
+    questions = {r.get("turn"): r.get("question", "") for r in records if r.get("kind") in UNLOCK_KINDS}
+    low = [r for r in seen if r["looking"] < LOW_EYE_CONTACT]
+    low.sort(key=lambda r: (not r.get("mattered"), r["looking"]))  # the answers that mattered first
+    return {
+        "available": True,
+        "answers": len(seen),
+        "seconds": round(total, 1),
+        "eye_contact": round(sum(r["looking"] * r["seconds"] for r in seen) / total, 2),
+        "leaning": round(sum(r["leaning"] * r["seconds"] for r in seen) / total, 2),
+        "nods": sum(r["nods"] for r in seen),
+        "turned_away_s": round(sum(r["turned_away_s"] for r in seen), 1),
+        "low_eye_contact": [
+            {"turn": r.get("turn", 0), "question": questions.get(r.get("turn"), ""), "eye_contact": round(r["looking"], 2),
+             "mattered": bool(r.get("mattered"))}
+            for r in low[:LOW_EYE_CONTACT_SHOWN]
+        ],
+    }
+
+
 def build_feedback(case: Case, persona: Persona, records: list[dict[str, Any]], guesses: list[str]) -> dict[str, Any]:
     start = next((r for r in records if r.get("kind") == "session_started"), {})
     turns = transcript_turns(records)
@@ -522,4 +551,6 @@ def build_feedback(case: Case, persona: Persona, records: list[dict[str, Any]], 
         "stats": session_stats(records),
         # how the patient felt and why (mood.py); not scored
         "mood": mood_timeline(records),
+        # body language from the optional camera; not scored
+        "nonverbal": nonverbal_summary(records),
     }

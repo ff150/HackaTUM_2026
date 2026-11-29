@@ -309,3 +309,31 @@ def test_moodTimeline_noMoodInLog_isUnavailable(case, tmp_path):
     log = write_session(tmp_path, [controller(1, "What brings you in?", [])])
     records = [json.loads(line) for line in log.path.read_text(encoding="utf-8").splitlines()]
     assert build_feedback(case, case.persona("downplayer"), records, [])["mood"] == {"available": False}
+
+
+def nonverbal(turn, seconds, looking, nods=0, turned_away_s=0.0, leaning=0.0, mattered=True):
+    return ("nonverbal", {"turn": turn, "seconds": seconds, "looking": looking, "nods": nods,
+                          "turned_away_s": turned_away_s, "leaning": leaning, "mattered": mattered})
+
+
+def test_nonverbalSummary_cameraReports_weighEyeContactByAnswerLength(case, tmp_path):
+    log = write_session(tmp_path, [
+        controller(1, "What brings you in?", []),
+        nonverbal(1, 8.0, 0.9, nods=2, leaning=0.5),
+        controller(2, "Are you worried about it?", []),
+        nonverbal(2, 2.0, 0.1, turned_away_s=1.5, mattered=True),
+        nonverbal(3, 4.0, 0.3, mattered=False),
+    ])
+    records = [json.loads(line) for line in log.path.read_text(encoding="utf-8").splitlines()]
+    n = build_feedback(case, case.persona("downplayer"), records, [])["nonverbal"]
+    assert n["available"] and n["answers"] == 3 and n["seconds"] == 14.0 and n["nods"] == 2
+    assert n["eye_contact"] == round((8 * 0.9 + 2 * 0.1 + 4 * 0.3) / 14, 2)
+    assert n["turned_away_s"] == 1.5 and n["leaning"] == round(8 * 0.5 / 14, 2)
+    assert [(x["turn"], x["question"], x["mattered"]) for x in n["low_eye_contact"]] == [
+        (2, "Are you worried about it?", True), (3, "", False)]  # the answer that mattered first
+
+
+def test_nonverbalSummary_noCamera_isUnavailable(case, tmp_path):
+    log = write_session(tmp_path, [controller(1, "What brings you in?", [])])
+    records = [json.loads(line) for line in log.path.read_text(encoding="utf-8").splitlines()]
+    assert build_feedback(case, case.persona("downplayer"), records, [])["nonverbal"] == {"available": False}

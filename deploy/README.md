@@ -80,3 +80,14 @@ SSH hardening) and never changes it. Same pipeline as MontessoriSP.
 | Change the key or the access code | `sudo nano /etc/avelios/secrets.env` → `sudo systemctl restart avelios-api` |
 | Roll back by hand | `ls /opt/avelios/releases`, then `sudo ln -sfn /opt/avelios/releases/<older> /opt/avelios/current && sudo systemctl restart avelios-api` |
 | Changes in `deploy/` | copy the folder again and run `bootstrap.sh` (step 1) |
+
+## Answer engine (approved answers: Margaret's and Daniel's banks)
+
+Every push ships the banks (`backend/vector-retrival/data/cases/*.json`), the fact maps and the engine source. `app.env` switches the engine on (`ANSWER_ENGINE=1`, store and models under `/var/lib/avelios/engine`, outside the read-only release folders). Until the one-time admin step below has run, the engine cannot start and every question goes to the Realtime model (the log says so at startup).
+
+Admin, once (not yet run on this server):
+
+1. Apply `app.env` and the systemd unit (`ReadWritePaths` now includes the engine folder): copy `deploy/` and run `bootstrap.sh` as in *First setup*.
+2. `sudo bash /opt/avelios/current/deploy/engine-setup.sh` – installs `requirements-engine.txt` into the venv, downloads the gate model (and, on the first ingest, the embedding models) into `/var/lib/avelios/engine`, stops the backend, ingests every bank into the store, starts it and shows the `answer engine ready: … bank(s)` log line (~1 minute, needs internet).
+
+Run step 2 again after every push that changes a bank, and after `requirements.txt` changes (that builds a new venv without the engine packages). Startup now also loads the models: if a deploy ever rolls back at the health check, look at `journalctl -u avelios-api` first.

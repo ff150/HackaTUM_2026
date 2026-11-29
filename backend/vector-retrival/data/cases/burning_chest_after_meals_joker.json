@@ -1,0 +1,1076 @@
+{
+ "patient_id": "burning_chest_after_meals_joker",
+ "entries": [
+  {
+   "entry_id": "qa_greeting",
+   "canonical_question": "Hello.",
+   "pre_generated_answer": "Hello, doc.",
+   "alt_questions": [
+    "Hi.",
+    "Good morning.",
+    "Good afternoon.",
+    "Nice to meet you.",
+    "Thanks for coming in."
+   ]
+  },
+  {
+   "entry_id": "qa_name",
+   "canonical_question": "What is your name?",
+   "pre_generated_answer": "Daniel Reyes. Head chef, if you need the full menu.",
+   "alt_questions": [
+    "What's your name?",
+    "Could you tell me your full name?",
+    "Can you confirm your name?",
+    "May I have your name?"
+   ]
+  },
+  {
+   "entry_id": "qa_age",
+   "canonical_question": "How old are you?",
+   "pre_generated_answer": "Forty-seven. Feels older after a late shift.",
+   "alt_questions": [
+    "What is your age?",
+    "Can you confirm your age?",
+    "Could you tell me your age?",
+    "What age are you?"
+   ]
+  },
+  {
+   "entry_id": "qa_occupation",
+   "canonical_question": "What do you do for a living?",
+   "pre_generated_answer": "Head chef, doc. Fifteen years of other people's dinners.",
+   "alt_questions": [
+    "What is your job?",
+    "What do you do for work?",
+    "What is your occupation?",
+    "What line of work are you in?"
+   ]
+  },
+  {
+   "entry_id": "qa_job_where",
+   "canonical_question": "Where do you work?",
+   "pre_generated_answer": "I run a busy restaurant kitchen in the city centre.",
+   "alt_questions": [
+    "Where is your restaurant?",
+    "Do you work in a restaurant?",
+    "What kind of place do you work in?",
+    "Which restaurant do you work at?"
+   ]
+  },
+  {
+   "entry_id": "qa_job_years",
+   "canonical_question": "How long have you been a chef?",
+   "pre_generated_answer": "Fifteen years as head chef, doc. It's gone quickly.",
+   "alt_questions": [
+    "How long have you been a head chef?",
+    "How long have you worked as a chef?",
+    "How long have you been in the job?"
+   ]
+  },
+  {
+   "entry_id": "qa_job_hours",
+   "canonical_question": "What hours do you work?",
+   "pre_generated_answer": "Long evening shifts. I get home after midnight.",
+   "alt_questions": [
+    "Do you work shifts?",
+    "What are your working hours?",
+    "What time do you finish work?",
+    "Do you work late?"
+   ]
+  },
+  {
+   "entry_id": "qa_sleep_times",
+   "canonical_question": "What time do you go to bed?",
+   "pre_generated_answer": "I get home after midnight and sleep until ten.",
+   "alt_questions": [
+    "When do you usually sleep?",
+    "What time do you wake up?",
+    "What is your sleep routine like?",
+    "How many hours do you sleep?"
+   ]
+  },
+  {
+   "entry_id": "qa_day_off",
+   "canonical_question": "Which day do you have off?",
+   "pre_generated_answer": "Monday. My one day off, and here I am at the doctor's.",
+   "alt_questions": [
+    "Do you get a day off?",
+    "When is your day off?",
+    "What day are you off work?",
+    "Do you work every day?"
+   ]
+  },
+  {
+   "entry_id": "qa_day_off_use",
+   "canonical_question": "What do you do on your day off?",
+   "pre_generated_answer": "I catch up on sleep and do the shopping. Glamorous, I know.",
+   "alt_questions": [
+    "What do you do on Mondays?",
+    "How do you spend your day off?",
+    "What do you get up to on your days off?"
+   ]
+  },
+  {
+   "entry_id": "qa_marital",
+   "canonical_question": "Are you married?",
+   "pre_generated_answer": "Divorced, doc.",
+   "alt_questions": [
+    "Are you in a relationship?",
+    "What is your marital status?",
+    "Do you have a partner?",
+    "Are you single?"
+   ]
+  },
+  {
+   "entry_id": "qa_children",
+   "canonical_question": "Do you have any children?",
+   "pre_generated_answer": "A daughter, Mia. She's a teenager, so I'm officially uncool.",
+   "alt_questions": [
+    "Do you have kids?",
+    "Have you got any children?",
+    "Do you have a family?",
+    "Do you have a daughter or a son?"
+   ]
+  },
+  {
+   "entry_id": "qa_daughter_contact",
+   "canonical_question": "How often do you see your daughter?",
+   "pre_generated_answer": "Every other weekend. Best part of my week.",
+   "alt_questions": [
+    "How often do you see Mia?",
+    "Do you see your daughter regularly?",
+    "When do you see your daughter?"
+   ]
+  },
+  {
+   "entry_id": "qa_booked",
+   "canonical_question": "When did you book this appointment?",
+   "pre_generated_answer": "Two weeks ago, doc. I managed to find the one day I'm free.",
+   "alt_questions": [
+    "How long ago did you book this appointment?",
+    "When did you make this appointment?",
+    "How long have you been waiting for this appointment?"
+   ]
+  },
+  {
+   "entry_id": "qa_opening",
+   "canonical_question": "What brings you in today?",
+   "pre_generated_answer": "My chest keeps trying to cook itself, doc. Thought I'd better get it looked at.",
+   "alt_questions": [
+    "How can I help you today?",
+    "What's the problem?",
+    "What can I do for you?",
+    "What seems to be the matter?",
+    "What is the problem today?",
+    "What's been going on?"
+   ]
+  },
+  {
+   "entry_id": "qa_pain",
+   "canonical_question": "Do you have any chest pain?",
+   "pre_generated_answer": "Burning in my chest, doc.",
+   "alt_questions": [
+    "Are you in any pain?",
+    "Does anything hurt?",
+    "Do you have any pain?",
+    "Any discomfort in your chest?",
+    "How are you feeling today?"
+   ]
+  },
+  {
+   "entry_id": "qa_burn_feel",
+   "canonical_question": "What does the pain feel like?",
+   "pre_generated_answer": "Like a burning, doc. Like something's been left on the stove.",
+   "alt_questions": [
+    "Can you describe the pain?",
+    "How would you describe the pain?",
+    "What is the pain like?",
+    "What kind of pain is it?",
+    "Can you tell me more about the pain?"
+   ]
+  },
+  {
+   "entry_id": "qa_burn_sharp",
+   "canonical_question": "Is the pain sharp or stabbing?",
+   "pre_generated_answer": "It's more of a burning, doc.",
+   "alt_questions": [
+    "Is it a stabbing pain?",
+    "Is it a sharp pain?",
+    "Is it a dull ache?",
+    "Is the pain stabbing?"
+   ]
+  },
+  {
+   "entry_id": "qa_burn_pressure",
+   "canonical_question": "Is the pain crushing or like a pressure?",
+   "pre_generated_answer": "It's more of a burning, doc.",
+   "alt_questions": [
+    "Does it feel like a pressure on your chest?",
+    "Is it a tight, squeezing pain?",
+    "Does it feel like a tight band around your chest?",
+    "Does it feel like a weight on your chest?"
+   ]
+  },
+  {
+   "entry_id": "qa_burn_where",
+   "canonical_question": "Where exactly is the pain?",
+   "pre_generated_answer": "Right here, doc, behind the breastbone.",
+   "alt_questions": [
+    "Where is the pain?",
+    "Where does it hurt?",
+    "Can you point to where it hurts?",
+    "Whereabouts in your chest is it?",
+    "Which part of your chest hurts?"
+   ]
+  },
+  {
+   "entry_id": "qa_burn_onset",
+   "canonical_question": "When did the pain start?",
+   "pre_generated_answer": "About six weeks ago, doc.",
+   "alt_questions": [
+    "When did the burning start?",
+    "When did you first notice the pain?",
+    "When did this begin?",
+    "When did you first notice the burning?"
+   ]
+  },
+  {
+   "entry_id": "qa_burn_duration",
+   "canonical_question": "How long have you had the burning?",
+   "pre_generated_answer": "About six weeks now, doc.",
+   "alt_questions": [
+    "How long have you had the pain?",
+    "How long has this been going on?",
+    "How long has the pain been going on?",
+    "How many weeks have you had it?"
+   ]
+  },
+  {
+   "entry_id": "qa_burn_frequency",
+   "canonical_question": "How often do you get the pain?",
+   "pre_generated_answer": "Most days, doc. It's very reliable.",
+   "alt_questions": [
+    "How often does it happen?",
+    "Do you get it every day?",
+    "How often does the burning come?",
+    "How many days a week do you get it?"
+   ]
+  },
+  {
+   "entry_id": "qa_burn_constant",
+   "canonical_question": "Is the pain constant?",
+   "pre_generated_answer": "It comes and goes, doc.",
+   "alt_questions": [
+    "Is the pain there all the time?",
+    "Does the pain come and go?",
+    "Is it a constant pain?"
+   ]
+  },
+  {
+   "entry_id": "qa_spread",
+   "canonical_question": "Does the pain spread anywhere?",
+   "pre_generated_answer": "Not to my arm, neck or jaw, doc.",
+   "alt_questions": [
+    "Does the pain spread?",
+    "Does the pain radiate?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_arm",
+   "canonical_question": "Does the pain spread to your arm?",
+   "pre_generated_answer": "No, not the arm, doc.",
+   "alt_questions": [
+    "Does the pain travel to your arm?",
+    "Does the pain go down your arm?",
+    "Do you get pain in your arm?",
+    "Is there any pain in your arms?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_arm_left",
+   "canonical_question": "Does the pain spread to your left arm?",
+   "pre_generated_answer": "No, not the left arm.",
+   "alt_questions": [
+    "Does the pain travel to your left arm?",
+    "Does the pain go down your left arm?",
+    "Do you get pain in your left arm?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_arm_right",
+   "canonical_question": "Does the pain spread to your right arm?",
+   "pre_generated_answer": "No, not the right arm.",
+   "alt_questions": [
+    "Does the pain travel to your right arm?",
+    "Does the pain go down your right arm?",
+    "Do you get pain in your right arm?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_jaw",
+   "canonical_question": "Does the pain spread to your jaw?",
+   "pre_generated_answer": "No, not the jaw.",
+   "alt_questions": [
+    "Does the pain travel to your jaw?",
+    "Does the pain go to your jaw?",
+    "Do you get pain in your jaw?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_neck",
+   "canonical_question": "Does the pain spread to your neck?",
+   "pre_generated_answer": "No, not the neck.",
+   "alt_questions": [
+    "Does the pain travel to your neck?",
+    "Does the pain radiate to your neck?",
+    "Do you get pain in your neck?"
+   ]
+  },
+  {
+   "entry_id": "qa_rising",
+   "canonical_question": "Does the burning rise up into your throat?",
+   "pre_generated_answer": "Yes, doc, it sort of rises up into my throat.",
+   "alt_questions": [
+    "Does the pain come up into your throat?",
+    "Does it travel up towards your throat?",
+    "Do you feel it rising up?",
+    "Does the burning go up into your throat?"
+   ]
+  },
+  {
+   "entry_id": "qa_taste_general",
+   "canonical_question": "Do you notice any taste in your mouth?",
+   "pre_generated_answer": "Sometimes I get a funny taste, doc. Not the good kind.",
+   "alt_questions": [
+    "Do you get a funny taste in your mouth?",
+    "Any strange taste?",
+    "Have you noticed a funny taste?",
+    "Is there a taste in your mouth?"
+   ]
+  },
+  {
+   "entry_id": "qa_taste_sour",
+   "canonical_question": "Is the taste sour or bitter?",
+   "pre_generated_answer": "Sour and bitter, doc. Like a bad vinaigrette.",
+   "alt_questions": [
+    "Do you get a sour taste in your mouth?",
+    "Do you get a bitter taste in your mouth?",
+    "What does the taste in your mouth taste like?",
+    "What kind of taste is it?"
+   ]
+  },
+  {
+   "entry_id": "qa_regurgitation",
+   "canonical_question": "Does food ever come back up into your mouth?",
+   "pre_generated_answer": "Sometimes food comes back up, doc. Not great in my line of work.",
+   "alt_questions": [
+    "Do you ever bring food back up?",
+    "Does food or liquid come back up?",
+    "Do you regurgitate food?",
+    "Does anything come back up into your mouth?"
+   ]
+  },
+  {
+   "entry_id": "qa_food_vague",
+   "canonical_question": "Is the pain related to food?",
+   "pre_generated_answer": "It comes and goes, doc.",
+   "alt_questions": [
+    "Does food have anything to do with it?",
+    "Do meals affect it?",
+    "Does what you eat make a difference?",
+    "Is it connected to food?"
+   ]
+  },
+  {
+   "entry_id": "qa_trigger",
+   "canonical_question": "What brings the pain on?",
+   "pre_generated_answer": "After I eat, mostly, doc. Ironic, isn't it?",
+   "alt_questions": [
+    "What sets it off?",
+    "What triggers the pain?",
+    "What makes it worse?",
+    "When does it come on?",
+    "When do you get the pain?",
+    "When does it happen?"
+   ]
+  },
+  {
+   "entry_id": "qa_after_meals",
+   "canonical_question": "Does eating bring on the pain?",
+   "pre_generated_answer": "After I eat, mostly, doc.",
+   "alt_questions": [
+    "Is the pain worse after meals?",
+    "Does it happen after you eat?",
+    "Do you get the pain after food?",
+    "Is it worse after eating?",
+    "Does it come on after eating?"
+   ]
+  },
+  {
+   "entry_id": "qa_late_meals",
+   "canonical_question": "Do late meals make it worse?",
+   "pre_generated_answer": "Especially when I eat late, after service, doc.",
+   "alt_questions": [
+    "Is it worse when you eat late?",
+    "Is the pain worse after a big meal late at night?",
+    "Does eating late make the pain worse?",
+    "Is it worse after eating after your shift?"
+   ]
+  },
+  {
+   "entry_id": "qa_position_vague",
+   "canonical_question": "Does your body position affect the pain?",
+   "pre_generated_answer": "Evenings are worse, doc.",
+   "alt_questions": [
+    "Does your posture make a difference?",
+    "Does the position you are in change the pain?",
+    "Is the pain affected by the way you sit or lie?"
+   ]
+  },
+  {
+   "entry_id": "qa_evening",
+   "canonical_question": "Is the pain worse in the evening?",
+   "pre_generated_answer": "Evenings are worse, doc.",
+   "alt_questions": [
+    "Is it worse at a particular time of day?",
+    "Is it worse in the evenings?",
+    "Is the pain better in the morning?"
+   ]
+  },
+  {
+   "entry_id": "qa_lying",
+   "canonical_question": "Is the pain worse when you lie down?",
+   "pre_generated_answer": "Lying down in bed is the worst, doc.",
+   "alt_questions": [
+    "Does lying flat make it worse?",
+    "Is the pain worse when you lie flat?",
+    "Does it get worse in bed?",
+    "Is it worse at night?",
+    "Does lying down bring it on?"
+   ]
+  },
+  {
+   "entry_id": "qa_bending",
+   "canonical_question": "Is the pain worse when you bend over?",
+   "pre_generated_answer": "Bending over in the kitchen, yes. Hard to avoid when you're a chef.",
+   "alt_questions": [
+    "Does bending over make it worse?",
+    "Does it hurt when you bend down?",
+    "Does bending bring it on?"
+   ]
+  },
+  {
+   "entry_id": "qa_sitting_up",
+   "canonical_question": "Does sitting up help?",
+   "pre_generated_answer": "Sitting up helps, doc.",
+   "alt_questions": [
+    "Is it better when you sit upright?",
+    "Does the pain ease when you sit up?",
+    "Is it better sitting up?"
+   ]
+  },
+  {
+   "entry_id": "qa_tried_vague",
+   "canonical_question": "Have you tried anything for it?",
+   "pre_generated_answer": "I've tried a couple of things, doc.",
+   "alt_questions": [
+    "Have you taken anything for the pain?",
+    "What have you done about it?",
+    "Have you tried to treat it yourself?"
+   ]
+  },
+  {
+   "entry_id": "qa_antacid",
+   "canonical_question": "Have you tried any antacids?",
+   "pre_generated_answer": "I get an antacid from the chemist, doc.",
+   "alt_questions": [
+    "Have you taken any indigestion remedies?",
+    "Do you take Gaviscon or Rennie?",
+    "Have you been to the chemist for anything?",
+    "Have you bought anything over the counter?"
+   ]
+  },
+  {
+   "entry_id": "qa_relief",
+   "canonical_question": "Does anything help the pain?",
+   "pre_generated_answer": "An antacid from the chemist helps for a bit, then it's back, doc.",
+   "alt_questions": [
+    "Does anything relieve it?",
+    "What makes the pain better?",
+    "Does the antacid help?",
+    "Does the antacid work?",
+    "Is there anything that makes it better?"
+   ]
+  },
+  {
+   "entry_id": "qa_exertion_vague",
+   "canonical_question": "Is the pain brought on by exercise?",
+   "pre_generated_answer": "Not really, doc.",
+   "alt_questions": [
+    "Does exercise bring on the pain?",
+    "Does physical activity make it worse?",
+    "Does it come on when you exert yourself?",
+    "Does the pain happen when you are active?"
+   ]
+  },
+  {
+   "entry_id": "qa_stairs",
+   "canonical_question": "Does climbing stairs bring it on?",
+   "pre_generated_answer": "No, I'm up and down the stairs to the cellar all day and that's fine.",
+   "alt_questions": [
+    "Do you get the pain when you walk up stairs?",
+    "Does it come on when you take the stairs?",
+    "Do stairs make the pain worse?"
+   ]
+  },
+  {
+   "entry_id": "qa_walking",
+   "canonical_question": "Does the pain come on when you walk?",
+   "pre_generated_answer": "No, I'm up and down the stairs to the cellar all day and that's fine.",
+   "alt_questions": [
+    "Do you get the pain when you walk quickly?",
+    "Does walking make it worse?"
+   ]
+  },
+  {
+   "entry_id": "qa_rushing",
+   "canonical_question": "Does it come on when you rush around at work?",
+   "pre_generated_answer": "No. Stairs and rushing around the kitchen are fine.",
+   "alt_questions": [
+    "Does the pain come on when you are busy in the kitchen?",
+    "Does being busy at work bring it on?",
+    "Does the pain happen when you rush around?"
+   ]
+  },
+  {
+   "entry_id": "qa_swallow",
+   "canonical_question": "Do you have any trouble swallowing?",
+   "pre_generated_answer": "No, food goes down fine, doc. Wouldn't be much of a chef otherwise.",
+   "alt_questions": [
+    "Does food stick when you swallow?",
+    "Do you have difficulty swallowing food?",
+    "Does food get stuck on the way down?",
+    "Do you struggle to swallow?"
+   ]
+  },
+  {
+   "entry_id": "qa_vomiting",
+   "canonical_question": "Have you been vomiting?",
+   "pre_generated_answer": "No, I haven't been sick, doc.",
+   "alt_questions": [
+    "Have you been sick?",
+    "Have you thrown up?",
+    "Any vomiting?",
+    "Have you been throwing up?"
+   ]
+  },
+  {
+   "entry_id": "qa_vomit_blood",
+   "canonical_question": "Have you vomited any blood?",
+   "pre_generated_answer": "No, nothing like blood, doc.",
+   "alt_questions": [
+    "Is there blood in your vomit?",
+    "Have you been sick with blood in it?",
+    "Have you thrown up any blood?"
+   ]
+  },
+  {
+   "entry_id": "qa_black_stools",
+   "canonical_question": "Have you had any black stools?",
+   "pre_generated_answer": "No, nothing like that, doc.",
+   "alt_questions": [
+    "Have you noticed black or tarry poo?",
+    "Is there any blood in your stools?",
+    "Are your stools dark?",
+    "Have you noticed blood when you go to the toilet?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_nausea",
+   "canonical_question": "Do you feel sick?",
+   "pre_generated_answer": "No, doc.",
+   "alt_questions": [
+    "Do you feel nauseous?",
+    "Do you get nauseated?",
+    "Do you feel queasy?",
+    "Have you felt sick?"
+   ]
+  },
+  {
+   "entry_id": "qa_weight_vague",
+   "canonical_question": "Has your weight changed?",
+   "pre_generated_answer": "I've let myself go a bit, doc.",
+   "alt_questions": [
+    "Have you noticed any change in your weight?",
+    "How is your weight?",
+    "What about your weight?"
+   ]
+  },
+  {
+   "entry_id": "qa_weight_gain",
+   "canonical_question": "Have you put on weight?",
+   "pre_generated_answer": "Yes, about eight kilos in two years. Occupational hazard.",
+   "alt_questions": [
+    "Have you gained weight recently?",
+    "Have you gained weight?",
+    "Are you heavier than you used to be?",
+    "Have you put on any weight?"
+   ]
+  },
+  {
+   "entry_id": "qa_weight_amount",
+   "canonical_question": "How much weight have you gained?",
+   "pre_generated_answer": "About eight kilos in two years, doc. Occupational hazard.",
+   "alt_questions": [
+    "How much have you put on?",
+    "How many kilos have you gained?",
+    "How much heavier are you?"
+   ]
+  },
+  {
+   "entry_id": "qa_weight_loss",
+   "canonical_question": "Have you lost any weight?",
+   "pre_generated_answer": "No, if anything I've put weight on, doc.",
+   "alt_questions": [
+    "Have you been losing weight?",
+    "Any weight loss?",
+    "Have you had any unintentional weight loss?",
+    "Has your weight gone down?"
+   ]
+  },
+  {
+   "entry_id": "qa_meds_vague",
+   "canonical_question": "Do you take any medication?",
+   "pre_generated_answer": "Just painkillers now and then, doc.",
+   "alt_questions": [
+    "Are you on any medication?",
+    "Do you take any tablets?",
+    "Do you take any painkillers?",
+    "Are you on any pills?",
+    "Do you take any medicines?"
+   ]
+  },
+  {
+   "entry_id": "qa_meds_regular",
+   "canonical_question": "What medication do you take regularly?",
+   "pre_generated_answer": "Ibuprofen for my back, two or three times a week. More after a long weekend.",
+   "alt_questions": [
+    "What painkillers do you take?",
+    "Which painkillers do you take?",
+    "Are you on any regular medication?",
+    "What tablets do you take?",
+    "What medicines do you take?"
+   ]
+  },
+  {
+   "entry_id": "qa_ibuprofen",
+   "canonical_question": "Do you take ibuprofen?",
+   "pre_generated_answer": "Yes, ibuprofen for my back, doc.",
+   "alt_questions": [
+    "Do you take any anti-inflammatories?",
+    "Do you take Nurofen?",
+    "Do you take ibuprofen for pain?"
+   ]
+  },
+  {
+   "entry_id": "qa_ibuprofen_freq",
+   "canonical_question": "How often do you take ibuprofen?",
+   "pre_generated_answer": "Two or three times a week. More after a long weekend.",
+   "alt_questions": [
+    "How often do you take painkillers?",
+    "How many ibuprofen do you take a week?",
+    "How regularly do you take ibuprofen?"
+   ]
+  },
+  {
+   "entry_id": "qa_ibuprofen_why",
+   "canonical_question": "What do you take the ibuprofen for?",
+   "pre_generated_answer": "For my back, doc.",
+   "alt_questions": [
+    "Why do you take ibuprofen?",
+    "Why do you take painkillers?",
+    "What are the painkillers for?",
+    "What do you take painkillers for?"
+   ]
+  },
+  {
+   "entry_id": "qa_coffee",
+   "canonical_question": "Do you drink coffee?",
+   "pre_generated_answer": "Five or six espressos a day, doc. Kitchen fuel.",
+   "alt_questions": [
+    "How much coffee do you drink?",
+    "How many coffees do you have a day?",
+    "How much caffeine do you have?",
+    "How many espressos do you drink?"
+   ]
+  },
+  {
+   "entry_id": "qa_diet_vague",
+   "canonical_question": "What is your diet like?",
+   "pre_generated_answer": "I'm a chef, doc. I eat what I eat.",
+   "alt_questions": [
+    "How is your diet?",
+    "Do you eat healthily?",
+    "What about your diet?",
+    "Do you have a healthy diet?"
+   ]
+  },
+  {
+   "entry_id": "qa_what_eat",
+   "canonical_question": "What do you usually eat?",
+   "pre_generated_answer": "I eat late, whatever's left from service, usually something fried.",
+   "alt_questions": [
+    "What do you eat on a typical day?",
+    "What does a typical day of eating look like?",
+    "What do you normally eat?",
+    "What do you eat after work?"
+   ]
+  },
+  {
+   "entry_id": "qa_eat_late",
+   "canonical_question": "Do you eat late at night?",
+   "pre_generated_answer": "I eat late, doc, after service. Whatever's left.",
+   "alt_questions": [
+    "What time do you usually eat?",
+    "Do you eat late in the evening?",
+    "Do you eat late?",
+    "When do you have your main meal?"
+   ]
+  },
+  {
+   "entry_id": "qa_fried",
+   "canonical_question": "Do you eat a lot of fatty or fried food?",
+   "pre_generated_answer": "Usually something fried, doc. Perks of the job.",
+   "alt_questions": [
+    "Do you eat fried food?",
+    "Is your food fatty or greasy?",
+    "Do you eat a lot of fatty food?",
+    "Do you eat greasy food?"
+   ]
+  },
+  {
+   "entry_id": "qa_alcohol",
+   "canonical_question": "Do you drink alcohol?",
+   "pre_generated_answer": "A beer after work, doc.",
+   "alt_questions": [
+    "Do you drink?",
+    "Do you have alcohol?",
+    "Do you drink beer or wine?",
+    "Do you drink any alcohol?"
+   ]
+  },
+  {
+   "entry_id": "qa_alcohol_amount",
+   "canonical_question": "How much do you drink?",
+   "pre_generated_answer": "Two or three bottles after a shift, most nights. A bit more at the weekend.",
+   "alt_questions": [
+    "How much alcohol do you drink in a typical week?",
+    "How many units do you drink a week?",
+    "How many drinks do you have a week?",
+    "How many beers do you drink?",
+    "How much alcohol do you drink?"
+   ]
+  },
+  {
+   "entry_id": "qa_alcohol_type",
+   "canonical_question": "What do you drink?",
+   "pre_generated_answer": "Bottles of lager, doc.",
+   "alt_questions": [
+    "What kind of alcohol do you drink?",
+    "Do you drink beer?",
+    "Is it beer, wine or spirits?"
+   ]
+  },
+  {
+   "entry_id": "qa_alcohol_when",
+   "canonical_question": "When do you drink?",
+   "pre_generated_answer": "After a shift, most nights, doc.",
+   "alt_questions": [
+    "Do you drink after work?",
+    "Do you drink after your shift?",
+    "How often do you drink?",
+    "Do you drink every night?"
+   ]
+  },
+  {
+   "entry_id": "qa_alcohol_weekend",
+   "canonical_question": "Do you drink more at the weekend?",
+   "pre_generated_answer": "A bit more at the weekend, doc.",
+   "alt_questions": [
+    "Do you drink more at weekends?"
+   ]
+  },
+  {
+   "entry_id": "qa_allergies",
+   "canonical_question": "Do you have any allergies?",
+   "pre_generated_answer": "Nothing to speak of, doc.",
+   "alt_questions": [
+    "Any allergies?",
+    "Are you allergic to anything?",
+    "Do you have any known allergies?",
+    "Do you have allergies?"
+   ]
+  },
+  {
+   "entry_id": "qa_allergy_drugs",
+   "canonical_question": "Are you allergic to any medicines?",
+   "pre_generated_answer": "Not to any medicines, doc.",
+   "alt_questions": [
+    "Do you have any drug allergies?",
+    "Are you allergic to penicillin?",
+    "Are you allergic to any antibiotics?",
+    "Do you have any allergies to medication?"
+   ]
+  },
+  {
+   "entry_id": "qa_allergy_food",
+   "canonical_question": "Do you have any food allergies?",
+   "pre_generated_answer": "Shellfish makes my lips itch, doc. Awkward in my job.",
+   "alt_questions": [
+    "Are you allergic to any foods?",
+    "Are you allergic to shellfish?"
+   ]
+  },
+  {
+   "entry_id": "qa_allergy_detail",
+   "canonical_question": "What are you allergic to?",
+   "pre_generated_answer": "Not to any medicines. Shellfish makes my lips itch, which is awkward in my job.",
+   "alt_questions": [
+    "What do you have an allergy to?",
+    "Tell me about your allergies.",
+    "What are your allergies?"
+   ]
+  },
+  {
+   "entry_id": "qa_smoking_status",
+   "canonical_question": "Do you smoke?",
+   "pre_generated_answer": "I stopped, doc.",
+   "alt_questions": [
+    "Are you a smoker?",
+    "Do you smoke cigarettes?",
+    "Do you use tobacco?",
+    "Do you smoke at the moment?"
+   ]
+  },
+  {
+   "entry_id": "qa_smoking_ever",
+   "canonical_question": "Have you ever smoked?",
+   "pre_generated_answer": "Yes, but I stopped, doc.",
+   "alt_questions": [
+    "Did you ever smoke?",
+    "Did you used to smoke?",
+    "Are you an ex-smoker?",
+    "Have you smoked in the past?"
+   ]
+  },
+  {
+   "entry_id": "qa_smoking_quit",
+   "canonical_question": "When did you stop smoking?",
+   "pre_generated_answer": "Five years ago, doc.",
+   "alt_questions": [
+    "When did you quit?",
+    "How long ago did you stop smoking?",
+    "When did you give up smoking?",
+    "How long ago did you give up?"
+   ]
+  },
+  {
+   "entry_id": "qa_smoking_amount",
+   "canonical_question": "How many cigarettes did you smoke a day?",
+   "pre_generated_answer": "Ten a day, doc.",
+   "alt_questions": [
+    "How many cigarettes a day did you smoke?",
+    "How much did you smoke?",
+    "How heavily did you smoke?",
+    "How many did you smoke a day?"
+   ]
+  },
+  {
+   "entry_id": "qa_smoking_duration",
+   "canonical_question": "How long did you smoke for?",
+   "pre_generated_answer": "About fifteen years, doc.",
+   "alt_questions": [
+    "For how many years did you smoke?",
+    "How many years did you smoke?",
+    "How long were you a smoker?"
+   ]
+  },
+  {
+   "entry_id": "qa_smoking_packyears",
+   "canonical_question": "How many pack years?",
+   "pre_generated_answer": "Ten a day, for about fifteen years, doc.",
+   "alt_questions": [
+    "What was your pack year history?",
+    "How many pack years did you smoke?"
+   ]
+  },
+  {
+   "entry_id": "qa_cough_vague",
+   "canonical_question": "Do you have a cough?",
+   "pre_generated_answer": "Bit of a tickle now and then, doc.",
+   "alt_questions": [
+    "Have you had a cough?",
+    "Are you coughing?",
+    "Any cough?",
+    "Do you cough?"
+   ]
+  },
+  {
+   "entry_id": "qa_cough_dry",
+   "canonical_question": "Is it a dry cough?",
+   "pre_generated_answer": "A dry cough, doc.",
+   "alt_questions": [
+    "Is your cough dry?",
+    "Is the cough dry or chesty?",
+    "Is the cough a dry one?"
+   ]
+  },
+  {
+   "entry_id": "qa_cough_night",
+   "canonical_question": "Is the cough worse at night?",
+   "pre_generated_answer": "Mostly at night, doc.",
+   "alt_questions": [
+    "Do you cough at night?",
+    "When do you cough?",
+    "Do you cough more at night?",
+    "Does the cough come mostly at night?"
+   ]
+  },
+  {
+   "entry_id": "qa_cough_duration",
+   "canonical_question": "How long have you had the cough?",
+   "pre_generated_answer": "On and off for a few weeks, doc.",
+   "alt_questions": [
+    "How long have you been coughing?",
+    "When did the cough start?",
+    "How long has the cough been going on?"
+   ]
+  },
+  {
+   "entry_id": "qa_cough_detail",
+   "canonical_question": "Can you tell me about your cough?",
+   "pre_generated_answer": "A dry cough, mostly at night. On and off for a few weeks.",
+   "alt_questions": [
+    "Tell me about the cough.",
+    "What is the cough like?",
+    "Can you describe your cough?"
+   ]
+  },
+  {
+   "entry_id": "qa_concern",
+   "canonical_question": "Is anything worrying you about this?",
+   "pre_generated_answer": "I just want something that works, doc. I can't be off work.",
+   "alt_questions": [
+    "What are you worried about?",
+    "Are you worried about it?",
+    "What are you most concerned about?",
+    "Is there anything on your mind?"
+   ]
+  },
+  {
+   "entry_id": "qa_expectation",
+   "canonical_question": "What are you hoping for from today?",
+   "pre_generated_answer": "Something that works, doc. I can't be off work.",
+   "alt_questions": [
+    "What would you like from today's visit?",
+    "What do you expect from me?",
+    "What are you hoping I can do?",
+    "What would you like me to do about it?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_fever",
+   "canonical_question": "Have you had a fever?",
+   "pre_generated_answer": "No, doc.",
+   "alt_questions": [
+    "Do you have a fever?",
+    "Have you had a temperature?",
+    "Have you been feeling feverish?",
+    "Have you felt hot?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_chills",
+   "canonical_question": "Have you had any chills or shivers?",
+   "pre_generated_answer": "No, doc.",
+   "alt_questions": [
+    "Do you get the shivers?",
+    "Have you been shivering?",
+    "Have you had any chills?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_breathless",
+   "canonical_question": "Are you short of breath?",
+   "pre_generated_answer": "No, doc. Breathing's fine.",
+   "alt_questions": [
+    "Do you get out of breath?",
+    "Are you having any trouble breathing?",
+    "Do you feel breathless?",
+    "Do you get short of breath?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_sweating",
+   "canonical_question": "Have you been sweating?",
+   "pre_generated_answer": "No, doc.",
+   "alt_questions": [
+    "Do you get sweats?",
+    "Have you had any sweating with the pain?",
+    "Do you break out in a sweat?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_palpitations",
+   "canonical_question": "Have you noticed your heart racing?",
+   "pre_generated_answer": "No, doc.",
+   "alt_questions": [
+    "Do you have palpitations?",
+    "Is your heartbeat irregular?",
+    "Do you feel your heart racing or fluttering?",
+    "Does your heart beat fast?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_passing_out",
+   "canonical_question": "Have you passed out?",
+   "pre_generated_answer": "No, doc.",
+   "alt_questions": [
+    "Have you fainted?",
+    "Have you blacked out?",
+    "Have you lost consciousness?",
+    "Have you collapsed?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_dizzy",
+   "canonical_question": "Have you felt dizzy?",
+   "pre_generated_answer": "No, doc.",
+   "alt_questions": [
+    "Do you feel faint?",
+    "Have you felt lightheaded?",
+    "Do you get dizzy spells?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_legs",
+   "canonical_question": "Have your legs been swollen?",
+   "pre_generated_answer": "No, doc.",
+   "alt_questions": [
+    "Any swelling in your ankles or legs?",
+    "Are your feet or ankles puffy?",
+    "Have you noticed any swelling in your legs?"
+   ]
+  },
+  {
+   "entry_id": "qa_neg_blood_cough",
+   "canonical_question": "Have you coughed up any blood?",
+   "pre_generated_answer": "No, nothing like blood, doc.",
+   "alt_questions": [
+    "Is there any blood when you cough?",
+    "Have you seen any blood in your phlegm?",
+    "Do you cough up blood?"
+   ]
+  }
+ ]
+}

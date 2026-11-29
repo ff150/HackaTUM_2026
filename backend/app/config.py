@@ -71,7 +71,10 @@ class Settings:
     feedback_model: str = "gpt-5-mini"  # text model for the coach (Responses API)
     max_session_minutes: int = 20  # the browser hangs up after this long (cost cap)
     idle_stop_minutes: int = 4  # ... or after this long without anything the student said
-    default_case: str = "chest_pain_driver"
+    default_case: str = "cough_and_fever"
+    # Cases offered in the UI (Daniel Reyes, Margaret Ellis); the rest have no answer bank yet.
+    # SHOWN_CASES=all offers every case file.
+    shown_cases: tuple[str, ...] = ("burning_chest_after_meals", "cough_and_fever")
     cases_dir: Path = field(default_factory=lambda: REPO_DIR / "cases")
     log_dir: Path = field(default_factory=lambda: REPO_DIR / "logs")
     cors_origins: tuple[str, ...] = ()
@@ -153,6 +156,7 @@ class Settings:
             max_session_minutes=int(e.get("MAX_SESSION_MINUTES", d.max_session_minutes)),
             idle_stop_minutes=int(e.get("IDLE_STOP_MINUTES", d.idle_stop_minutes)),
             default_case=e.get("DEFAULT_CASE", d.default_case),
+            shown_cases=d.shown_cases if "SHOWN_CASES" not in e else (() if e["SHOWN_CASES"] == "all" else _list(e["SHOWN_CASES"])),
             cases_dir=path("CASES_DIR", d.cases_dir),
             log_dir=path("LOG_DIR", d.log_dir),
             cors_origins=_list(e.get("CORS_ORIGINS", "")),

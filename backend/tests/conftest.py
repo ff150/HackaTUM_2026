@@ -20,6 +20,8 @@ def settings(tmp_path: Path) -> Settings:
         openai_api_key="sk-test",
         openai_base_url="https://openai.test",
         cases_dir=REPO_DIR / "cases",
+        default_case="chest_pain_driver",
+        shown_cases=(),  # all
         log_dir=tmp_path / "logs",
         disclosure_mode="prompt",
         controller_transport="relay",  # no real WebSocket in API tests; test_sideband.py covers it

@@ -191,6 +191,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
     @app.get("/api/config")
     def config() -> dict[str, Any]:
         valid, case_errors = scan_cases(s.cases_dir)
+        valid = [c for c in valid if not s.shown_cases or c.id in s.shown_cases]
         cases = []
         for c in valid:
             cases.append({
@@ -272,7 +273,7 @@ def create_app(settings: Settings | None = None, http_transport: httpx.AsyncBase
         if case != "random" and persona != "random":
             return case, persona, False
         rng = secrets.SystemRandom()
-        valid, _ = scan_cases(s.cases_dir)
+        valid = [c for c in scan_cases(s.cases_dir)[0] if not s.shown_cases or c.id in s.shown_cases]
         if not valid:
             raise HTTPException(404, "no valid case to pick from")
         if case == "random":

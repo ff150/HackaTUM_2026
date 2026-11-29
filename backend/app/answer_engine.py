@@ -83,6 +83,20 @@ def bank_ids(cases_dir: Path) -> set[str]:
     return ids
 
 
+def bank_texts(patient_id: str, cases_dir: Path | None = None) -> list[str]:
+    """Every answer the bank can speak (as spoken: bank_spoken_text), once each, in file order."""
+    texts: dict[str, None] = {}
+    for f in sorted((cases_dir or ENGINE_DIR / "data" / "cases").glob("*.json")):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            if data["patient_id"] == patient_id:
+                for entry in data["entries"]:
+                    texts[bank_spoken_text(entry["pre_generated_answer"]).strip()] = None
+        except (OSError, ValueError, KeyError, TypeError):
+            log.warning("answer engine: unreadable case bank %s", f.name)
+    return [t for t in texts if t]
+
+
 @dataclass(frozen=True)
 class FactTag:
     """What a bank answer tells: one case fact, as its vague line or as (part of) the full answer."""

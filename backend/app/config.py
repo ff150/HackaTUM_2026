@@ -51,6 +51,9 @@ class Settings:
     engine_qdrant_path: str = ""  # empty: backend/vector-retrival/.qdrant_data
     tts_model: str = "gpt-4o-mini-tts"  # speaks bank answers (turn pipeline)
     fallback_model: str = "gpt-4.1-mini"  # turn pipeline: answers what the bank cannot (needs a price in text_llm.RATES)
+    tts_cache: bool = True  # TTS_CACHE=0 turns the spoken-answer cache off
+    tts_cache_dir: Path | None = None  # empty: <LOG_DIR>/tts_cache
+    tts_warmup: bool = False  # TTS_WARMUP=1: speak every bank answer once at startup (paid, once; later starts are free)
     vad_threshold: float = 0.8
     vad_prefix_ms: int = 300
     vad_silence_ms: int = 500
@@ -129,6 +132,9 @@ class Settings:
             engine_qdrant_path=e.get("ENGINE_QDRANT_PATH", d.engine_qdrant_path),
             tts_model=e.get("TTS_MODEL", d.tts_model),
             fallback_model=e.get("FALLBACK_MODEL", d.fallback_model),
+            tts_cache=e.get("TTS_CACHE", "1").strip() != "0",
+            tts_cache_dir=path("TTS_CACHE_DIR", d.tts_cache_dir) if e.get("TTS_CACHE_DIR") else None,
+            tts_warmup=e.get("TTS_WARMUP", "0").strip() == "1",
             vad_threshold=float(e.get("VAD_THRESHOLD", d.vad_threshold)),
             vad_prefix_ms=int(e.get("VAD_PREFIX_MS", d.vad_prefix_ms)),
             vad_silence_ms=int(e.get("VAD_SILENCE_MS", d.vad_silence_ms)),
